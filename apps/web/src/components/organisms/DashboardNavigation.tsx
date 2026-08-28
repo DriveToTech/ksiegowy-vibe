@@ -50,7 +50,8 @@ export function DashboardNavigation({ items, mobile = false, moreItems = [], roo
             aria-current={isActive ? 'page' : undefined}
             className={cn(
               mobile
-                ? 'min-h-11 min-w-0 flex-1 whitespace-nowrap px-0 py-2.5 text-center text-[11.5px] font-medium leading-none transition'
+                ? rootHref === '/dashboard' ? 'min-h-11 min-w-0 flex-1 whitespace-nowrap px-0 py-2.5 text-center text-[11.5px] font-medium leading-none transition'
+                  : 'flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 rounded-inset px-1 py-2 text-center text-[10px] font-medium leading-tight transition'
                 : 'min-h-11 rounded-control border border-transparent px-4 py-2 text-sm font-medium transition',
               isActive
                 ? mobile
@@ -61,19 +62,24 @@ export function DashboardNavigation({ items, mobile = false, moreItems = [], roo
                   : 'text-muted hover:bg-foreground/5 hover:text-foreground-secondary',
             )}
           >
-            <span className={cn('flex min-w-0 items-center gap-3', mobile ? 'flex-col justify-center gap-1' : 'justify-between')}>
-              <span className="flex min-w-0 items-center gap-3">
-                {!mobile ? (item.icon === 'advisor'
-                  ? <span aria-hidden="true" className="size-4 shrink-0 rounded-[5px] bg-[image:var(--primary-gradient)]" />
-                  : <AppIcon name={item.icon} className="h-4 w-4 shrink-0" />) : null}
-                <span className={mobile ? undefined : 'truncate'}>{mobile ? item.mobileLabel ?? item.label : item.label}</span>
-              </span>
-              {!mobile && item.badge ? (
-                <span className={cn('font-mono text-[11px]', item.badgeTone === 'warning' ? 'text-warning-ink' : 'text-muted')}>
-                  {item.badge}
+            {mobile ? (
+              <>
+                {rootHref !== '/dashboard' ? <AppIcon name={item.icon} className="h-4 w-4 shrink-0" /> : null}
+                <span className="w-full truncate">{item.mobileLabel ?? item.label}</span>
+              </>
+            ) : (
+              <span className="flex min-w-0 items-center justify-between gap-3">
+                <span className="flex min-w-0 items-center gap-3">
+                  <AppIcon name={item.icon} className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
                 </span>
-              ) : null}
-            </span>
+                {item.badge ? (
+                  <span className={cn('font-mono text-[11px]', item.badgeTone === 'warning' ? 'text-warning-ink' : 'text-muted')}>
+                    {item.badge}
+                  </span>
+                ) : null}
+              </span>
+            )}
           </Link>
         );
       })}

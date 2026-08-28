@@ -15,9 +15,10 @@ interface AppHeaderProps {
   switcher: ReactNode;
   modeSwitch?: ReactNode;
   ksefBadge?: ReactNode;
+  searchPlaceholder?: string;
 }
 
-export function AppHeader({ user, switcher, modeSwitch, ksefBadge }: AppHeaderProps) {
+export function AppHeader({ user, switcher, modeSwitch, ksefBadge, searchPlaceholder: _searchPlaceholder }: AppHeaderProps) {
   const headerReference = useRef<HTMLElement>(null);
   const profileMenuReference = useRef<HTMLDetailsElement>(null);
 
