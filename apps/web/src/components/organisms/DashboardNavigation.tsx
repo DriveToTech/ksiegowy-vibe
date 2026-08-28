@@ -12,7 +12,7 @@ interface NavigationItem {
   href: string;
   label: string;
   mobileLabel?: string;
-  icon: 'overview' | 'outgoing' | 'incoming' | 'contractors' | 'compliance' | 'settings' | 'more' | 'advisor';
+  icon: 'overview' | 'outgoing' | 'incoming' | 'contractors' | 'compliance' | 'settings' | 'more' | 'advisor' | 'householdHome' | 'householdLedger' | 'householdBudget' | 'householdCommitments';
   badge?: string;
   badgeTone?: 'muted' | 'warning';
 }
@@ -21,25 +21,26 @@ interface DashboardNavigationProps {
   items: NavigationItem[];
   mobile?: boolean;
   moreItems?: NavigationItem[];
+  rootHref?: string;
 }
 
-function isActivePath(pathname: string, href: string): boolean {
-  if (href === '/dashboard') {
+function isActivePath(pathname: string, href: string, rootHref: string): boolean {
+  if (href === rootHref) {
     return pathname === href;
   }
 
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function DashboardNavigation({ items, mobile = false, moreItems = [] }: DashboardNavigationProps) {
+export function DashboardNavigation({ items, mobile = false, moreItems = [], rootHref = '/dashboard' }: DashboardNavigationProps) {
   const pathname = usePathname();
   const [isMoreOpen, setIsMoreOpen] = useState(false);
-  const isMoreActive = moreItems.some((item) => isActivePath(pathname, item.href));
+  const isMoreActive = moreItems.some((item) => isActivePath(pathname, item.href, rootHref));
 
   return (
     <>
       {items.map((item) => {
-        const isActive = isActivePath(pathname, item.href);
+        const isActive = isActivePath(pathname, item.href, rootHref);
 
         return (
           <Link
@@ -105,7 +106,7 @@ export function DashboardNavigation({ items, mobile = false, moreItems = [] }: D
           >
             <nav aria-label={t.nav.more} className="grid gap-2">
               {moreItems.map((item) => {
-                const isActive = isActivePath(pathname, item.href);
+                const isActive = isActivePath(pathname, item.href, rootHref);
 
                 return (
                   <Link

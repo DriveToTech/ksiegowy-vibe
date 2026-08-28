@@ -1,26 +1,23 @@
 'use client';
 
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { useEffect, useRef } from 'react';
-import type { Company } from '../../lib/api-types';
 import type { AuthenticatedUser } from '../../lib/auth';
-import type { KsefEnvironment } from '../../lib/ksef-environment';
 import { t } from '../../lib/translations';
 import { BrandImage } from '../brand/BrandImage';
-import { CompanySwitcher } from '../CompanySwitcher';
-import { KsefEnvironmentBadge } from '../KsefEnvironmentBadge';
 import { SessionActions } from './SessionActions';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { AdvisorTrigger } from '../advisor/AdvisorWorkspace';
 
 interface AppHeaderProps {
   user: AuthenticatedUser | null;
-  companies: Company[];
-  activeCompanyId: string | null;
-  activeKsefEnvironment: KsefEnvironment | null;
+  switcher: ReactNode;
+  modeSwitch?: ReactNode;
+  ksefBadge?: ReactNode;
 }
 
-export function AppHeader({ user, companies, activeCompanyId, activeKsefEnvironment }: AppHeaderProps) {
+export function AppHeader({ user, switcher, modeSwitch, ksefBadge }: AppHeaderProps) {
   const headerReference = useRef<HTMLElement>(null);
   const profileMenuReference = useRef<HTMLDetailsElement>(null);
 
@@ -65,14 +62,11 @@ export function AppHeader({ user, companies, activeCompanyId, activeKsefEnvironm
         </div>
         {user ? (
           <div className="contents lg:flex lg:min-w-0 lg:flex-1 lg:items-center lg:gap-[18px]">
+            {modeSwitch ? <div data-app-header-mode className="min-w-0">{modeSwitch}</div> : null}
             <div data-app-header-company className="min-w-0 lg:max-w-64 lg:shrink">
-              <CompanySwitcher companies={companies} activeCompanyId={activeCompanyId} compact />
+              {switcher}
             </div>
-            {activeKsefEnvironment ? (
-              <div data-app-header-ksef className="min-w-0">
-                <KsefEnvironmentBadge environment={activeKsefEnvironment} />
-              </div>
-            ) : null}
+            {ksefBadge ? <div data-app-header-ksef className="min-w-0">{ksefBadge}</div> : null}
             <div data-app-header-theme-session className="flex min-w-0 items-center justify-end gap-2 max-[374px]:gap-1 lg:ml-auto lg:gap-3">
               <span className="hidden lg:contents"><AdvisorTrigger /></span>
               <ThemeSwitcher />

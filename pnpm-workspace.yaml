@@ -28,3 +28,4 @@ overrides:
   'simple-oauth2>joi': 17.13.9
   source-map-js: 1.2.4
   vite: 7.3.5
+  - 'services/*'
