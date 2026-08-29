@@ -1,6 +1,6 @@
 import type { SVGProps } from 'react';
 
-type IconName = 'overview' | 'outgoing' | 'incoming' | 'contractors' | 'compliance' | 'settings' | 'more' | 'upload' | 'assistant' | 'householdHome' | 'householdLedger' | 'householdBudget' | 'householdCommitments';
+type IconName = 'overview' | 'outgoing' | 'incoming' | 'contractors' | 'compliance' | 'settings' | 'more' | 'upload' | 'assistant' | 'householdHome' | 'householdLedger' | 'householdBudget' | 'householdCommitments' | 'add';
 
 interface AppIconProps extends SVGProps<SVGSVGElement> {
   name: IconName;
@@ -110,6 +110,12 @@ export function AppIcon({ name, ...props }: AppIconProps) {
           <path d="M9 10h6" />
           <path d="M9 13.5h6" />
           <path d="M9 17h3.5" />
+        </svg>
+      );
+    case 'add':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" {...props}>
+          <path d="M12 5v14M5 12h14" />
         </svg>
       );
     default:

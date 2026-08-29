@@ -51,7 +51,7 @@ export function DashboardNavigation({ items, mobile = false, moreItems = [], roo
             className={cn(
               mobile
                 ? rootHref === '/dashboard' ? 'min-h-11 min-w-0 flex-1 whitespace-nowrap px-0 py-2.5 text-center text-[11.5px] font-medium leading-none transition'
-                  : 'flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 rounded-inset px-1 py-2 text-center text-[10px] font-medium leading-tight transition'
+                  : 'flex min-h-16 min-w-[44px] flex-col items-center justify-center gap-1 rounded-inset px-1 py-2 text-center text-[10px] font-medium leading-tight transition'
                 : 'min-h-11 rounded-control border border-transparent px-4 py-2 text-sm font-medium transition',
               isActive
                 ? mobile

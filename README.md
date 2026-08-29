@@ -20,6 +20,7 @@ Private design reference files stay on the developer's machine and are excluded 
 | [Dashboard Summary](docs/specs/dashboard-summary.md) | Environment-aware dashboard read model, aggregation semantics, and verification |
 | [Mobile-first UX Remediation](docs/specs/mobile-first-remediation.md) | Mobile interaction tokens, shell/navigation contracts, secure KSeF switching, component states, and regression matrix |
 | [Household Mode (Personal Budgeting)](docs/household-mode.md) | Backend spec for the household bounded context: account visibility, categorization rules, statement import, envelopes, commitment cron flow |
+| [Household Frontend Notes](docs/specs/household-frontend.md) | Phase 1 frontend interaction, validation, accessibility, and error-state behavior |
 | [Environment Context Switcher Plan](spec/environment-context-switcher-plan.md) | Implementation plan and ticket backlog for user-scoped `TEST` / `PRODUCTION` KSeF context switching |
 | [Tax Advisor](docs/specs/tax-advisor.md) | Embedded provider setup, AI-reviewed-source contract, subscription connector/OAuth deployment, and current release limits |
 | [Tax Advisor Connection UX](docs/specs/tax-advisor-connection-ux.md) | Settings → Doradca behavior, implemented four-state blocked dock/sheet, chosen visual reference and remaining app-level visual sign-off |
@@ -49,7 +50,7 @@ Private design reference files stay on the developer's machine and are excluded 
 - **Reports & JPK** — UI placeholder; report generation and JPK_V7M submission are not available yet
 - **Backup** — Platform-managed PostgreSQL + iCloud backup, plus company-admin Google Drive backup policy (manual, invoice-issued trigger, daily/weekly schedule via host cron one-shot job)
 - **Authentication** — Google OAuth2 with short-lived access tokens, refresh tokens, and httpOnly cookies
-- **Personal Mode (Household Budgeting)** — Multi-user household ledger with signed transactions, account-to-account transfers, shared/private account visibility, budget envelopes with computed spend, and a commitments register (insurance/loans/subscriptions/utilities) with idempotent recurring-transaction generation. Backed by `@ksiegowy/household-service` and its own database. See [household mode docs](docs/household-mode.md).
+- **Personal Mode (Household Budgeting)** — Multi-user household ledger with signed transactions, account-to-account transfers, shared/private account visibility, budget envelopes with computed spend, and a commitments register (insurance/loans/subscriptions/utilities) with weekly and other idempotent recurring-transaction generation. Backed by `@ksiegowy/household-service` and its own database. See [household mode docs](docs/household-mode.md).
 
 ## Tech Stack
 
@@ -110,6 +111,7 @@ Source of truth: **`spec/aurora-solid-redesign-plan.md`** (completed redesign pl
 - The 226px desktop rail contains navigation plus contextual status widgets (JPK_V7M filing deadline, rejected-invoice count); page actions live beside the content they affect.
 - Light mode is the default, with an explicit dark preference stored locally in the browser. Both themes are held to WCAG AA on text and interactive boundaries.
 - Mobile uses the redesign's 90px persistent bottom navigation: Start, Zakupy, the tax-advisor trigger, Sprzedaż, and Więcej. The shell reserves the bar and safe-area inset so content and focused controls are not covered while scrolling. Advisor access depends on company/operator configuration and reviewed-source availability.
+- Mobile retains persistent bottom navigation in a reserved shell region and scrollable main content, so content and focused controls are not covered while scrolling; household navigation keeps every item at a practical 44px touch target and preserves the central `Dodaj płatność` action.
 
 ## First-Run Flow
 
@@ -622,7 +624,7 @@ pnpm --filter @ksiegowy/api test -- src/services/<filename>.test.ts
 
 ## E2E Tests (Playwright)
 
-End-to-end tests live in `apps/e2e/` and cover authentication, navigation, contractors, and invoices.
+End-to-end tests live in `apps/e2e/` and cover authentication, navigation, contractors, invoices, and household Phase 1 flows.
 
 ### How it works
 
@@ -711,6 +713,9 @@ apps/e2e/
 │   ├── mobile-regression.spec.ts # Mobile width/theme, shell, route, and safety checks
 │   ├── navigation.spec.ts # Sidebar navigation and routing
 │   └── onboarding.spec.ts # First-run company, KSeF, and team flow
+│   ├── household-ledger.spec.ts # Household ledger and transaction flows
+│   ├── household-onboarding-entrypoint.spec.ts # Household onboarding entrypoint
+│   └── household-phase1-ux.spec.ts # Phase 1 household UX and accessibility regressions
 └── playwright.config.ts
 ```
 
