@@ -12,7 +12,7 @@ interface NavigationItem {
   href: string;
   label: string;
   mobileLabel?: string;
-  icon: 'overview' | 'outgoing' | 'incoming' | 'contractors' | 'compliance' | 'settings' | 'more' | 'advisor' | 'householdHome' | 'householdLedger' | 'householdBudget' | 'householdCommitments' | 'householdGoals' | 'householdMore';
+  icon: 'overview' | 'outgoing' | 'incoming' | 'contractors' | 'compliance' | 'settings' | 'more' | 'advisor' | 'householdHome' | 'householdLedger' | 'householdBudget' | 'householdCommitments' | 'householdGoals' | 'householdMore' | 'householdInvesting' | 'householdReports';
   badge?: string;
   badgeTone?: 'muted' | 'warning';
 }
