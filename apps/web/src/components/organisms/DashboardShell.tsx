@@ -88,7 +88,7 @@ export async function DashboardShell({ children, session }: DashboardShellProps)
         <AppHeader
           user={session.user}
           switcher={<CompanySwitcher companies={session.companies} activeCompanyId={session.activeCompanyId} compact />}
-          ksefBadge={<KsefEnvironmentBadge environment={session.activeKsefEnvironment} />}
+          ksefBadge={session.activeKsefEnvironment ? <KsefEnvironmentBadge environment={session.activeKsefEnvironment} /> : null}
           modeSwitch={<ModeSwitch activeMode={session.activeMode} />}
         />
 

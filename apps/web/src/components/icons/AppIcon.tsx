@@ -1,6 +1,6 @@
 import type { SVGProps } from 'react';
 
-type IconName = 'overview' | 'outgoing' | 'incoming' | 'contractors' | 'compliance' | 'settings' | 'more' | 'upload' | 'assistant' | 'householdHome' | 'householdLedger' | 'householdBudget' | 'householdCommitments' | 'add' | 'householdGoals' | 'householdMore' | 'householdInvesting' | 'householdReports';
+type IconName = 'overview' | 'outgoing' | 'incoming' | 'contractors' | 'compliance' | 'settings' | 'more' | 'upload' | 'assistant' | 'householdHome' | 'householdLedger' | 'householdBudget' | 'householdCommitments' | 'householdGoals' | 'householdInvesting' | 'householdReports' | 'householdMore' | 'add';
 
 interface AppIconProps extends SVGProps<SVGSVGElement> {
   name: IconName;

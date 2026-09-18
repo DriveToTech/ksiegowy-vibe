@@ -64,13 +64,15 @@ export function DashboardNavigation({ items, mobile = false, moreItems = [], roo
           >
             {mobile ? (
               <>
-                {rootHref !== '/dashboard' ? <AppIcon name={item.icon} className="h-4 w-4 shrink-0" /> : null}
+                {rootHref !== '/dashboard' && item.icon !== 'advisor' ? <AppIcon name={item.icon} className="h-4 w-4 shrink-0" /> : null}
                 <span className="w-full truncate">{item.mobileLabel ?? item.label}</span>
               </>
             ) : (
               <span className="flex min-w-0 items-center justify-between gap-3">
                 <span className="flex min-w-0 items-center gap-3">
-                  <AppIcon name={item.icon} className="h-4 w-4 shrink-0" />
+                  {item.icon === 'advisor'
+                    ? <span aria-hidden="true" className="size-4 shrink-0 rounded-[5px] bg-[image:var(--primary-gradient)]" />
+                    : <AppIcon name={item.icon} className="h-4 w-4 shrink-0" />}
                   <span className="truncate">{item.label}</span>
                 </span>
                 {item.badge ? (

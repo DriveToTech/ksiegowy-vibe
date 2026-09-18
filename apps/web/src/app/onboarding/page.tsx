@@ -9,7 +9,7 @@ export default async function OnboardingIndexPage() {
   const session = await requireAuthSession('/onboarding');
   const companyId = session.activeCompanyId;
 
-  if (session.activeCompanyId) {
+  if (companyId) {
     const hasKsefToken = await getCompanyKsefSettings(companyId)
       .then((settings) => settings.credentials.some((credential) => credential.hasToken))
       .catch(() => false);

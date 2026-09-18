@@ -7,7 +7,6 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "tsx --test src/**/*.test.ts",
     "lint": "eslint .",
     "test": "vitest run",
     "typecheck": "tsc --project tsconfig.json --pretty false"

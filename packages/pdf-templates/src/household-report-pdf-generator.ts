@@ -106,7 +106,8 @@ export const generateHouseholdReportPdf = async (report: HouseholdReportPdfData)
       args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--font-render-hinting=none']
     }), PDF_OPERATION_TIMEOUT_MILLISECONDS, 'PDF browser launch exceeded the supported time limit', async (lateBrowser) => lateBrowser.close().catch(() => undefined));
     page = await withTimeout(browser.newPage(), PDF_OPERATION_TIMEOUT_MILLISECONDS, 'PDF page creation exceeded the supported time limit', async (latePage) => latePage.close().catch(() => undefined));
-    await withTimeout(page.setContent(html, { waitUntil: 'networkidle0', timeout: PDF_OPERATION_TIMEOUT_MILLISECONDS }), PDF_OPERATION_TIMEOUT_MILLISECONDS, 'PDF page rendering exceeded the supported time limit');
+    const reportPage = page;
+    await withTimeout(reportPage.setContent(html, { waitUntil: 'load' }).then(() => reportPage.waitForNetworkIdle()), PDF_OPERATION_TIMEOUT_MILLISECONDS, 'PDF page rendering exceeded the supported time limit');
     const pdf = Buffer.from(await withTimeout(page.pdf({
       format: 'A4',
       printBackground: true,

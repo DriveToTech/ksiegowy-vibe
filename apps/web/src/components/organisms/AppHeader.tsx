@@ -18,7 +18,7 @@ interface AppHeaderProps {
   searchPlaceholder?: string;
 }
 
-export function AppHeader({ user, switcher, modeSwitch, ksefBadge, searchPlaceholder: _searchPlaceholder }: AppHeaderProps) {
+export function AppHeader({ user, switcher, modeSwitch, ksefBadge, searchPlaceholder }: AppHeaderProps) {
   const headerReference = useRef<HTMLElement>(null);
   const profileMenuReference = useRef<HTMLDetailsElement>(null);
 
@@ -68,6 +68,14 @@ export function AppHeader({ user, switcher, modeSwitch, ksefBadge, searchPlaceho
               {switcher}
             </div>
             {ksefBadge ? <div data-app-header-ksef className="min-w-0">{ksefBadge}</div> : null}
+            {searchPlaceholder ? (
+              <div className="hidden min-w-0 flex-1 lg:flex">
+                <div className="flex h-[34px] w-full max-w-[300px] items-center justify-between rounded-control border border-outline bg-secondary-surface px-3 text-[13px] text-muted">
+                  <span className="truncate">{searchPlaceholder}</span>
+                  <span className="font-mono text-[11px] text-muted">⌘K</span>
+                </div>
+              </div>
+            ) : null}
             <div data-app-header-theme-session className="flex min-w-0 items-center justify-end gap-2 max-[374px]:gap-1 lg:ml-auto lg:gap-3">
               <span className="hidden lg:contents"><AdvisorTrigger /></span>
               <ThemeSwitcher />
