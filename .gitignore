@@ -51,6 +51,7 @@ apps/e2e/test-results/
 apps/api/storage/**/outgoing/**
 
 # AI
-.claude/
+.claude/*
+!.claude/sdlc-bindings.md
 .opencode/
 .superpowers/
