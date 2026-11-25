@@ -1,0 +1,2 @@
+-- RenameIndex
+ALTER INDEX "AdvisorInsightDismissal_membershipId_environment_insightKey_ver" RENAME TO "AdvisorInsightDismissal_membershipId_environment_insightKey_key";

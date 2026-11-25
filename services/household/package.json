@@ -6,7 +6,7 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "prisma generate --schema prisma/schema.prisma && tsc -p tsconfig.json && cp -r src/generated dist/generated",
+    "build": "prisma generate --schema prisma/schema.prisma && tsc -p tsconfig.json && mkdir -p dist/generated && cp -R src/generated/. dist/generated/",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

@@ -230,6 +230,7 @@ jobs:
             --env NODE_ENV=production \
             --env API_PORT=3001 \
             --env DATABASE_URL=postgresql://postgres:postgres@postgres:5432/ksiegowy_smoke \
+            --env HOUSEHOLD_DATABASE_URL=postgresql://postgres:postgres@postgres:5432/ksiegowy_smoke \
             --env JWT_SECRET=ci-smoke-access-secret \
             --env JWT_REFRESH_SECRET=ci-smoke-refresh-secret \
             --env CORS_ORIGIN=http://localhost:3000 \
@@ -314,10 +315,19 @@ jobs:
         env:
           HOUSEHOLD_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ksiegowy_household_test?connection_limit=5
 
-      - name: Run integration tests
-        # TODO: replace with actual integration test command once tests are added
-        run: echo "No integration tests yet — add test:integration script to run here"
+      - name: Build packages for the real API
+        run: pnpm --filter @ksiegowy/api^... build
+
+      - name: Install PDF extraction and browser dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes poppler-utils
+          pnpm --filter @ksiegowy/e2e exec playwright install --with-deps chromium
+
+      - name: Run statement import against PostgreSQL and the real API
+        run: pnpm --filter @ksiegowy/e2e test -- tests/household-statement-import.spec.ts
         env:
+          STATEMENT_IMPORT_E2E: 'true'
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ksiegowy_test
           HOUSEHOLD_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ksiegowy_household_test?connection_limit=5
 

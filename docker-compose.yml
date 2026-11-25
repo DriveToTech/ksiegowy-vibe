@@ -45,6 +45,7 @@ services:
       - postgres
     env_file: .env
     environment:
+      API_PORT: "3001"
       DATABASE_URL: postgresql://${POSTGRES_USER:-ksiegowy}:${POSTGRES_PASSWORD:-devpassword}@postgres:5432/${POSTGRES_DB:-ksiegowy_dev}
       HOUSEHOLD_DATABASE_URL: postgresql://${POSTGRES_USER:-ksiegowy}:${POSTGRES_PASSWORD:-devpassword}@postgres:5432/${HOUSEHOLD_POSTGRES_DB:-ksiegowy_household}?connection_limit=5
       CORS_ORIGIN: http://localhost:${WEB_HOST_PORT:-3000}

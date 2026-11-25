@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const isCI = !!process.env.CI;
+const useStatementImportApi = process.env.STATEMENT_IMPORT_E2E === 'true';
 const isVisualRegression = process.env.VISUAL_REGRESSION === 'true';
 const e2eAppPort = 3200;
 const e2eApiPort = 3199;
@@ -39,10 +40,17 @@ export default defineConfig({
   projects,
   webServer: [
     {
-      command: 'node mock-api/server.js',
+      command: useStatementImportApi
+        ? 'pnpm --filter @ksiegowy/api exec tsx tests/statement-import-server.ts'
+        : 'node mock-api/server.js',
       url: `http://localhost:${e2eApiPort}/health`,
       reuseExistingServer: false,
-      env: { MOCK_API_PORT: String(e2eApiPort) },
+      env: useStatementImportApi ? {
+        NODE_ENV: 'test',
+        JWT_SECRET: 'statement-import-browser-signing-secret',
+        JWT_REFRESH_SECRET: 'statement-import-browser-refresh-secret',
+        CORS_ORIGIN: `http://localhost:${e2eAppPort}`,
+      } : { MOCK_API_PORT: String(e2eApiPort) },
       stdout: 'ignore',
       stderr: 'pipe',
     },

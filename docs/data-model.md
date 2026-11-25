@@ -976,6 +976,17 @@ erDiagram
         string goalMovementId FK
     }
 
+    StatementImport {
+        string id PK
+        string householdId FK
+        string accountId FK
+        string userId
+        datetime expiresAt
+        json rows "temporary validated preview"
+        string selectionDigest "identifies the confirmed selection"
+        int createdCount "receipt for a committed import"
+    }
+
     BudgetEnvelope {
         string id PK
         string householdId FK
@@ -1078,6 +1089,8 @@ erDiagram
         string categoryId FK
     }
 
+    Household ||--o{ StatementImport : scopes
+    HouseholdAccount ||--o{ StatementImport : receives
     Household ||--o{ HouseholdMembership : "has"
     Household ||--o{ HouseholdAccount : "has"
     Household ||--o{ HouseholdCategory : "has"

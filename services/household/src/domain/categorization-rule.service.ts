@@ -24,11 +24,10 @@ export const matchCategoryForPayee = async (
   householdId: string,
   payee: string
 ): Promise<string | null> => {
-  const rules = await prisma.categorizationRule.findMany({
-    where: { householdId },
-    orderBy: { createdAt: 'desc' }
-  });
+  return categoryForPayee(await listRules(prisma, householdId), payee);
+};
 
+export const categoryForPayee = (rules: CategorizationRule[], payee: string): string | null => {
   const normalizedPayee = payee.toLowerCase();
 
   const exactMatch = rules.find(

@@ -7,13 +7,17 @@ import {
   listTransactions,
   recategorizeTransaction,
   updateTransaction,
-  confirmStatementImport,
-  previewStatementImport,
+  confirmStatementFile,
+  maximumStatementRows,
+  previewStatementFile,
+  statementAccount,
+  StatementImportError,
   HouseholdTransactionServiceError,
   type HouseholdTransaction
 } from '@ksiegowy/household-service';
 import type { AccessTokenPayload } from '../../lib/auth-config.js';
 import { requireHouseholdMembership } from './household-membership-guard.js';
+import { readStatementCsv, readStatementPdf } from './statement-file.js';
 
 // ── Schemas ──────────────────────────────────────────────────────────────────
 
@@ -147,51 +151,6 @@ const createTransferBodySchema = {
   }
 } as const;
 
-const statementImportPreviewBodySchema = {
-  type: 'object',
-  additionalProperties: false,
-  required: ['accountId', 'csvContent', 'columnMapping'],
-  properties: {
-    accountId: { type: 'string', minLength: 1 },
-    csvContent: { type: 'string', minLength: 1 },
-    columnMapping: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['dateColumnIndex', 'amountColumnIndex', 'payeeColumnIndex'],
-      properties: {
-        dateColumnIndex: { type: 'number', minimum: 0 },
-        amountColumnIndex: { type: 'number', minimum: 0 },
-        payeeColumnIndex: { type: 'number', minimum: 0 },
-        descriptionColumnIndex: { type: 'number', minimum: 0 }
-      }
-    }
-  }
-} as const;
-
-const statementImportConfirmBodySchema = {
-  type: 'object',
-  additionalProperties: false,
-  required: ['accountId', 'rows'],
-  properties: {
-    accountId: { type: 'string', minLength: 1 },
-    rows: {
-      type: 'array',
-      items: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['date', 'amount', 'payee'],
-        properties: {
-          date: { type: 'string', format: 'date' },
-          amount: { type: 'string' },
-          payee: { type: 'string' },
-          bankDescription: { type: 'string' },
-          categoryId: { type: 'string' }
-        }
-      }
-    }
-  }
-} as const;
-
 // ── Types ────────────────────────────────────────────────────────────────────
 
 interface HouseholdParams { householdId: string }
@@ -243,17 +202,6 @@ interface CreateTransferBody {
   date: string;
   payee?: string;
   note?: string;
-}
-
-interface StatementImportPreviewBody {
-  accountId: string;
-  csvContent: string;
-  columnMapping: { dateColumnIndex: number; amountColumnIndex: number; payeeColumnIndex: number; descriptionColumnIndex?: number };
-}
-
-interface StatementImportConfirmBody {
-  accountId: string;
-  rows: Array<{ date: string; amount: string; payee: string; bankDescription?: string; categoryId?: string }>;
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -376,73 +324,92 @@ export const transactionsRoutes: FastifyPluginAsync = async (fastify): Promise<v
     return reply.code(204).send();
   });
 
-  // ── Statement import (preview/confirm two-step) ──────────────────────────
-
-  fastify.post<{ Params: HouseholdParams; Body: StatementImportPreviewBody }>('/households/:householdId/statement-imports/preview', {
-    onRequest: [fastify.authenticate],
-    schema: {
-      params: householdParamsSchema,
-      body: statementImportPreviewBodySchema,
-      response: {
-        200: {
-          type: 'array',
-          items: {
-            type: 'object',
-            additionalProperties: false,
-            properties: {
-              date: { type: 'string' },
-              amount: { type: 'string' },
-              payee: { type: 'string' },
-              bankDescription: { type: ['string', 'null'] },
-              isDuplicate: { type: 'boolean' }
-            },
-            required: ['date', 'amount', 'payee', 'bankDescription', 'isDuplicate']
-          }
-        }
-      }
-    }
-  }, async (request) => {
-    const user = request.user as AccessTokenPayload;
-    await requireHouseholdMembership(fastify, request, request.params.householdId);
-
-    return previewStatementImport(
-      fastify.householdDatabase,
-      request.params.householdId,
-      user.sub,
-      request.body.accountId,
-      request.body.csvContent,
-      request.body.columnMapping
-    );
+  const statementOperation = <Result>(operation: () => Promise<Result>) => operation().catch((error: unknown) => {
+    if (!(error instanceof StatementImportError)) throw error;
+    throw Object.assign(new Error(error.code), { statusCode: error.statusCode, code: error.code });
   });
 
-  fastify.post<{ Params: HouseholdParams; Body: StatementImportConfirmBody }>('/households/:householdId/statement-imports/confirm', {
+  fastify.post<{ Params: HouseholdParams }>('/households/:householdId/statement-imports/preview', {
     onRequest: [fastify.authenticate],
-    schema: {
-      params: householdParamsSchema,
-      body: statementImportConfirmBodySchema,
-      response: {
-        201: {
-          type: 'object',
-          additionalProperties: false,
-          properties: {
-            importBatchId: { type: 'string' },
-            createdCount: { type: 'number' },
-            transactions: { type: 'array', items: transactionSchema }
-          },
-          required: ['importBatchId', 'createdCount', 'transactions']
-        }
+    schema: { params: householdParamsSchema }
+  }, async (request) => statementOperation(async () => {
+    const { householdId } = request.params;
+    const { sub: userId } = request.user as AccessTokenPayload;
+    await requireHouseholdMembership(fastify, request, householdId);
+    const fields = new Map<string, string>();
+    let file: Buffer | undefined;
+    let fileName = '';
+    for await (const part of request.parts({ limits: { files: 1, fields: 7, fileSize: 5 * 1024 * 1024, fieldSize: 100 } })) {
+      if (part.type === 'file') {
+        file = await part.toBuffer();
+        fileName = part.filename.toLowerCase();
+      } else if (typeof part.value === 'string' && !part.valueTruncated && !fields.has(part.fieldname)) {
+        fields.set(part.fieldname, part.value);
+      } else {
+        throw new StatementImportError('INVALID_STATEMENT_REQUEST');
       }
     }
-  }, async (request, reply) => {
-    const user = request.user as AccessTokenPayload;
-    await requireHouseholdMembership(fastify, request, request.params.householdId);
-
-    const result = await runTransactionOperation(fastify, () => confirmStatementImport(fastify.householdDatabase, request.params.householdId, user.sub, request.body.accountId, request.body.rows));
-
-    return reply.code(201).send({
-      importBatchId: result.importBatchId,
-      createdCount: result.createdCount,
-      transactions: result.transactions.map(serializeTransaction)
+    const accountId = fields.get('accountId');
+    if (!file?.length || !accountId) throw new StatementImportError('INVALID_STATEMENT_REQUEST');
+    const scope = { householdId, accountId, userId };
+    const database = fastify.householdDatabase;
+    await statementAccount(database, householdId, userId, accountId);
+    if (fileName.endsWith('.pdf')) {
+      const statement = await readStatementPdf(file);
+      return previewStatementFile(database, scope, statement.rows, statement.currency);
+    }
+    if (!fileName.endsWith('.csv')) throw new StatementImportError('UNSUPPORTED_STATEMENT_TYPE');
+    const { headers, rows } = readStatementCsv(file, fields.get('separator') ?? ',');
+    if (rows.length > maximumStatementRows) throw new StatementImportError('STATEMENT_ROW_COUNT');
+    if (!fields.has('date')) return { headers };
+    const indices = ['date', 'amount', 'payee', 'description', 'currency'].map((field) => {
+      const value = fields.get(field);
+      if (value === undefined && field === 'description') return -1;
+      if (value === undefined && field === 'currency') {
+        return headers.findIndex((header) => /^(?:waluta|currency)$/i.test(header.trim()));
+      }
+      if (!value || !/^\d+$/.test(value) || Number(value) >= headers.length) {
+        throw new StatementImportError('INVALID_COLUMN_MAPPING');
+      }
+      return Number(value);
     });
-  });
+    const mappedColumns = indices.filter((index) => index >= 0);
+    if (new Set(mappedColumns).size !== mappedColumns.length) throw new StatementImportError('INVALID_COLUMN_MAPPING');
+    const statementRows = rows.filter((row) => row.some((value) => value.trim()));
+    const currencyColumn = indices[4]!;
+    const currencies = new Set(currencyColumn >= 0
+      ? statementRows.map((row) => row[currencyColumn]?.trim().toUpperCase() ?? '')
+      : []);
+    const [sourceCurrency] = currencies;
+    if (currencies.size > 1 || (currencyColumn >= 0 && !/^[A-Z]{3}$/.test(sourceCurrency ?? ''))) {
+      throw new StatementImportError('CURRENCY_MISMATCH');
+    }
+    return previewStatementFile(database, scope, statementRows.map((row) => ({
+      date: row[indices[0]!] ?? '',
+      amount: row[indices[1]!] ?? '',
+      payee: row[indices[2]!] ?? '',
+      bankDescription: row[indices[3]!] ?? null
+    })), sourceCurrency);
+  }));
+
+  fastify.post<{ Params: HouseholdParams; Body: { importId: string; selection: number[] } }>('/households/:householdId/statement-imports/confirm', {
+    onRequest: [fastify.authenticate],
+    schema: {
+      params: householdParamsSchema,
+      body: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['importId', 'selection'],
+        properties: {
+          importId: { type: 'string', format: 'uuid' },
+          selection: { type: 'array', minItems: 1, maxItems: maximumStatementRows, items: { type: 'integer', minimum: 0 } }
+        }
+      }
+    }
+  }, async (request) => statementOperation(async () => {
+    const { householdId } = request.params;
+    const { sub: userId } = request.user as AccessTokenPayload;
+    await requireHouseholdMembership(fastify, request, householdId);
+    return confirmStatementFile(fastify.householdDatabase, householdId, userId, request.body.importId, request.body.selection);
+  }));
 };

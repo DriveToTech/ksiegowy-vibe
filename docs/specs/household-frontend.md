@@ -24,6 +24,18 @@ flowchart LR
 - Recurring and future-categorization controls are not exposed in the manual
   transaction form until a supported workflow exists.
 
+## Statement import
+
+The ledger links to `/household/ledger/import`. Choose a visible account and a
+PDF or CSV. CSV adds separator selection and column mapping.
+The preview displays the date, amount, currency, counterparty and any warning.
+Invalid rows cannot be selected. Possible duplicates start unchecked. Changing
+the account, file or CSV mapping clears the current preview. Confirming shows
+the saved row count and a link to the ledger filtered to the chosen account.
+
+See [the Household import reference](../household-mode.md#statement-import-pdf-and-csv)
+for supported formats and processing limits.
+
 ## Resilience and input rules
 
 - Household page data errors are allowed to reach the existing route error UI;

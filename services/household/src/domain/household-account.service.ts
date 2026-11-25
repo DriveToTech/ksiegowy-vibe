@@ -54,7 +54,7 @@ const assertAccountName = (name: string): string => {
  * with a redacted balance.
  */
 export const visibleAccountIds = async (
-  prisma: PrismaClient,
+  prisma: Pick<PrismaClient, 'householdAccount'>,
   householdId: string,
   userId: string,
   maximumCount?: number

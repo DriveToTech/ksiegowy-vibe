@@ -38,12 +38,23 @@ Rules are **never** auto-created on a recategorization — `recategorizeTransact
 
 New transactions (`createTransaction()`) and confirmed statement-import rows (`confirmStatementImport()`) both call `matchCategoryForPayee()` when no explicit `categoryId` is given, tagging the result `categorizationSource: 'RULE'` / `'IMPORT'` respectively.
 
-## Statement import (CSV)
+## Statement import (PDF and CSV)
 
-`statement-import.service.ts` hand-rolls its own CSV parser (`parseCsvStatement()`, no new dependency — same escaping shape as `apps/api/src/routes/reports.ts`'s `csvField`/`csvRow` helpers, just for reading instead of writing) and a two-step flow:
+In **Household → Transactions → Import statement**, select a visible account and choose a CSV or a text PDF. For CSV, choose a comma or semicolon separator, read the header and map the date, amount and payee columns. Mapping the description and currency columns is optional. Currency is also detected from a Waluta or Currency header. CSV uses UTF-8 and supports a byte-order mark and quoted fields.
 
-1. **`previewStatementImport()`** — parses the CSV per an explicit column mapping (date/amount/payee/description indices — bank export formats vary too much for auto-detection to be worth building yet), flags rows as duplicates by matching `date + amount + payee` against existing transactions on the account, and persists nothing.
-2. **`confirmStatementImport()`** — the caller passes the rows it wants to keep (after reviewing the preview and dropping any duplicates); creates one `HouseholdTransaction` per row, all sharing one `importBatchId`, `categorizationSource: 'IMPORT'`, with categorization rules applied per row.
+The PDF reader uses Poppler (`pdfinfo` and `pdftotext`) in the API process environment. The first supported layout is a text table with a currency declaration, a repeated header on each page, and rows containing date, payee and signed amount. A wrapped description must stay within its column. Description and balance columns are optional. English and Polish column labels are supported as defined by the parser. If opening and closing balances are both available, the parser compares their difference with the extracted sum. Unrecognized layouts, scans, encrypted documents and invalid files return a file error. Export a CSV for other layouts. Files are limited to 5 MiB, PDFs to 25 pages and statements to 1,000 rows. Recognized currencies must match the household currency.
+
+BNP Paribas statements with the Polish booking-date and value-date table are also supported. The import uses the booking date and signed operation amount. The bank operation label is shown as the payee, and the remaining lines are shown as the description. The parser checks page numbering, running balances and the final totals before offering a preview. The summary can follow the transactions on the same page or appear on its own page. Numbered bank notice pages can follow the summary.
+
+1. **Preview** at `POST /households/:householdId/statement-imports/preview` accepts multipart with `accountId`, `file` and optionally `separator`, `date`, `amount`, `payee`, `description`, `currency` (zero-based column indices). CSV without mapping returns headers. PDF or mapped CSV returns an import ID, currency and rows, with invalid rows and likely duplicates flagged. Preview does not create ledger transactions.
+2. **Confirm** at `POST /households/:householdId/statement-imports/confirm` accepts JSON with `importId` and selected row indices in `selection`. The database serializes confirms for the account and writes selected rows and the receipt atomically. Retrying the same selection returns the same receipt for 24 hours. A changed selection or newly detected duplicates returns a conflict.
+3. **Retention**. A preview is valid for 30 minutes. A job deletes expired previews and receipts every 15 minutes. Confirmation removes the stored preview rows immediately. The original file is temporary and is removed after extraction.
+
+Run browser coverage with both databases migrated and Poppler and Chromium installed.
+
+~~~sh
+STATEMENT_IMPORT_E2E=true pnpm --filter @ksiegowy/e2e test -- tests/household-statement-import.spec.ts
+~~~
 
 ## Budget envelopes
 
@@ -271,3 +282,5 @@ up the complete household database, not an individual household subset.
 
 `HouseholdFileRecord` receipt/document attachments remain separately deferred;
 they are not part of the Goals backend or route surface.
+
+The API container builds the Household Prisma client on Debian and runs it on Alpine. The Household schema includes the OpenSSL 3 musl query engines for x86-64 and ARM64. After changing Prisma engine targets, rebuild the API image before restarting the service.

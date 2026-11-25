@@ -55,6 +55,13 @@ export function scheduleDailyBackup(
  * household business logic itself.
  */
 export function scheduleDailyHouseholdJobs(householdDatabase: HouseholdDatabase, logger: FastifyBaseLogger): void {
+  cron.schedule('*/15 * * * *', () => {
+    householdDatabase.statementImport.deleteMany({ where: { expiresAt: { lte: new Date() } } })
+      .catch((error: unknown) => {
+        logger.error({ operation: 'household.statementImport.retention', message: error instanceof Error ? error.message : String(error) });
+      });
+  });
+
   cron.schedule('0 3 * * *', () => {
     generateDueCommitmentTransactions(householdDatabase)
       .then((result) => {

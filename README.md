@@ -641,6 +641,10 @@ pnpm db:migrate:deploy   # Apply committed migrations without migrate-dev drift/
 pnpm db:seed       # Seed initial data
 ```
 
+The Compose API listens on port 3001 inside the container. Use `API_HOST_PORT` to select the host port.
+
+If the API container reports a missing Household Prisma query engine, rebuild it with `docker compose up -d --build api`. The [Household database notes](docs/household-mode.md) describe the Alpine runtime targets.
+
 The GitHub Actions `container-build` job builds every repository-owned Docker image (`api`, `web`, and `backup`) on pushes and pull requests without publishing them. The API image is also loaded and started against PostgreSQL 17; CI imports Prisma and verifies both `/health` and `/ready` before the image can pass. This catches Dockerfile, workspace dependency, production build, and API runtime packaging failures before deployment.
 
 For production, run `prisma migrate deploy` separately for each database:
@@ -899,7 +903,7 @@ All household routes below require a valid JWT and a live `HouseholdMembership` 
 | GET/PATCH/DELETE | `/households/:householdId/transactions/:transactionId` | Single transaction |
 | PATCH | `/households/:householdId/transactions/:transactionId/recategorize` | Recategorize (with opt-in rule creation) |
 | POST | `/households/:householdId/transfers` | Account-to-account transfer (two linked transactions) |
-| POST | `/households/:householdId/statement-imports/preview` \| `/confirm` | CSV statement import, two-step |
+| POST | `/households/:householdId/statement-imports/preview` \| `/confirm` | PDF or CSV statement import with preview and confirmation, including BNP Paribas PDF with inline or separate statement totals and trailing notices |
 | GET/POST | `/households/:householdId/envelopes` | Budget envelopes with computed spend |
 | GET | `/households/:householdId/envelopes/safe-to-spend` | Total remaining budget across envelopes |
 | GET/POST | `/households/:householdId/commitments` | Commitments register (insurance/loan/subscription/utility) |

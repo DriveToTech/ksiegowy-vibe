@@ -1,6 +1,7 @@
 generator client {
-  provider = "prisma-client-js"
-  output   = "../src/generated/client"
+  provider      = "prisma-client-js"
+  output        = "../src/generated/client"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x", "linux-musl-arm64-openssl-3.0.x"]
 }
 
 datasource db {
@@ -113,6 +114,7 @@ model Household {
   currency            String                @default("PLN")
   createdAt           DateTime              @default(now())
   updatedAt           DateTime              @updatedAt
+  statementImports    StatementImport[]
   memberships         HouseholdMembership[]
   accounts            HouseholdAccount[]
   categories          HouseholdCategory[]
@@ -166,6 +168,7 @@ model HouseholdAccount {
   createdAt         DateTime                   @default(now())
   updatedAt         DateTime                   @updatedAt
   household         Household                  @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  statementImports  StatementImport[]
   transactions      HouseholdTransaction[]
   commitments       Commitment[]
   goals             Goal[]
@@ -469,4 +472,20 @@ model InvestmentTransaction {
   @@unique([householdId, operationId])
   @@index([householdId, positionId, date])
   @@index([positionId, voidedAt])
+}
+
+model StatementImport {
+  id              String           @id @default(uuid())
+  householdId     String
+  accountId       String
+  userId          String
+  expiresAt       DateTime
+  rows            Json?
+  selectionDigest String?
+  createdCount    Int?
+  household       Household        @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  account         HouseholdAccount @relation(fields: [householdId, accountId], references: [householdId, id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@index([householdId, accountId])
 }

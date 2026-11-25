@@ -118,6 +118,7 @@ COPY packages/ksef-client/package.json       packages/ksef-client/package.json
 COPY packages/pdf-templates/package.json     packages/pdf-templates/package.json
 COPY apps/api/package.json                   apps/api/package.json
 COPY apps/api/prisma/schema.prisma           apps/api/prisma/schema.prisma
+COPY services/household/package.json         services/household/package.json
 
 # Keep compilers, test runners, and other build-only packages out of the image.
 RUN for attempt in 1 2 3 4 5; do \
