@@ -240,7 +240,7 @@ matching change is large: `feat(household): match commitments on statement previ
 
 **Steps**
 
-- [ ] **3.1** Failing tests, one per case in spec section 7 (`confirmStatementFile()`):
+- [x] **3.1** Failing tests, one per case in spec section 7 (`confirmStatementFile()`):
   - happy path with created, merged and assigned rows: full `createMany`, `updateMany` and session update payloads;
   - a user pick is `MANUAL`; a rule or history row is `IMPORT`; an assignment equal to the suggestion is `IMPORT`;
   - `updateMany` count 0 gives `COMMITMENT_MATCH_STALE`, and `createMany` and the session update are never called;
@@ -251,13 +251,13 @@ matching change is large: `feat(household): match commitments on statement previ
     `IMPORT_CONFLICT`; losing account access gives `ACCOUNT_NOT_FOUND`;
   - a legacy receipt (`rowCount` null) replays with the old digest; a legacy replay that sends assignments gives `IMPORT_CONFLICT`;
   - a new match since the preview gives `NEW_DUPLICATES`; a foreign `importId` gives `IMPORT_EXPIRED`.
-- [ ] **3.2** Implement in the order of spec 4.6 and 4.7: selection checks, one category query, re-check of duplicates
+- [x] **3.2** Implement in the order of spec 4.6 and 4.7: selection checks, one category query, re-check of duplicates
   and matches, conditional merge `updateMany` (spec 6.1 conditions, `Prisma.Decimal` for amounts), `createMany`,
   session update with `rows = Prisma.DbNull`, counts, `periodStart` and `periodEnd`, `confirmedAt` and
   `expiresAt = now + 24 h`. Set the interactive transaction `timeout` to 15000 ms.
-- [ ] **3.3** Update the confirm schema: `assignments` items with `additionalProperties: false`, required `index` and
+- [x] **3.3** Update the confirm schema: `assignments` items with `additionalProperties: false`, required `index` and
   `categoryId`. Add the route test for unknown fields.
-- [ ] **3.4** Confirm that every merge writes to a row found by `id = matchedTransactionId`. Add a test that a merge with
+- [x] **3.4** Confirm that every merge writes to a row found by `id = matchedTransactionId`. Add a test that a merge with
   count 2 rolls back the whole transaction.
 
 **Verify**
@@ -272,6 +272,17 @@ pnpm typecheck
 before task 4 starts.
 
 **Commit:** `feat(household): confirm statement assignments with merge and digest v2`
+
+**Done 2026-11-26. Deviations:**
+
+- A confirm of a session whose stored rows lack `status` returns `IMPORT_EXPIRED` (user decision), with a test.
+- The commitment re-check at confirm excludes only the pins of selected merge rows. An unselected pinned candidate can still
+  make a created row return `NEW_DUPLICATES`. Accepted.
+- Merge validation (null pick, or a pick when `matchedCategoryId` is set) returns `INVALID_SELECTION` before the category
+  query, so it does not reveal whether a category exists.
+- Fastify strips unknown body fields (`additionalProperties: false` with the default `removeAdditional`) instead of
+  returning 400, so the route test asserts stripping. Over-limit `assignments` and a negative index return 400.
+- Shared `commitmentCandidates` query is used by preview and confirm. Legacy `categoryForPayee` use was removed from confirm.
 
 ---
 

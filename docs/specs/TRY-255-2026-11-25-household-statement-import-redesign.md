@@ -54,6 +54,7 @@ These decisions come from the intent and were made on 2026-11-25, after the arch
 | Commitment match window | Equal amount, and the statement date is no more than **5 calendar days** from the generated transaction date. This covers weekends and bank booking lag. |
 | Uncategorised count after an import | Stored in a new `uncategorizedCount` column, so a replay returns stored values |
 | Replay window | `expiresAt` becomes `confirmedAt + 24 h`, the same replay window as today. Retention of the receipt is driven by `confirmedAt`. |
+| Sessions previewed by earlier code | A session whose stored rows lack `status` returns `404 IMPORT_EXPIRED` at confirm and writes nothing. The user previews again. |
 | Re-check commitment matches at confirm | A row that would be created, but now matches an unclaimed generated commitment transaction, returns `409 NEW_DUPLICATES`. This stops a payment from being imported twice when the commitment job runs between preview and confirm. |
 | CSV column auto-match | Done on the server, which already recognises the currency header. The headers-only response gains `suggestedMapping`. |
 | Legacy `issue` field on preview rows | Kept and marked deprecated. It is removed after the web client reads `status` instead. |

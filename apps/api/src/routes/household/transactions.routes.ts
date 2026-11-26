@@ -443,7 +443,10 @@ export const transactionsRoutes: FastifyPluginAsync = async (fastify): Promise<v
     });
   }));
 
-  fastify.post<{ Params: HouseholdParams; Body: { importId: string; selection: number[] } }>('/households/:householdId/statement-imports/confirm', {
+  fastify.post<{
+    Params: HouseholdParams;
+    Body: { importId: string; selection: number[]; assignments?: { index: number; categoryId: string | null }[] };
+  }>('/households/:householdId/statement-imports/confirm', {
     onRequest: [fastify.authenticate],
     schema: {
       params: householdParamsSchema,
@@ -453,7 +456,36 @@ export const transactionsRoutes: FastifyPluginAsync = async (fastify): Promise<v
         required: ['importId', 'selection'],
         properties: {
           importId: { type: 'string', format: 'uuid' },
-          selection: { type: 'array', minItems: 1, maxItems: maximumStatementRows, items: { type: 'integer', minimum: 0 } }
+          selection: { type: 'array', minItems: 1, maxItems: maximumStatementRows, items: { type: 'integer', minimum: 0 } },
+          assignments: {
+            type: 'array',
+            maxItems: maximumStatementRows,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['index', 'categoryId'],
+              properties: {
+                index: { type: 'integer', minimum: 0 },
+                categoryId: { type: ['string', 'null'], minLength: 1, maxLength: 64 }
+              }
+            }
+          }
+        }
+      },
+      response: {
+        200: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            importBatchId: { type: 'string' },
+            createdCount: { type: 'integer' },
+            linkedCount: { type: 'integer' },
+            skippedCount: { type: 'integer' },
+            uncategorizedCount: { type: 'integer' },
+            accountBalance: { type: 'string' },
+            periodStart: { type: 'string' },
+            periodEnd: { type: 'string' }
+          }
         }
       }
     }
@@ -461,6 +493,6 @@ export const transactionsRoutes: FastifyPluginAsync = async (fastify): Promise<v
     const { householdId } = request.params;
     const { sub: userId } = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, householdId);
-    return confirmStatementFile(fastify.householdDatabase, householdId, userId, request.body.importId, request.body.selection);
+    return confirmStatementFile(fastify.householdDatabase, householdId, userId, request.body.importId, request.body.selection, request.body.assignments);
   }));
 };

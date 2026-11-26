@@ -9,6 +9,7 @@ const mockedStatementOperations = vi.hoisted(() => ({
   statementAccount: vi.fn(),
   assertStatementSessionCapacity: vi.fn(),
   previewStatementFile: vi.fn(),
+  confirmStatementFile: vi.fn(),
 }));
 
 vi.mock('@ksiegowy/household-service', async () => ({
@@ -108,5 +109,63 @@ describe('statement preview route', () => {
     expect(response.statusCode).toBe(429);
     expect(response.json().code).toBe('STATEMENT_SESSION_LIMIT');
     expect(mockedStatementOperations.previewStatementFile).not.toHaveBeenCalled();
+  });
+});
+
+describe('statement confirm route', () => {
+  const importId = '3f2b8c1e-5d4a-4b6c-9e7f-1a2b3c4d5e6f';
+
+  async function confirmRequest(body: unknown) {
+    const app = await buildApp({ logger: false, prismaClient: {} as PrismaClient, householdDatabaseClient: householdDatabase, authConfig });
+    const authToken = signAccessToken(app, { sub: 'user-1', email: 'test@example.com', name: 'Test User', companies: [] });
+    const response = await app.inject({
+      method: 'POST',
+      url: '/households/household-1/statement-imports/confirm',
+      headers: { origin: 'http://localhost:3000' },
+      cookies: { auth_token: authToken },
+      payload: body as Record<string, unknown>,
+    });
+    await app.close();
+    return response;
+  }
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it('passes selection and assignments to the service and strips undeclared response fields', async () => {
+    mockedStatementOperations.confirmStatementFile.mockResolvedValue({
+      importBatchId: importId, createdCount: 1, linkedCount: 0, skippedCount: 0, uncategorizedCount: 0,
+      accountBalance: '80.00', periodStart: '2026-11-01', periodEnd: '2026-11-30', payee: 'Leaked',
+    });
+
+    const response = await confirmRequest({ importId, selection: [0], assignments: [{ index: 0, categoryId: null }] });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      importBatchId: importId, createdCount: 1, linkedCount: 0, skippedCount: 0, uncategorizedCount: 0,
+      accountBalance: '80.00', periodStart: '2026-11-01', periodEnd: '2026-11-30',
+    });
+    expect(mockedStatementOperations.confirmStatementFile).toHaveBeenCalledWith(
+      householdDatabase, 'household-1', 'user-1', importId, [0], [{ index: 0, categoryId: null }],
+    );
+  });
+
+  it('strips unknown fields at body level and inside an assignment before the service sees them', async () => {
+    mockedStatementOperations.confirmStatementFile.mockResolvedValue({ importBatchId: importId });
+
+    await confirmRequest({ importId, selection: [0], extra: true, assignments: [{ index: 0, categoryId: 'category-1', extra: 1 }] });
+
+    expect(mockedStatementOperations.confirmStatementFile).toHaveBeenCalledWith(
+      householdDatabase, 'household-1', 'user-1', importId, [0], [{ index: 0, categoryId: 'category-1' }],
+    );
+  });
+
+  it('rejects more assignments than the row limit and an invalid index', async () => {
+    const tooManyAssignments = await confirmRequest({
+      importId, selection: [0], assignments: Array.from({ length: 1001 }, () => ({ index: 0, categoryId: null })),
+    });
+    const negativeIndex = await confirmRequest({ importId, selection: [0], assignments: [{ index: -1, categoryId: null }] });
+
+    expect([tooManyAssignments.statusCode, negativeIndex.statusCode]).toEqual([400, 400]);
+    expect(mockedStatementOperations.confirmStatementFile).not.toHaveBeenCalled();
   });
 });

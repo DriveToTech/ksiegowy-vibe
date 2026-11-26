@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto';
 import { Builder } from 'builder-pattern';
 import { describe, expect, it, vi } from 'vitest';
 
 import { Prisma, type PrismaClient } from '../generated/client/index.js';
 import {
   assertStatementSessionCapacity,
+  confirmStatementFile,
   previewStatementFile,
   type StatementSourceRow,
 } from './statement-import-session.service.js';
@@ -196,5 +198,282 @@ describe('assertStatementSessionCapacity()', () => {
 
     await expect(assertStatementSessionCapacity(database as unknown as PrismaClient, 'user-1', 'account-1'))
       .rejects.toMatchObject({ code: 'STATEMENT_SESSION_LIMIT', statusCode: 429 });
+  });
+});
+
+interface StoredRow {
+  index: number;
+  date: string;
+  amount: string;
+  payee: string;
+  bankDescription: string | null;
+  issue: 'INVALID_ROW' | 'POSSIBLE_DUPLICATE' | null;
+  status?: string;
+  suggestedCategoryId: string | null;
+  matchedTransactionId: string | null;
+  matchedCommitmentName: string | null;
+  matchedCategoryId: string | null;
+}
+
+const storedRow = (overrides: Partial<StoredRow>): StoredRow => ({
+  ...Builder<StoredRow>()
+    .index(0).date('2026-11-03').amount('-49.99').payee('Netflix').bankDescription(null).issue(null).status('NEEDS_CATEGORY')
+    .suggestedCategoryId(null).matchedTransactionId(null).matchedCommitmentName(null).matchedCategoryId(null).build(),
+  ...overrides,
+});
+
+const v2Digest = (selection: number[], assignments: [number, string | null][]) =>
+  createHash('sha256').update(JSON.stringify(['v2', selection, assignments])).digest('hex');
+
+interface ConfirmOverrides {
+  rows?: StoredRow[] | null;
+  session?: Record<string, unknown>;
+  categories?: { id: string }[];
+  mergeCount?: number;
+  candidates?: ReturnType<typeof netflixTransaction>[];
+  existing?: { date: Date; amount: Prisma.Decimal; payee: string }[];
+  accountAccessible?: boolean;
+  sessionMissing?: boolean;
+}
+
+function createConfirmDatabase(overrides: ConfirmOverrides = {}) {
+  const session = {
+    id: 'import-1', householdId: 'household-1', userId: 'user-1', accountId: 'account-1', expiresAt: new Date(Date.now() + 60_000),
+    rows: overrides.rows === undefined ? [] : overrides.rows, selectionDigest: null, createdCount: null, linkedCount: null,
+    uncategorizedCount: null, rowCount: null, periodStart: null, periodEnd: null, confirmedAt: null, ...overrides.session,
+  };
+  const database = {
+    householdAccount: {
+      findFirst: vi.fn(async () => ({ household: { currency: 'PLN' }, openingBalance: new Prisma.Decimal('100.00') })),
+      findMany: vi.fn(async () => overrides.accountAccessible === false ? [] : [{ id: 'account-1' }]),
+    },
+    householdCategory: { findMany: vi.fn(async (..._query: unknown[]) => overrides.categories ?? []) },
+    householdTransaction: {
+      findMany: vi.fn(async (query: { where: { commitmentId?: unknown } }) =>
+        query.where.commitmentId ? overrides.candidates ?? [] : overrides.existing ?? []),
+      updateMany: vi.fn(async (..._query: unknown[]) => ({ count: overrides.mergeCount ?? 1 })),
+      createMany: vi.fn(async (query: { data: unknown[] }) => ({ count: query.data.length })),
+      aggregate: vi.fn(async () => ({ _sum: { amount: new Prisma.Decimal('-20.00') } })),
+    },
+    statementImport: { findFirst: vi.fn(async () => overrides.sessionMissing ? null : session), update: vi.fn() },
+    $queryRaw: vi.fn(async () => []),
+    $transaction: vi.fn(async (callback: (client: unknown) => unknown, _options?: unknown) => callback(database)),
+  };
+  return database;
+}
+
+describe('confirmStatementFile()', () => {
+  const rows = [
+    storedRow({ index: 0, status: 'NEW', suggestedCategoryId: 'category-food', payee: 'Cafe', amount: '-5.00', date: '2026-11-01' }),
+    storedRow({ index: 1, status: 'RULE', suggestedCategoryId: 'category-fuel', payee: 'Shell', amount: '-30.00', date: '2026-11-02' }),
+    storedRow({ index: 2, status: 'MATCHES_COMMITMENT', matchedTransactionId: 'transaction-1', matchedCommitmentName: 'Netflix', bankDescription: 'Card', date: '2026-11-03' }),
+    storedRow({ index: 3, status: 'NEEDS_CATEGORY', payee: 'Unknown', amount: '-7.00', date: '2026-11-30' }),
+    storedRow({ index: 4, status: 'NEW', payee: 'Skipped', amount: '-1.00', date: '2026-11-15' }),
+  ];
+  const confirm = (database: unknown, selection: number[], assignments?: { index: number; categoryId: string | null }[]) =>
+    confirmStatementFile(database as PrismaClient, 'household-1', 'user-1', 'import-1', selection, assignments);
+
+  it('creates, merges and assigns rows, then stores a receipt without personal data', async () => {
+    const database = createConfirmDatabase({
+      rows,
+      categories: [{ id: 'category-other' }, { id: 'category-subscriptions' }, { id: 'category-food' }, { id: 'category-fuel' }],
+    });
+
+    const result = await confirm(database, [0, 1, 2, 3], [
+      { index: 0, categoryId: 'category-other' },
+      { index: 2, categoryId: 'category-subscriptions' },
+    ]);
+
+    expect(result).toEqual({
+      importBatchId: 'import-1', createdCount: 3, linkedCount: 1, skippedCount: 1, uncategorizedCount: 1,
+      accountBalance: '80.00', periodStart: '2026-11-01', periodEnd: '2026-11-30',
+    });
+    expect(database.householdCategory.findMany).toHaveBeenCalledWith({
+      where: { householdId: 'household-1', id: { in: ['category-other', 'category-subscriptions', 'category-food', 'category-fuel'] } },
+      select: { id: true },
+    });
+    expect(database.householdTransaction.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'transaction-1', householdId: 'household-1', accountId: 'account-1', importBatchId: null, commitmentId: { not: null },
+        amount: new Prisma.Decimal('-49.99'), categoryId: null,
+      },
+      data: { bankDescription: 'Card', importBatchId: 'import-1', categoryId: 'category-subscriptions', categorizationSource: 'MANUAL' },
+    });
+    expect(database.householdTransaction.createMany).toHaveBeenCalledWith({
+      data: [
+        { householdId: 'household-1', accountId: 'account-1', date: new Date('2026-11-01'), amount: '-5.00', payee: 'Cafe', bankDescription: null,
+          categoryId: 'category-other', categorizationSource: 'MANUAL', importBatchId: 'import-1' },
+        { householdId: 'household-1', accountId: 'account-1', date: new Date('2026-11-02'), amount: '-30.00', payee: 'Shell', bankDescription: null,
+          categoryId: 'category-fuel', categorizationSource: 'IMPORT', importBatchId: 'import-1' },
+        { householdId: 'household-1', accountId: 'account-1', date: new Date('2026-11-30'), amount: '-7.00', payee: 'Unknown', bankDescription: null,
+          categoryId: null, categorizationSource: 'IMPORT', importBatchId: 'import-1' },
+      ],
+    });
+    expect(database.statementImport.update).toHaveBeenCalledWith({
+      where: { id: 'import-1' },
+      data: {
+        rows: Prisma.DbNull, selectionDigest: v2Digest([0, 1, 2, 3], [[0, 'category-other'], [2, 'category-subscriptions']]),
+        createdCount: 3, linkedCount: 1, uncategorizedCount: 1, rowCount: 5,
+        periodStart: new Date('2026-11-01'), periodEnd: new Date('2026-11-30'),
+        confirmedAt: expect.any(Date), expiresAt: expect.any(Date),
+      },
+    });
+    expect(database.$transaction).toHaveBeenCalledWith(expect.any(Function), { timeout: 15_000 });
+  });
+
+  it('stores an assignment equal to the suggestion, and a null assignment, as IMPORT', async () => {
+    const database = createConfirmDatabase({ rows, categories: [{ id: 'category-food' }, { id: 'category-fuel' }] });
+
+    const result = await confirm(database, [0, 1], [{ index: 0, categoryId: 'category-food' }, { index: 1, categoryId: null }]);
+
+    const created = database.householdTransaction.createMany.mock.calls[0]![0].data as { categoryId: string | null; categorizationSource: string }[];
+    expect(created.map((row) => [row.categoryId, row.categorizationSource])).toEqual([['category-food', 'IMPORT'], [null, 'IMPORT']]);
+    expect(result.uncategorizedCount).toBe(1);
+  });
+
+  it('stores a suggestion whose category was deleted since the preview as null and counts it', async () => {
+    const database = createConfirmDatabase({ rows, categories: [] });
+
+    const result = await confirm(database, [0]);
+
+    const created = database.householdTransaction.createMany.mock.calls[0]![0].data as { categoryId: string | null }[];
+    expect(created.map((row) => row.categoryId)).toEqual([null]);
+    expect(result.uncategorizedCount).toBe(1);
+  });
+
+  it('returns CATEGORY_NOT_FOUND for a category of another household, the same as for a missing id', async () => {
+    const database = createConfirmDatabase({ rows, categories: [] });
+
+    await expect(confirm(database, [0], [{ index: 0, categoryId: 'foreign-category' }]))
+      .rejects.toMatchObject({ code: 'CATEGORY_NOT_FOUND', statusCode: 404, message: 'CATEGORY_NOT_FOUND' });
+    expect(database.householdTransaction.createMany).not.toHaveBeenCalled();
+  });
+
+  it('rejects an assignment on a merge row whose commitment transaction already has a category, or a null assignment', async () => {
+    const mergeRows = [storedRow({ index: 0, status: 'MATCHES_COMMITMENT', matchedTransactionId: 'transaction-1', matchedCategoryId: 'category-existing' })];
+    const database = createConfirmDatabase({ rows: mergeRows, categories: [{ id: 'category-subscriptions' }] });
+
+    await expect(confirm(database, [0], [{ index: 0, categoryId: 'category-subscriptions' }])).rejects.toMatchObject({ code: 'INVALID_SELECTION' });
+    await expect(confirm(createConfirmDatabase({ rows: mergeRows }), [0], [{ index: 0, categoryId: null }])).rejects.toMatchObject({ code: 'INVALID_SELECTION' });
+    expect(database.householdTransaction.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('merges without touching the category when the commitment transaction has one and no assignment is sent', async () => {
+    const mergeRows = [storedRow({ index: 0, status: 'MATCHES_COMMITMENT', matchedTransactionId: 'transaction-1', matchedCategoryId: 'category-existing', bankDescription: 'Card' })];
+    const database = createConfirmDatabase({ rows: mergeRows });
+
+    const result = await confirm(database, [0]);
+
+    expect(database.householdTransaction.updateMany).toHaveBeenCalledWith({
+      where: { id: 'transaction-1', householdId: 'household-1', accountId: 'account-1', importBatchId: null, commitmentId: { not: null }, amount: new Prisma.Decimal('-49.99') },
+      data: { bankDescription: 'Card', importBatchId: 'import-1' },
+    });
+    expect(database.householdTransaction.createMany).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ createdCount: 0, linkedCount: 1, uncategorizedCount: 0 });
+  });
+
+  it('counts a merged row without any category as uncategorised', async () => {
+    const mergeRows = [storedRow({ index: 0, status: 'MATCHES_COMMITMENT', matchedTransactionId: 'transaction-1' })];
+
+    const result = await confirm(createConfirmDatabase({ rows: mergeRows }), [0]);
+
+    expect(result.uncategorizedCount).toBe(1);
+  });
+
+  it.each([0, 2])('fails with COMMITMENT_MATCH_STALE and writes nothing else when the pinned update touches %s rows', async (count) => {
+    const mergeRows = [storedRow({ index: 0, status: 'MATCHES_COMMITMENT', matchedTransactionId: 'transaction-1' })];
+    const database = createConfirmDatabase({ rows: mergeRows, mergeCount: count });
+
+    await expect(confirm(database, [0])).rejects.toMatchObject({ code: 'COMMITMENT_MATCH_STALE', statusCode: 409 });
+    expect(database.householdTransaction.createMany).not.toHaveBeenCalled();
+    expect(database.statementImport.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects duplicate selection, unknown or INVALID rows, and assignments outside the selection or repeated', async () => {
+    const invalidRows = [...rows, storedRow({ index: 5, status: 'INVALID', issue: 'INVALID_ROW' })];
+    const attempt = (selection: number[], assignments: { index: number; categoryId: string | null }[] = []) =>
+      confirm(createConfirmDatabase({ rows: invalidRows, categories: [{ id: 'category-other' }] }), selection, assignments);
+
+    await expect(attempt([0, 0])).rejects.toMatchObject({ code: 'INVALID_SELECTION' });
+    await expect(attempt([99])).rejects.toMatchObject({ code: 'INVALID_SELECTION' });
+    await expect(attempt([5])).rejects.toMatchObject({ code: 'INVALID_SELECTION' });
+    await expect(attempt([0], [{ index: 1, categoryId: 'category-other' }])).rejects.toMatchObject({ code: 'INVALID_SELECTION' });
+    await expect(attempt([0], [{ index: 0, categoryId: 'category-other' }, { index: 0, categoryId: null }])).rejects.toMatchObject({ code: 'INVALID_SELECTION' });
+  });
+
+  it('returns NEW_DUPLICATES when a row to create now matches a ledger row or an unclaimed commitment transaction', async () => {
+    const ledgerDatabase = createConfirmDatabase({
+      rows: [storedRow({ index: 0, status: 'NEW', payee: 'Cafe', amount: '-5.00', date: '2026-11-01' })],
+      existing: [{ date: new Date('2026-11-01'), amount: new Prisma.Decimal('-5.00'), payee: 'Cafe' }],
+    });
+    await expect(confirm(ledgerDatabase, [0])).rejects.toMatchObject({ code: 'NEW_DUPLICATES', statusCode: 409 });
+
+    const commitmentDatabase = createConfirmDatabase({
+      rows: [storedRow({ index: 0, status: 'NEW', date: '2026-11-04' })],
+      candidates: [netflixTransaction('2026-11-03')],
+    });
+    await expect(confirm(commitmentDatabase, [0])).rejects.toMatchObject({ code: 'NEW_DUPLICATES', statusCode: 409 });
+    expect(commitmentDatabase.householdTransaction.createMany).not.toHaveBeenCalled();
+  });
+
+  it('allows a row the user selected although the preview marked it ALREADY_IN_LEDGER', async () => {
+    const database = createConfirmDatabase({
+      rows: [storedRow({ index: 0, status: 'ALREADY_IN_LEDGER', issue: 'POSSIBLE_DUPLICATE', payee: 'Cafe', amount: '-5.00', date: '2026-11-01' })],
+      existing: [{ date: new Date('2026-11-01'), amount: new Prisma.Decimal('-5.00'), payee: 'Cafe' }],
+    });
+
+    await expect(confirm(database, [0])).resolves.toMatchObject({ createdCount: 1 });
+  });
+
+  it('returns IMPORT_EXPIRED for an unknown, foreign or expired session', async () => {
+    await expect(confirm(createConfirmDatabase({ rows, sessionMissing: true }), [0]))
+      .rejects.toMatchObject({ code: 'IMPORT_EXPIRED', statusCode: 404 });
+    await expect(confirm(createConfirmDatabase({ rows, session: { expiresAt: new Date(Date.now() - 1000) } }), [0]))
+      .rejects.toMatchObject({ code: 'IMPORT_EXPIRED', statusCode: 404 });
+  });
+
+  it('returns IMPORT_EXPIRED for rows previewed before statuses existed and writes nothing', async () => {
+    const database = createConfirmDatabase({ rows: [storedRow({ index: 0, status: undefined })] });
+
+    await expect(confirm(database, [0])).rejects.toMatchObject({ code: 'IMPORT_EXPIRED', statusCode: 404 });
+    expect(database.householdTransaction.createMany).not.toHaveBeenCalled();
+  });
+
+  it('replays the stored receipt with a live balance and no writes when the v2 digest matches', async () => {
+    const receipt = {
+      createdCount: 3, linkedCount: 1, uncategorizedCount: 1, rowCount: 5, rows: null,
+      periodStart: new Date('2026-11-01'), periodEnd: new Date('2026-11-30'), selectionDigest: v2Digest([0, 1], [[0, null]]),
+    };
+    const database = createConfirmDatabase({ rows: null, session: receipt });
+
+    const result = await confirm(database, [1, 0], [{ index: 0, categoryId: null }]);
+
+    expect(result).toEqual({
+      importBatchId: 'import-1', createdCount: 3, linkedCount: 1, skippedCount: 1, uncategorizedCount: 1,
+      accountBalance: '80.00', periodStart: '2026-11-01', periodEnd: '2026-11-30',
+    });
+    expect(database.householdTransaction.createMany).not.toHaveBeenCalled();
+    expect(database.householdTransaction.updateMany).not.toHaveBeenCalled();
+    expect(database.statementImport.update).not.toHaveBeenCalled();
+    expect(database.householdCategory.findMany).not.toHaveBeenCalled();
+  });
+
+  it('returns IMPORT_CONFLICT for a replay with another assignment and ACCOUNT_NOT_FOUND after losing access', async () => {
+    const receipt = { createdCount: 3, linkedCount: 1, uncategorizedCount: 1, rowCount: 5, rows: null, selectionDigest: v2Digest([0], []) };
+
+    await expect(confirm(createConfirmDatabase({ rows: null, session: receipt }), [0], [{ index: 0, categoryId: 'category-other' }]))
+      .rejects.toMatchObject({ code: 'IMPORT_CONFLICT', statusCode: 409 });
+    await expect(confirm(createConfirmDatabase({ rows: null, session: receipt, accountAccessible: false }), [0]))
+      .rejects.toMatchObject({ code: 'ACCOUNT_NOT_FOUND', statusCode: 404 });
+  });
+
+  it('replays a legacy receipt with the old digest and refuses a legacy replay that sends assignments', async () => {
+    const legacyDigest = createHash('sha256').update(JSON.stringify([0, 1])).digest('hex');
+    const receipt = { createdCount: 2, rowCount: null, linkedCount: null, uncategorizedCount: null, rows: null, selectionDigest: legacyDigest };
+
+    await expect(confirm(createConfirmDatabase({ rows: null, session: receipt }), [1, 0]))
+      .resolves.toEqual({ importBatchId: 'import-1', createdCount: 2, accountBalance: '80.00' });
+    await expect(confirm(createConfirmDatabase({ rows: null, session: receipt }), [0, 1], [{ index: 0, categoryId: null }]))
+      .rejects.toMatchObject({ code: 'IMPORT_CONFLICT' });
   });
 });
