@@ -382,7 +382,7 @@ export const transactionsRoutes: FastifyPluginAsync = async (fastify): Promise<v
 
   const statementOperation = <Result>(operation: () => Promise<Result>) => operation().catch((error: unknown) => {
     // Prisma P2028 is a transaction timeout, P2025 a record that vanished meanwhile. Neither message reaches the client.
-    const databaseCode = (error as { code?: unknown }).code;
+    const databaseCode = (error as { code?: unknown } | null)?.code;
     const mapped = error instanceof StatementImportError ? error
       : databaseCode === 'P2028' ? new StatementImportError('IMPORT_TIMEOUT', 503)
       : databaseCode === 'P2025' ? new StatementImportError('IMPORT_EXPIRED', 404)
