@@ -355,7 +355,7 @@ const ibmPlexMono = IBM_Plex_Mono({
 | `--primary-soft-ink` | `#A78BFA` | `#6D3AE0` | |
 | `--success` — **fill** | `#1A2D3A` | `#DDEAE5` | semantics **unchanged**; value repointed. Opaque, not rgba |
 | `--success-ink` — **text** | `#58CF9A` | `#0F6B45` | semantics unchanged (17 `text-success-ink` sites) |
-| `--success*` in personal mode | `#252F35` / `#A3D977` / border `#3C4E41` | `#E4EADD` / `#3D6B0A` / border `#C5D3B6` | overridden in `html[data-mode='personal']` so success differs from the emerald accent (DESIGN.md G18) |
+| `--success*` in personal mode | `#252F35` / `#A3D977` / border `#3C4E41` | `#E4EADD` / `#3D6B0A` / border `#C5D3B6` | overridden in `html:has([data-mode='personal'])` so success differs from the emerald accent (DESIGN.md G18) |
 | `--warning` — **fill** | `#302B31` | `#EFE7DB` | semantics unchanged |
 | `--warning-ink` — **text** | `#F5BE5A` | `#8A5300` | semantics unchanged (10 sites) |
 | `--error` — **fill** | `#342334` | `#F3DCD9` | semantics unchanged |

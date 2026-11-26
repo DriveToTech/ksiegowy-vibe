@@ -108,20 +108,20 @@ flowchart TB
 
 ## 3. Color tokens
 
-The tokens live in `apps/web/src/app/globals.css`. They are selected by two attributes on `<html>`:
+The tokens live in `apps/web/src/app/globals.css`. They are selected by two attributes:
 
 - `data-theme`: `light` or `dark`. Light is the default; the choice is stored in `localStorage` under `ksiegowy-theme`.
-- `data-mode`: `business` or `personal`. This is read from the `active_mode` cookie on the server.
+- `data-mode='personal'`: rendered by `app/household/layout.tsx` and selected with `html:has(...)`, so it follows the route through client-side navigation. Every other route uses the business accent. It is not on `<html>`, and the `active_mode` cookie does not select tokens.
 
 ```mermaid
 flowchart LR
-    Cookie["active_mode cookie (server)"] --> Mode["data-mode attribute"]
+    Route["/household segment layout"] --> Mode["data-mode='personal' marker"]
     Storage["localStorage ksiegowy-theme (bootstrap script)"] --> Theme["data-theme attribute"]
     Mode --> Root
     Theme --> Root
     Root[":root: light, business, violet primary family"] --> Dark["html[data-theme='dark']: dark, business, violet primary family"]
-    Root --> PersonalLight["html[data-mode='personal']: light, whole primary family green (#0F6B45)"]
-    Dark --> PersonalDark["html[data-theme='dark'][data-mode='personal']: dark, whole primary family green (#58CF9A)"]
+    Root --> PersonalLight["html:has([data-mode='personal']): light, whole primary family green (#0F6B45)"]
+    Dark --> PersonalDark["html[data-theme='dark']:has([data-mode='personal']): dark, whole primary family green (#58CF9A)"]
     PersonalLight --> Overridden["Overridden: primary, primary-strong, primary-gradient, brand-gradient, primary-ink, primary-soft, primary-soft-ink, nav-active, nav-active-border"]
     PersonalDark --> Overridden
     Overridden -.-> Untouched["Untouched: surfaces, ink ladder, borders, state tokens"]
@@ -839,7 +839,7 @@ Import rules (from `docs/household-mode.md`):
 | Concern | Value | File |
 | --- | --- | --- |
 | Theme | `data-theme`, storage key `ksiegowy-theme`, bootstrap script | `apps/web/src/lib/theme.ts`, `components/organisms/ThemeSwitcher.tsx` |
-| Mode | `data-mode`, cookie `active_mode` (30 days), `AppMode` | `apps/web/src/lib/mode.ts`, `components/ModeSwitch.tsx`, `app/layout.tsx` |
+| Mode | Accent: `data-mode` from the route. Selected tab and landing page: cookie `active_mode` (30 days), `AppMode` | `app/household/layout.tsx`, `apps/web/src/lib/mode.ts`, `components/ModeSwitch.tsx` |
 | Shells | Desktop frame, rail and mobile navigation | `components/organisms/DashboardShell.tsx`, `HouseholdShell.tsx`, `AppHeader.tsx`, `DashboardNavigation.tsx` |
 | Mobile interaction constants | `mobileInteractionTokens` | `docs/specs/mobile-first-remediation.md`. Documentation only, not exported as a TypeScript constant (gap G14) |
 

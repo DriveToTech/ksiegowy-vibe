@@ -24,6 +24,28 @@ flowchart LR
 - Recurring and future-categorization controls are not exposed in the manual
   transaction form until a supported workflow exists.
 
+## Mode accent
+
+The green accent follows the route, not stored state. `app/household/layout.tsx` wraps every `/household` route
+(shell, onboarding, loading and error states) in a `data-mode="personal"` marker, and `globals.css` selects it
+with `html:has([data-mode='personal'])`, in light and dark theme. Do not write the mode on `<html>` in the root
+layout: client-side navigation never re-renders it, so the accent stays stale until a reload. Routes outside
+`/household` (including `/login` and `/onboarding`) use the business accent.
+
+The `active_mode` cookie still drives the selected mode switch tab and the landing page after sign-in.
+
+```mermaid
+flowchart LR
+    Navigation[Any navigation] --> Segment{"Under /household?"}
+    Segment -->|yes| Marker["Segment layout mounts data-mode='personal'"]
+    Segment -->|no| None[No marker]
+    Marker --> Green["html:has(...) applies green tokens"]
+    None --> Violet[Business violet tokens]
+```
+
+`apps/e2e/tests/mode-accent.spec.ts` covers both switch directions, the onboarding redirect and back/forward in
+both themes without a reload.
+
 ## Statement import
 
 The ledger links to `/household/ledger/import`. The page is a server component that loads accounts,

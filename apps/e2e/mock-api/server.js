@@ -29,7 +29,7 @@ const TEST_COMPANY = {
 };
 
 // Extra session tokens that reuse the test company: a read-only member and a member of two companies.
-const TEST_TOKEN_ROLES = { 'test-token': 'ADMIN', 'viewer-token': 'VIEWER', 'two-company-token': 'ADMIN', 'many-invoices-token': 'ADMIN' };
+const TEST_TOKEN_ROLES = { 'test-token': 'ADMIN', 'viewer-token': 'VIEWER', 'two-company-token': 'ADMIN', 'many-invoices-token': 'ADMIN', 'both-modes-token': 'ADMIN' };
 const SECOND_COMPANY = { ...TEST_COMPANY, id: 'second-company-id', name: 'Birchwood Sample Studio Ltd', nip: 'TEST-NIP-0001' };
 
 const TEST_CONTRACTOR = {

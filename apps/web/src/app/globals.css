@@ -116,13 +116,14 @@ html[data-theme='dark'] {
  * Personal mode (household budgeting) accent tokens — green, everywhere, so
  * the subject of the money on screen is never ambiguous. Structural tokens
  * (surfaces, borders, text) are untouched; only the primary/nav-active family
- * is overridden. Two blocks, light then dark, because html[data-theme='dark']
- * and html[data-mode='personal'] are both (0,1,1)-specificity attribute
- * selectors on <html> — without the combined dark+personal block below,
- * source order alone would decide the cascade and dark mode would silently
- * lose its green accents to the light-green values.
+ * is overridden. The data-mode marker comes from app/household/layout.tsx, so
+ * it follows client-side navigation. Two blocks, light then dark, because
+ * html[data-theme='dark'] and html:has([data-mode='personal']) are both
+ * (0,1,1)-specificity selectors on <html> — without the combined dark+personal
+ * block below, source order alone would decide the cascade and dark mode would
+ * silently lose its green accents to the light-green values.
  */
-html[data-mode='personal'] {
+html:has([data-mode='personal']) {
   --primary: #0F6B45;
   --primary-strong: #0B5636;
   --primary-gradient: linear-gradient(140deg, #1B7F57, #2A70B0);
@@ -139,7 +140,7 @@ html[data-mode='personal'] {
   --nav-active-border: rgba(15, 107, 69, 0.30);
 }
 
-html[data-theme='dark'][data-mode='personal'] {
+html[data-theme='dark']:has([data-mode='personal']) {
   --primary: #58CF9A;
   --primary-strong: #7FE0B5;
   --primary-gradient: linear-gradient(140deg, #58CF9A, #5EB8F0);
