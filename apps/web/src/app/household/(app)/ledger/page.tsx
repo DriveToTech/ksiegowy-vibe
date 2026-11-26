@@ -30,7 +30,8 @@ export default async function HouseholdLedgerPage({
   if (query.search) filterParams.search = query.search;
   if (query.direction) filterParams.direction = query.direction;
   if (query.importBatchId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(query.importBatchId)) filterParams.importBatchId = query.importBatchId;
-  if (query.uncategorized === 'true') filterParams.uncategorized = 'true';
+  // The API rejects uncategorized together with categoryId, so a chosen category wins.
+  if (query.uncategorized === 'true' && !query.categoryId) filterParams.uncategorized = 'true';
 
   const [transactionsResult, categories, accounts] = await Promise.all([
     getHouseholdTransactions(householdId, filterParams),

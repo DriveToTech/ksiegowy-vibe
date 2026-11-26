@@ -57,7 +57,7 @@ file is read again. `IMPORT_TIMEOUT` offers "try again", which sends the same co
 
 **Categorise now.** The link opens
 `/household/ledger?accountId=...&importBatchId=...&uncategorized=true`. The ledger forwards `importBatchId`
-only when it is a UUID and `uncategorized` only when it is `true`, shows an info banner for an import
+only when it is a UUID and `uncategorized` only when it is `true` and no `categoryId` is set, shows an info banner for an import
 filter, and counts both as active filters that "clear" resets. Picking a category in the filter bar drops
 `uncategorized`.
 
