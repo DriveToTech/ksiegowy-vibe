@@ -1,10 +1,4 @@
 import type { StatementImportErrorCode, StatementImportStatus } from './api-types';
-import { formatCount } from './format';
-
-// Plural forms (1, 2-4, 5+) of the nouns used in the statement import copy.
-const paymentForms = { one: 'płatność', few: 'płatności', many: 'płatności' };
-const itemForms = { one: 'pozycja', few: 'pozycje', many: 'pozycji' };
-const skippedItemForms = { one: 'pozycję', few: 'pozycje', many: 'pozycji' };
 
 export const t = {
   nav: {
@@ -1050,6 +1044,12 @@ export const t = {
           INVALID_SELECTION: { title: "Nie można zapisać tego wyboru", body: "Odśwież zaznaczenia i spróbuj ponownie." },
           CATEGORY_NOT_FOUND: { title: "Jedna z kategorii już nie istnieje", body: "Wybrane kategorie zostały wyczyszczone. Wybierz je ponownie." },
         } satisfies Record<StatementImportErrorCode, { title: string; body: string }>,
+        // Plural forms (1, 2-4, 5+) for formatCount(); the callers pick the form and pass the noun into the copy functions.
+        nouns: {
+          payment: { one: "płatność", few: "płatności", many: "płatności" },
+          item: { one: "pozycja", few: "pozycje", many: "pozycji" },
+          skippedItem: { one: "pozycję", few: "pozycje", many: "pozycji" },
+        },
         backToLedger: "Wróć do rejestru",
         steps: {
           chooseFile: "Rachunek i plik",
@@ -1077,12 +1077,12 @@ export const t = {
           fixFile: "Użyj CSV albo zamień plik, aby kontynuować.",
           chooseColumn: (column: string) => `Wybierz kolumnę „${column}”, aby kontynuować.`,
           locked: "Rachunek i plik są zablokowane podczas odczytu.",
-          willBeAdded: (count: number, account: string) => `${count} ${formatCount(count, paymentForms)} zostanie dodanych do: ${account}.`,
-          cannotImport: (count: number) => `${count} ${formatCount(count, itemForms)} nie można zaimportować.`,
-          unticked: (count: number) => `${count} ${formatCount(count, paymentForms)} odznaczono – nie zostaną zaimportowane.`,
+          willBeAdded: (count: number, payment: string, account: string) => `${count} ${payment} zostanie dodanych do: ${account}.`,
+          cannotImport: (count: number, item: string) => `${count} ${item} nie można zaimportować.`,
+          unticked: (count: number, payment: string) => `${count} ${payment} odznaczono – nie zostaną zaimportowane.`,
           nothingToImport: "Nie ma czego importować. Zamień plik albo wróć do rejestru.",
-          saving: (count: number, account: string) =>
-            `Zapisujemy ${count} ${formatCount(count, paymentForms)} na rachunku ${account}. Nie zamykaj tej strony.`,
+          saving: (count: number, payment: string, account: string) =>
+            `Zapisujemy ${count} ${payment} na rachunku ${account}. Nie zamykaj tej strony.`,
         },
         chooseAnotherFile: "Wybierz inny plik",
         replaceFile: "Zamień plik",
@@ -1173,20 +1173,20 @@ export const t = {
           close: "Zamknij",
           empty: "Brak pasujących kategorii",
         },
-        importPayments: (count: number) => `Importuj ${count} ${formatCount(count, paymentForms)}`,
-        importing: (count: number) => `Importujemy ${count} ${formatCount(count, paymentForms)}…`,
+        importPayments: (count: number, payment: string) => `Importuj ${count} ${payment}`,
+        importing: (count: number, payment: string) => `Importujemy ${count} ${payment}…`,
         importNothing: "Nic do zaimportowania",
         back: "Wstecz",
         done: {
-          title: (count: number) => `Dodano ${count} ${formatCount(count, paymentForms)}`,
+          title: (count: number, payment: string) => `Dodano ${count} ${payment}`,
           balance: (account: string, balance: string) => `Saldo rachunku ${account} wynosi teraz ${balance}.`,
           linked: (count: number) => `W tym ${count} połączono z zaplanowanymi zobowiązaniami.`,
-          skipped: (count: number) => `Pominięto ${count} ${formatCount(count, skippedItemForms)} (odznaczone lub już w rejestrze).`,
+          skipped: (count: number, item: string) => `Pominięto ${count} ${item} (odznaczone lub już w rejestrze).`,
           added: "Dodane",
           skippedLabel: "Pominięte",
           closingBalance: "Saldo końcowe",
           matchesStatement: "Zgadza się z wyciągiem",
-          needCategoryTitle: (count: number) => `${count} ${formatCount(count, paymentForms)} nadal wymaga kategorii`,
+          needCategoryTitle: (count: number, payment: string) => `${count} ${payment} nadal wymaga kategorii`,
           needCategoryBody: "Przypisz kategorie teraz, a koperty budżetowe od razu się zaktualizują.",
           categoriseNow: "Przypisz kategorie",
           allCategorised: "Każda płatność ma kategorię, więc budżet jest już aktualny.",

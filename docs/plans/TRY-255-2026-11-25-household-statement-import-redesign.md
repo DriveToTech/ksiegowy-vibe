@@ -411,12 +411,12 @@ pnpm --filter @ksiegowy/web lint
 
 **Steps**
 
-- [ ] **8.1** Failing reducer tests, `describe('statementImportReducer()')`: default ticks from `previewReceived` for six
+- [x] **8.1** Failing reducer tests, `describe('statementImportReducer()')`: default ticks from `previewReceived` for six
   statuses; `rowToggled` on `INVALID` is a no-op; `backRequested` and `replaceRequested` keep `accountId`;
   `previewFailed` keeps the file; a late `previewReceived` in `choose` is ignored; `commitFailed('CATEGORY_NOT_FOUND')`
   empties `categoryPicks`.
-- [ ] **8.2** Implement the reducer and the action table from spec F2. Each action is accepted only in the phases listed.
-- [ ] **8.3** Failing tests, then code, for the pure helpers: `statementReviewTotals()` (including a `RULE` row picked as
+- [x] **8.2** Implement the reducer and the action table from spec F2. Each action is accepted only in the phases listed.
+- [x] **8.3** Failing tests, then code, for the pure helpers: `statementReviewTotals()` (including a `RULE` row picked as
   `null`, a `NEEDS_CATEGORY` row with a pick, and a `MATCHES_COMMITMENT` row with `null` `matchedCategoryId` and no pick),
   `statementConfirmRequest()` (leaves out picks equal to the suggestion; `null` for a `RULE` row left for later;
   an assignment for a `MATCHES_COMMITMENT` row only when `matchedCategoryId` is `null`; `assignments` left out when empty;
