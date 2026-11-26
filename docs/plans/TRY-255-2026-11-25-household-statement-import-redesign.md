@@ -1,0 +1,582 @@
+# TRY-255 Household statement import redesign: implementation plan
+
+**Status:** Draft, stage 3. Based on the spec approved 2026-11-26.
+
+- Spec: [docs/specs/TRY-255-2026-11-25-household-statement-import-redesign.md](../specs/TRY-255-2026-11-25-household-statement-import-redesign.md)
+- Intent: [docs/intents/TRY-255-2026-11-25-household-statement-import-redesign.md](../intents/TRY-255-2026-11-25-household-statement-import-redesign.md)
+- Ticket: https://linear.app/trysoft/issue/TRY-255/redesign-household-bank-statement-import-screen
+
+The plan follows the fallback shape: bite-sized tasks, exact paths, test first, a verification command per
+task and one commit per task. The `superpowers:writing-plans` skill is not in the available skills list.
+
+## Goal
+
+Replace the single-form household import with the three-step flow in the spec. The backend adds row
+statuses, category suggestions, commitment matching with merge at confirm, replacement of an earlier
+preview, assignments, result counts, recent imports and two ledger filters. The web app gets a reducer-driven
+flow in `apps/web/src/app/household/(app)/ledger/import/`.
+
+## Prerequisites
+
+- Branch and PR title carry the ticket. The current branch is `feature/personal-mode-household`, which has no
+  `TRY-255`. Create `feature/TRY-255-household-statement-import` from it before task 1, or put `TRY-255` in
+  the PR title. Commit subjects follow Conventional Commits and need not carry the ticket.
+- Two Prisma schemas exist: company `apps/api/prisma/schema.prisma` (`@ksiegowy/api`) and household
+  `services/household/prisma/schema.prisma` (`@ksiegowy/household-service`). This change touches only the
+  household schema.
+- Local setup before any gate run (same order as CI in `.github/workflows/ci.yml`):
+
+```bash
+pnpm install --frozen-lockfile
+pnpm --filter @ksiegowy/types --filter @ksiegowy/shared-utils --filter @ksiegowy/fa3-xml \
+     --filter @ksiegowy/ksef-client --filter @ksiegowy/pdf-templates --filter @ksiegowy/household-service build
+pnpm --filter @ksiegowy/api exec prisma generate --schema prisma/schema.prisma
+pnpm --filter @ksiegowy/household-service exec prisma generate --schema prisma/schema.prisma
+```
+
+- Load `.env` for migrations and E2E against a local PostgreSQL. Poppler (`pdftotext`, `pdfinfo`) is needed for
+  the real-API E2E variant.
+
+## Dependencies and parallel work
+
+```mermaid
+flowchart LR
+    T1["1 Migration and parser balances"] --> T2["2 Preview"]
+    T2 --> T3["3 Confirm"]
+    T3 --> T4["4 Recent imports and cron"]
+    T1 --> T5["5 Ledger filters"]
+    T3 --> T6["6 Rate limit and dead code"]
+    T4 --> T6
+    T7a["7a Shared API types"] --> T7b["7b Web foundations"]
+    T7a --> T8["8 Reducer and components"]
+    T7b --> T8
+    T8 --> T9["9 Page wiring and ledger filters"]
+    T4 --> T9
+    T5 --> T9
+    T9 --> T10["10 E2E"]
+    T6 --> T10
+    T10 --> T11["11 Docs and plan update"]
+```
+
+| # | Task | Agent | Depends on | Can run in parallel with |
+|---|---|---|---|---|
+| 1 | Migration, schema, `builder-pattern`, PDF parser balances | backend-engineer | none | 7a, 7b |
+| 2 | Preview statuses, suggestions, matching, replacement, cap, `suggestedMapping` | backend-engineer | 1 | 7a, 7b |
+| 3 | Confirm: assignments, merge, digest v2, counts, revalidation | backend-engineer | 2 | 7a, 7b; then secops review |
+| 4 | Recent imports GET, retention cron | backend-engineer | 3 | 5 (second backend engineer, rebase on `transactions.routes.ts`) |
+| 5 | Ledger filters `importBatchId` and `uncategorized` | backend-engineer | 1 | 2, 3, 4 (rebase conflicts in `transactions.routes.ts`) |
+| 6 | Rate limit plugin, dead-code removal | backend-engineer | 3, 4 | 9 |
+| 7a | Shared API types (`api-types.ts`) | frontend-engineer | spec approved | 1 to 6 (no backend code needed) |
+| 7b | Web foundations: `clientFetch`, format, stepper, chip, API functions, translations | frontend-engineer | 7a | 1 to 6 |
+| 8 | Reducer and components per frontend spec | frontend-engineer | 7b | 2 to 6 |
+| 9 | Page wiring, `RecentStatementImports`, ledger forwarding, delete old form | frontend-engineer | 4, 5, 8 | 6 |
+| 10 | E2E mock-API suite and real-API variant | e2e-test-engineer | 9; 1 to 6 merged for the real-API variant | none |
+| 11 | Docs, plan checkboxes, spec status | backend-engineer (README, `household-mode.md`), frontend-engineer (`household-frontend.md`) | 10 | none |
+
+**Review checkpoints**
+
+- After task 3: **secops-security-auditor** reviews the spec section 6 checklist (pinned match, cross-household
+  categories, digest and replay, the session replacement scope, logging). Task 4 does not start until it passes.
+- Before the PR is opened: **principal-engineer** reviews the full diff against the spec and CLAUDE.md.
+
+Parallel work runs in separate worktrees. Task 5 and task 6 both edit `transactions.routes.ts`; whoever merges
+second rebases.
+
+## Commit convention
+
+- One commit per task (or per sub-task where the task says so).
+- Subject: Conventional Commits, for example `feat(household): classify statement rows on preview`.
+- Body ends with the attribution line required for this session: `Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>`.
+- Each task's commit happens only after its verification command passes.
+
+## Conventions for every task (from CLAUDE.md)
+
+- No abbreviations in names. No `helpers` or `utils` files. Services and classes stay under 500 lines.
+- Fastify with TypeScript for any service code. Early returns. No `as any`.
+- Backend tests: `describe('<methodName>()')`, `builder-pattern` for test data, mocks created inside each test
+  with only the fields that test needs, full-payload assertions (`toEqual`, full `toHaveBeenCalledWith`).
+- Test commands: `pnpm --filter <package-name> test -- <path>`.
+- Logs: only the start and end of a main operation and real errors, with `importId`, `householdId`, `operation`
+  and `error.message`. Never payees, amounts, account numbers or file names.
+- Errors: `error.message` as is. `.catch()` over try/catch unless cleanup is needed.
+
+---
+
+## Task 1: Migration, schema and PDF balances (backend-engineer)
+
+**Files**
+
+- Modify `services/household/prisma/schema.prisma` (`StatementImport`, `HouseholdTransaction`)
+- Create `services/household/prisma/migrations/20261126120000_add_statement_import_receipt_columns/migration.sql`
+- Modify `services/household/package.json` (`builder-pattern@2.2.0` as devDependency)
+- Modify `apps/api/src/routes/household/statement-file.ts` (parsers return balances)
+- Modify `apps/api/src/routes/household/bnp-paribas-statement.ts` (BNP returns both balances)
+- Modify `apps/api/src/routes/household/statement-file.test.ts`
+
+**Steps**
+
+- [ ] **1.1** Compare the spec 5.1 model with the current `schema.prisma`. Migration `20261123220000_add_statement_import_sessions`
+  may already add some columns. Keep only the columns that are missing in the migration SQL from spec 5.2.
+- [ ] **1.2** Write the failing tests first in `statement-file.test.ts`:
+  - `describe('parseStatementPdfLayout()')`: returns `openingBalance` and `closingBalance` as decimal strings.
+  - BNP Paribas fixture: returns both balances.
+  - Run `pnpm --filter @ksiegowy/api test -- src/routes/household/statement-file.test.ts`. Expect failures.
+- [ ] **1.3** Change the parser return type to `{ rows, currency, openingBalance?: string, closingBalance?: string }`.
+  Format minor units inline in the parser's return. Do not create a formatter file. The fields are optional, so
+  existing callers keep compiling.
+- [ ] **1.4** Edit `schema.prisma` to match spec 5.1, then write the migration SQL from spec 5.2 (only the missing
+  columns and indices). Create it with:
+  `pnpm --filter @ksiegowy/household-service exec prisma migrate dev --schema prisma/schema.prisma --name add_statement_import_receipt_columns`
+  Rename the generated folder to the timestamp above if needed.
+- [ ] **1.5** Add the test dependency:
+  `pnpm --filter @ksiegowy/household-service add -D builder-pattern@2.2.0`
+- [ ] **1.6** Regenerate the household client:
+  `pnpm --filter @ksiegowy/household-service exec prisma generate --schema prisma/schema.prisma`
+
+**Verify**
+
+```bash
+pnpm --filter @ksiegowy/household-service exec prisma validate --schema prisma/schema.prisma
+pnpm --filter @ksiegowy/api test -- src/routes/household/statement-file.test.ts
+pnpm typecheck
+```
+
+**Commit:** `feat(household): store statement receipt columns and PDF balances`
+
+---
+
+## Task 2: Preview statuses, suggestions, matching, replacement and cap (backend-engineer)
+
+**Files**
+
+- Modify `services/household/src/domain/statement-import-session.service.ts`
+- Create `services/household/src/domain/statement-commitment-match.service.ts` only if the session service passes
+  500 lines (spec section 8)
+- Create `services/household/src/domain/statement-import-session.service.test.ts`
+- Modify `apps/api/src/routes/household/transactions.routes.ts` (preview route, response schema, pre-parse check)
+- Modify `apps/api/src/routes/household/statement-file.ts` and `statement-file.test.ts` (`suggestedMapping`)
+- Create `apps/api/src/routes/household/statement-imports.routes.test.ts`
+
+**Steps**
+
+- [ ] **2.1** Failing tests, `describe('previewStatementFile()')`:
+  - status precedence, one fixture for each of the six statuses, full `rows` payload;
+  - tie-break: nearest date wins, then lowest index;
+  - a manual commitment never matches;
+  - history uses the visible account ids, so another member's private `MANUAL` history gives `NEEDS_CATEGORY`;
+  - `IMPORT` rows are not suggestions;
+  - `matchedCategoryId` is the matched transaction's category, or `null`, and `null` on other rows.
+- [ ] **2.2** Implement the rules in spec 4.1, 4.2 and 4.4. Store `matchedTransactionId` and `matchedCategoryId`
+  in the row JSON (5.1). Build all candidates in one query. Pairing is greedy, sorted by day distance, row index
+  and transaction id.
+- [ ] **2.3** Failing test, replacement and cap (4.8): a new preview deletes the same user's earlier unconfirmed
+  session on the same account, in the same transaction, before the count. Another account, another user and a
+  confirmed receipt are kept. Five sessions on other accounts return `STATEMENT_SESSION_LIMIT` before parsing and
+  write nothing. A count of five inside the transaction rolls back and keeps the earlier session.
+- [ ] **2.4** Implement the create transaction (delete, then count, then create) and the pre-parse check in the
+  route, which counts other accounts only.
+- [ ] **2.5** Failing test for `suggestedMapping` in the CSV headers response. Implement the case-insensitive
+  match from spec section 3.1.
+- [ ] **2.6** Failing route test: the preview response removes `userId`, `matchedTransactionId`, `selectionDigest`
+  and the file name, and the schema uses `additionalProperties: false` with `oneOf` for the two shapes.
+  Implement the schema and the route change.
+
+**Verify**
+
+```bash
+pnpm --filter @ksiegowy/household-service test -- src/domain/statement-import-session.service.test.ts
+pnpm --filter @ksiegowy/api test -- src/routes/household/statement-imports.routes.test.ts src/routes/household/statement-file.test.ts
+pnpm typecheck
+```
+
+**Commit:** `feat(household): classify statement rows and replace earlier previews`. Split into two commits if the
+matching change is large: `feat(household): match commitments on statement preview` first.
+
+---
+
+## Task 3: Confirm (backend-engineer), then secops review
+
+**Files**
+
+- Modify `services/household/src/domain/statement-import-session.service.ts` (confirm), and
+  `statement-commitment-match.service.ts` if it was created
+- Modify `services/household/src/domain/statement-import-session.service.test.ts` (`describe('confirmStatementFile()')`)
+- Modify `apps/api/src/routes/household/transactions.routes.ts` (confirm schema: `assignments`, up to 1000 items)
+- Modify `apps/api/src/routes/household/statement-imports.routes.test.ts`
+
+**Steps**
+
+- [ ] **3.1** Failing tests, one per case in spec section 7 (`confirmStatementFile()`):
+  - happy path with created, merged and assigned rows: full `createMany`, `updateMany` and session update payloads;
+  - a user pick is `MANUAL`; a rule or history row is `IMPORT`; an assignment equal to the suggestion is `IMPORT`;
+  - `updateMany` count 0 gives `COMMITMENT_MATCH_STALE`, and `createMany` and the session update are never called;
+  - a category from another household gives `CATEGORY_NOT_FOUND`, the same as a missing id;
+  - a suggestion whose category was deleted is stored as `null` and counted in `uncategorizedCount`;
+  - an assignment on a merge row whose stored `matchedCategoryId` is set gives `INVALID_SELECTION`; a `null` one accepts it;
+  - replay with the same v2 digest returns stored counts and a live balance with no writes; a different assignment gives
+    `IMPORT_CONFLICT`; losing account access gives `ACCOUNT_NOT_FOUND`;
+  - a legacy receipt (`rowCount` null) replays with the old digest; a legacy replay that sends assignments gives `IMPORT_CONFLICT`;
+  - a new match since the preview gives `NEW_DUPLICATES`; a foreign `importId` gives `IMPORT_EXPIRED`.
+- [ ] **3.2** Implement in the order of spec 4.6 and 4.7: selection checks, one category query, re-check of duplicates
+  and matches, conditional merge `updateMany` (spec 6.1 conditions, `Prisma.Decimal` for amounts), `createMany`,
+  session update with `rows = Prisma.DbNull`, counts, `periodStart` and `periodEnd`, `confirmedAt` and
+  `expiresAt = now + 24 h`. Set the interactive transaction `timeout` to 15000 ms.
+- [ ] **3.3** Update the confirm schema: `assignments` items with `additionalProperties: false`, required `index` and
+  `categoryId`. Add the route test for unknown fields.
+- [ ] **3.4** Confirm that every merge writes to a row found by `id = matchedTransactionId`. Add a test that a merge with
+  count 2 rolls back the whole transaction.
+
+**Verify**
+
+```bash
+pnpm --filter @ksiegowy/household-service test -- src/domain/statement-import-session.service.test.ts
+pnpm --filter @ksiegowy/api test -- src/routes/household/statement-imports.routes.test.ts
+pnpm typecheck
+```
+
+**Review checkpoint:** secops-security-auditor reviews the section 6 checklist against this diff. Fix any finding
+before task 4 starts.
+
+**Commit:** `feat(household): confirm statement assignments with merge and digest v2`
+
+---
+
+## Task 4: Recent imports and retention cron (backend-engineer)
+
+**Files**
+
+- Modify `services/household/src/domain/statement-import-session.service.ts` (`listRecentStatementImports()`), or create
+  `services/household/src/domain/statement-import-history.service.ts` if the file passes 500 lines
+- Modify `services/household/src/domain/statement-import-session.service.test.ts` (`describe('listRecentStatementImports()')`)
+- Modify `apps/api/src/routes/household/transactions.routes.ts` (`GET /households/:householdId/statement-imports`)
+- Modify `apps/api/src/routes/household/statement-imports.routes.test.ts` (limit 1 to 20, default 5)
+- Modify `apps/api/src/lib/cron.ts` (two `deleteMany`, spec 5.3)
+
+**Steps**
+
+- [ ] **4.1** Failing test: only confirmed, non-legacy sessions on visible accounts, ordered by `confirmedAt DESC`, full payload.
+  The response never contains the user, the digest or the file name.
+- [ ] **4.2** Implement the query with the `StatementImport(householdId, confirmedAt)` index from task 1, and the route
+  with `limit` (integer, 1 to 20, default 5, `additionalProperties: false`).
+- [ ] **4.3** Failing route test: `limit=0` and `limit=21` return 400.
+- [ ] **4.4** Test first for the cron: unconfirmed and legacy rows expire at `expiresAt <= now`; confirmed rows go after
+  24 months. Split the single `deleteMany` into the two parallel deletes. Keep the single log line
+  `operation: 'household.statementImport.retention'`.
+
+**Verify**
+
+```bash
+pnpm --filter @ksiegowy/household-service test -- src/domain/statement-import-session.service.test.ts
+pnpm --filter @ksiegowy/api test -- src/routes/household/statement-imports.routes.test.ts
+pnpm typecheck
+```
+
+**Commit:** `feat(household): list recent statement imports and split retention`
+
+---
+
+## Task 5: Ledger filters (backend-engineer)
+
+**Files**
+
+- Modify `apps/api/src/routes/household/transactions.routes.ts` (`listTransactionsQuerySchema`)
+- Modify `services/household/src/domain/household-transaction.service.ts` (`listTransactions()`)
+- Modify `services/household/src/domain/household-transaction.service.test.ts`
+
+**Steps**
+
+- [ ] **5.1** Failing test: `listTransactions()` builds `importBatchId = value` and `categoryId IS NULL` when
+  `uncategorized` is true. Full `where` is asserted.
+- [ ] **5.2** Failing route test: `categoryId` together with `uncategorized=true` returns 400 (the
+  `not: { required: [...] }` rule). A batch on an invisible account returns an empty page.
+- [ ] **5.3** Implement the two optional query parameters (spec 3.4). The existing `visibleAccountIds` scope stays.
+
+**Verify**
+
+```bash
+pnpm --filter @ksiegowy/household-service test -- src/domain/household-transaction.service.test.ts
+pnpm --filter @ksiegowy/api test -- src/routes/household
+pnpm typecheck
+```
+
+**Commit:** `feat(household): filter ledger by import batch and uncategorised payments`
+
+---
+
+## Task 6: Rate limit and dead-code removal (backend-engineer)
+
+**Files**
+
+- Modify `apps/api/package.json` (`@fastify/rate-limit`, the latest secure release; check the version with
+  `npm view @fastify/rate-limit version` and the Fastify compatibility before adding)
+- Modify the API plugin registration (`apps/api/src/plugins/`, following the existing pattern, and `apps/api/src/app.ts`)
+- Modify `apps/api/src/routes/household/transactions.routes.ts` (route `config.rateLimit`)
+- Modify `services/household/src/domain/statement-import.service.ts` (delete the dead functions, spec 5.5)
+- Modify `services/household/src/domain/statement-import.service.test.ts` (delete their test blocks)
+- Create or extend `apps/api/src/routes/household/statement-imports.routes.test.ts`
+
+**Steps**
+
+- [ ] **6.1** Failing route test: the 11th preview from one user in a minute gets 429 `RATE_LIMITED`. The 21st confirm
+  gets the same. Another user is not affected.
+- [ ] **6.2** Register `@fastify/rate-limit` with `global: false`, `hook: 'preHandler'`, `keyGenerator: request => request.user.sub`.
+  Set 10 per minute for preview and 20 per minute for confirm. Add the `ponytail:` comment: in-memory store, per
+  instance, same ceiling as the company registry limiter, Redis store if the instance count grows.
+- [ ] **6.3** Before deleting, run `grep -rn "previewStatementImport\|confirmStatementImport\|StatementColumnMapping\|StatementImportRow\|ConfirmStatementImportRow\|buildDuplicateKey\|parseStatementDate" apps services` and confirm that only the file itself and its tests use them.
+- [ ] **6.4** Delete the dead functions, types and their tests. Keep `parseCsvStatement`.
+
+**Verify**
+
+```bash
+pnpm --filter @ksiegowy/api test -- src/routes/household/statement-imports.routes.test.ts
+pnpm --filter @ksiegowy/household-service test
+pnpm typecheck && pnpm lint
+```
+
+**Commit:** `feat(api): rate limit statement imports per user and remove unused import code`
+
+---
+
+## Task 7a: Shared API types (frontend-engineer)
+
+**Files**
+
+- Modify `apps/web/src/lib/api-types.ts`
+
+**Steps**
+
+- [ ] **7a.1** Add `StatementPreviewRow` (with `matchedCategoryId: string | null`, `status`, `suggestedCategoryId`,
+  `matchedCommitmentName`, and no `issue` field), `StatementPreview`, `StatementPreviewHeaders` (with
+  `suggestedMapping`), `StatementImportReceipt` (`linkedCount`, `skippedCount`, `uncategorizedCount`, `periodStart`,
+  `periodEnd` optional), and `RecentStatementImport`. Mirror spec section 3 exactly.
+- [ ] **7a.2** Write a compile-time check in the test file for the status union: the `StatementImportStatus` union
+  must equal the six spec values.
+
+**Verify:** `pnpm --filter @ksiegowy/web typecheck` (the old form still compiles, because the types are additive).
+
+**Commit:** `feat(web): add statement import API types`
+
+---
+
+## Task 7b: Web foundations (frontend-engineer)
+
+**Files**
+
+- Modify `apps/web/src/lib/api-client.ts`: no `Content-Type: application/json` when `body instanceof FormData`;
+  add `previewHouseholdStatement(householdId, formData, signal)` and `confirmHouseholdStatement(householdId, body)`.
+- Modify `apps/web/src/lib/api.ts`: `getHouseholdStatementImports(householdId, limit)`.
+- Modify `apps/web/src/lib/format.ts` and `apps/web/src/lib/format.test.ts`: `formatAccountNumberMask`,
+  `formatFileSize`, `formatCount` (spec F3, F9).
+- Modify `apps/web/src/components/molecules/ClearanceStepper.tsx`: `'current'` state (`aria-current="step"`),
+  optional `meta`, `<ol>` rendering, the visually hidden `steps.doneSuffix`, and the phone label `sm:hidden`.
+- Modify `apps/web/src/components/molecules/StatusChip.tsx`: `StatementRowStatusChip({ status })` with the tone table from spec F3.
+- Modify `apps/web/src/lib/translations.ts`: add the new keys from spec F9 **only**. Keep the old `statementImport`
+  keys until task 9, because `ImportStatementForm.tsx` still uses them and typecheck must pass after each commit.
+
+**Steps**
+
+- [ ] **7b.1** Failing tests in `format.test.ts`: `•••• 4417` stays, a full IBAN gives its last four digits, `null` and
+  `'abc'` give `null`; `formatCount` gives the right Polish forms for 1, 2, 5 and 22.
+- [ ] **7b.2** Implement the three format functions in `format.ts`. Keep them under 300 lines together.
+- [ ] **7b.3** Failing test for `clientFetch` with a `FormData` body: the `Content-Type` header is not set. Implement.
+- [ ] **7b.4** Implement the stepper `current` state and the chip tone table. Check the test convention in `apps/web` first.
+  If there is no component test, cover them in E2E (task 10).
+- [ ] **7b.5** Add the new translation keys with `satisfies` typing from spec F9. Check that the `errors` map covers every
+  code in spec 3.5 (typecheck fails otherwise).
+
+**Verify**
+
+```bash
+pnpm --filter @ksiegowy/web test -- src/lib/format.test.ts
+pnpm --filter @ksiegowy/web typecheck
+pnpm --filter @ksiegowy/web lint
+```
+
+**Commit:** `feat(web): add statement import foundations` (one commit per sub-task group if the diff is large)
+
+---
+
+## Task 8: Reducer and components (frontend-engineer)
+
+**Files**: all under `apps/web/src/app/household/(app)/ledger/import/`
+
+- Create `statement-import-state.ts` (types, reducer, `defaultSelection`, `statementReviewTotals`,
+  `statementConfirmRequest`, `statementFileProblem`, `detectStatementSeparator`, `statementImportProblem`)
+- Create `statement-import-state.test.ts`
+- Create `StatementImportFlow.tsx` (`'use client'`, `useReducer`, `readStatement()`, `commitStatement()`, the `AbortController`)
+- Create `StatementAccountChoice.tsx`, `StatementDropZone.tsx`, `StatementColumnMapping.tsx`
+- Create `StatementReview.tsx`, `StatementReviewTable.tsx`, `StatementReviewList.tsx`, `StatementCategoryPicker.tsx`
+- Create `StatementImportDone.tsx`
+- Create `RecentStatementImports.tsx` and `StatementFormatsPanel.tsx` (server components, passed as the `aside` prop)
+
+**Steps**
+
+- [ ] **8.1** Failing reducer tests, `describe('statementImportReducer()')`: default ticks from `previewReceived` for six
+  statuses; `rowToggled` on `INVALID` is a no-op; `backRequested` and `replaceRequested` keep `accountId`;
+  `previewFailed` keeps the file; a late `previewReceived` in `choose` is ignored; `commitFailed('CATEGORY_NOT_FOUND')`
+  empties `categoryPicks`.
+- [ ] **8.2** Implement the reducer and the action table from spec F2. Each action is accepted only in the phases listed.
+- [ ] **8.3** Failing tests, then code, for the pure helpers: `statementReviewTotals()` (including a `RULE` row picked as
+  `null`, a `NEEDS_CATEGORY` row with a pick, and a `MATCHES_COMMITMENT` row with `null` `matchedCategoryId` and no pick),
+  `statementConfirmRequest()` (leaves out picks equal to the suggestion; `null` for a `RULE` row left for later;
+  an assignment for a `MATCHES_COMMITMENT` row only when `matchedCategoryId` is `null`; `assignments` left out when empty;
+  full body with `toEqual`), `statementFileProblem()` (`.PDF` accepted, `.xlsx` rejected, 5 MiB + 1 byte rejected),
+  `detectStatementSeparator()`, `statementImportProblem()` (every code has a title, body and tone; `PDF_BUSY` actions;
+  unknown string gives `UNKNOWN`).
+- [ ] **8.4** Build the components from the spec F3 table, including the commitment-row rule from the F1 notes.
+  The category picker is a `NativeDialog` with `sheet="mobile"`. The desktop popover versus `NativeDialog` question
+  is still open (F10), so build the spec's `NativeDialog` and flag it for UX.
+- [ ] **8.5** Check file lengths. Each file stays under 300 lines.
+
+**Verify**
+
+```bash
+pnpm --filter @ksiegowy/web test -- "src/app/household/(app)/ledger/import/statement-import-state.test.ts"
+pnpm --filter @ksiegowy/web typecheck
+pnpm --filter @ksiegowy/web lint
+```
+
+**Commit:** `feat(web): add statement import reducer and step components` (one commit for the reducer, one for components)
+
+---
+
+## Task 9: Page wiring and ledger filters (frontend-engineer)
+
+**Files**
+
+- Modify `apps/web/src/app/household/(app)/ledger/import/page.tsx` (Server Component; `requireAuthSession`,
+  `Promise.all` over `getHouseholdAccounts`, `getHouseholdCategories`, and `getHouseholdStatementImports(householdId, 5).catch(() => null)`)
+- Modify `apps/web/src/app/household/(app)/ledger/page.tsx` (forward `importBatchId`; forward `uncategorized` only when `'true'`;
+  count both in `hasFilters`; info banner `ledger.importFilterActive`)
+- Modify `apps/web/src/components/organisms/LedgerFilterBar.tsx` (drop `uncategorized` when the user picks a `categoryId`)
+- Modify `apps/web/src/lib/translations.ts` (remove the old `statementImport` keys and add `importFilterActive` if not added in 7b)
+- Delete `apps/web/src/app/household/(app)/ledger/import/ImportStatementForm.tsx`
+
+**Steps**
+
+- [ ] **9.1** Failing check: `grep -rn "ImportStatementForm" apps/web/src` returns the old file before the change. Note it.
+- [ ] **9.2** Wire `page.tsx` and pass `RecentStatementImports` and `StatementFormatsPanel` as the `aside`.
+- [ ] **9.3** Forward the ledger parameters in `ledger/page.tsx` and clear them in `LedgerFilterBar`.
+- [ ] **9.4** Delete the old form and the old translation keys. Confirm with the grep from 9.1 that nothing imports them.
+
+**Verify**
+
+```bash
+pnpm --filter @ksiegowy/web typecheck
+pnpm --filter @ksiegowy/web lint
+pnpm --filter @ksiegowy/web test
+```
+
+**Commit:** `feat(web): wire statement import flow and ledger import filters`
+
+---
+
+## Task 10: End-to-end tests (e2e-test-engineer)
+
+**Files**
+
+- Modify `apps/e2e/mock-api/server.js` (`GET /households/:id/statement-imports` returns one recent import)
+- Rewrite `apps/e2e/tests/household-statement-import.spec.ts`
+- Modify `apps/e2e/package.json` (`builder-pattern@2.2.0` as devDependency)
+- Use the existing fixture `apps/e2e/tests/fixtures/statements/text-statement.pdf`
+
+**Steps**
+
+- [ ] **10.1** Add `builder-pattern@2.2.0` to `@ksiegowy/e2e`:
+  `pnpm --filter @ksiegowy/e2e add -D builder-pattern@2.2.0`.
+- [ ] **10.2** Write the mock-API tests first, from the spec 7 E2E table. Group them with `test.describe` by step (1, 2, 3),
+  then the phone and themes. Route calls go through `page.route` inside each test, with builders for the responses.
+  Run them before task 9 is merged to see the failures.
+- [ ] **10.3** Cover: masked account number and no full number in the DOM; 5 MiB + 1 byte shows the 41 alert and sends no request;
+  `PDF_NO_TEXT` banner; CSV mapping fallback and the second request; complete `suggestedMapping` goes straight to review;
+  cancel during a delayed route; default ticks and the confirm body (`toEqual`); `NEW_DUPLICATES` focus and Back keeps the account;
+  nothing to import; `MATCHES_COMMITMENT` chip vs picker; step 3 headline and "Categorise now" with `uncategorizedCount` 2 and 0;
+  phone 390 px checkbox targets at least 44 px and no horizontal scroll; dark theme via `addInitScript`.
+- [ ] **10.4** Real-API variant behind `STATEMENT_IMPORT_E2E=true`: CSV auto-mapping with an invalid row, confirm, replay equality,
+  step 3, "Categorise now" opens the filtered ledger; PDF `text-statement.pdf` reaches step 3 with reconciliation; recent imports
+  list after reload.
+
+**Verify**
+
+```bash
+pnpm test:e2e
+STATEMENT_IMPORT_E2E=true pnpm --filter @ksiegowy/e2e test -- tests/household-statement-import.spec.ts
+```
+
+The real-API run needs PostgreSQL (migrated) and Poppler. Defects found here go back to the owning task, not into the spec.
+
+**Commit:** `test(e2e): cover the statement import flow`
+
+---
+
+## Task 11: Documentation and plan update (backend-engineer, frontend-engineer)
+
+**Files**
+
+- Modify `README.md` (endpoint table near line 906: `GET /households/:householdId/statement-imports` and the two ledger filters)
+- Modify `docs/household-mode.md` (fix line 39 `confirmStatementImport()`; describe statuses, commitment merge and its category rule,
+  category sources, preview replacement, recent imports, 24-month receipt retention; add the spec 3.7 state diagram in mermaid;
+  update the user-flow paragraph that still says "read the header and map")
+- Modify `docs/specs/household-frontend.md` (rewrite the "Statement import" section per spec "Frontend documentation";
+  add `household-statement-import.spec.ts` to "Regression coverage")
+- Modify `docs/specs/TRY-255-2026-11-25-household-statement-import-redesign.md` (status line to `Implemented` once merged)
+- Modify this plan: tick every checkbox that was done, and add the final gate results
+
+**Steps**
+
+- [ ] **11.1** Check: `grep -rn "confirmStatementImport\|previewStatementImport" docs README.md` returns nothing.
+- [ ] **11.2** Update the docs above. Diagrams in mermaid only.
+- [ ] **11.3** Tick this plan's checkboxes and record the gate results and the PR link.
+
+**Verify**
+
+```bash
+grep -rn "confirmStatementImport\|previewStatementImport" docs README.md || echo "clean"
+```
+
+**Commit:** `docs: document the household statement import redesign`
+
+---
+
+## Final gate before the PR
+
+Run from the repository root after the CI prerequisites above:
+
+```bash
+pnpm typecheck && pnpm lint && pnpm test
+pnpm test:e2e
+```
+
+- `pnpm test` runs both household and API test suites (it excludes `@ksiegowy/e2e`).
+- `pnpm test:e2e` runs because the change alters a UI flow (the verification gate in `.claude/sdlc-bindings.md`).
+- Then the principal-engineer review, then `gh pr create` with the title `feat(household): TRY-255 statement import redesign`.
+
+## Risks
+
+| Risk | Mitigation |
+|---|---|
+| In-flight sessions from the old code confirm after deploy, with rows lacking `status`, `matchedTransactionId` or `matchedCategoryId` | Sessions live 30 minutes. Decided 2026-11-26 (user): confirm rejects sessions whose row JSON lacks `status` with `IMPORT_EXPIRED`; the user previews again. Task 3 must add this rule and a test, and the spec gets one line in the confirm rules. |
+| Commitment match window (5 days) is wrong for some banks | Single constant. QA against real statements (open question in the spec). |
+| Replacement surprises a second tab | That tab gets `IMPORT_EXPIRED` at confirm, which the client already shows. |
+| Soft session cap and in-memory rate limit per instance | Documented in the spec and marked with a `ponytail:` comment. Upgrade to a shared store if instances grow. |
+| Merge writes race a category change | Conditional `updateMany` (count must be 1) rolls back the whole confirm. |
+| Migration index on `HouseholdTransaction.importBatchId` locks writes briefly | The household table is small per tenant. Run the migration outside peak hours. |
+| Digest v2 changes replay for receipts | Legacy receipts keep the old digest. New receipts replay with v2 only. |
+| Polish copy quality | Reviewed in the PR, as the decisions say. |
+| The branch name lacks `TRY-255` | Rename or open the PR with the ticket in its title (Prerequisites). |
+
+## Rollout and rollback
+
+The feature has no flag. Rollout order:
+
+1. Run the migrations: `pnpm db:migrate:deploy` (both schemas). The change is additive: nullable columns and two indices, no backfill.
+2. Deploy `@ksiegowy/household-service` and `@ksiegowy/api` together. The old web client still works, because the spec removes no field.
+3. Deploy `@ksiegowy/web`.
+
+Rollback is code, in reverse order: revert web first, then API and service to the previous image. The new columns stay
+in place, and the old code ignores them. Known effect: a receipt confirmed under v2 digest replays as `IMPORT_CONFLICT`
+on the old code. No data is lost. The old retention rule (one `deleteMany`) still works with the new columns.
+
+## Plan updates
+
+Tick each checkbox as its step finishes. Record the gate output and the PR link in task 11.
