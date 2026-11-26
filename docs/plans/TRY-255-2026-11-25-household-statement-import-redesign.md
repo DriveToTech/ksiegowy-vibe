@@ -375,13 +375,13 @@ pnpm typecheck && pnpm lint
 
 **Steps**
 
-- [ ] **7b.1** Failing tests in `format.test.ts`: `•••• 4417` stays, a full IBAN gives its last four digits, `null` and
+- [x] **7b.1** Failing tests in `format.test.ts`: `•••• 4417` stays, a full IBAN gives its last four digits, `null` and
   `'abc'` give `null`; `formatCount` gives the right Polish forms for 1, 2, 5 and 22.
-- [ ] **7b.2** Implement the three format functions in `format.ts`. Keep them under 300 lines together.
-- [ ] **7b.3** Failing test for `clientFetch` with a `FormData` body: the `Content-Type` header is not set. Implement.
-- [ ] **7b.4** Implement the stepper `current` state and the chip tone table. Check the test convention in `apps/web` first.
+- [x] **7b.2** Implement the three format functions in `format.ts`. Keep them under 300 lines together.
+- [x] **7b.3** Failing test for `clientFetch` with a `FormData` body: the `Content-Type` header is not set. Implement.
+- [x] **7b.4** Implement the stepper `current` state and the chip tone table. Check the test convention in `apps/web` first.
   If there is no component test, cover them in E2E (task 10).
-- [ ] **7b.5** Add the new translation keys with `satisfies` typing from spec F9. Check that the `errors` map covers every
+- [x] **7b.5** Add the new translation keys with `satisfies` typing from spec F9. Check that the `errors` map covers every
   code in spec 3.5 (typecheck fails otherwise).
 
 **Verify**
@@ -580,3 +580,11 @@ on the old code. No data is lost. The old retention rule (one `deleteMany`) stil
 ## Plan updates
 
 Tick each checkbox as its step finishes. Record the gate output and the PR link in task 11.
+
+### Deviations recorded during tasks 7a and 7b
+
+- 7a also exports `StatementImportErrorCode` and `statementImportErrorCodes` (spec 3.5 plus `RATE_LIMITED`), `StatementColumnField` and `ConfirmStatementImportBody`. Task 7b.5 needs the code type for the `satisfies` check, and task 8 needs the other two.
+- 7b: `statementImport.errors` and `selectRow` change shape now (spec F9), so the old `ImportStatementForm.tsx` got a two line edit (`.body`, `selectRow(index, payee)`) to keep typecheck green. The other old keys stay until task 9.
+- 7b: `ClearanceStepper` takes optional `doneSuffix` and `phoneProgress` props, so the shared component stays copy-free. `translations.ts` imports `formatCount` from `format.ts` while `format.ts` imports `t` (a cycle that is only used at call time, never at module load).
+- 7b: `formatCount(count, { one, few, many })` returns the noun form only, not the number.
+- 7b: the stepper and the chip have no unit tests (the web package only runs node-environment `*.test.ts`), so they are covered by task 10 E2E.

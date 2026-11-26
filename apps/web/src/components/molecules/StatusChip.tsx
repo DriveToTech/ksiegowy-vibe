@@ -1,5 +1,6 @@
 import { Badge } from '../atoms/Badge';
-import type { CompanyKsefEnvironment, HouseholdGoalStatus, InvoiceStatus, IncomingInvoiceStatus, KsefStatus } from '../../lib/api-types';
+import type { CompanyKsefEnvironment, HouseholdGoalStatus, InvoiceStatus, IncomingInvoiceStatus, KsefStatus, StatementImportStatus } from '../../lib/api-types';
+import { t } from '../../lib/translations';
 
 const invoiceStatusMap: Record<InvoiceStatus, { label: string; tone: 'draft' | 'primary' | 'success' | 'warning' | 'danger' }> = {
   DRAFT: { label: 'Szkic', tone: 'draft' },
@@ -36,6 +37,19 @@ const goalStatusMap: Record<HouseholdGoalStatus, { label: string; tone: 'draft' 
   COMPLETED: { label: 'Ukończony', tone: 'primary' },
   ARCHIVED: { label: 'Archiwalny', tone: 'draft' },
 };
+
+const statementRowStatusTones: Record<StatementImportStatus, 'draft' | 'primary' | 'success' | 'danger'> = {
+  NEW: 'primary',
+  NEEDS_CATEGORY: 'primary',
+  RULE: 'success',
+  MATCHES_COMMITMENT: 'primary',
+  ALREADY_IN_LEDGER: 'draft',
+  INVALID: 'danger',
+};
+
+export function StatementRowStatusChip({ status }: { status: StatementImportStatus }) {
+  return <Badge tone={statementRowStatusTones[status]} variant="tag">{t.household.ledger.statementImport.rowStatus[status]}</Badge>;
+}
 
 export function InvoiceStatusChip({ status }: { status: InvoiceStatus }) {
   const config = invoiceStatusMap[status] ?? invoiceStatusMap.DRAFT;
