@@ -685,6 +685,6 @@ Tick each checkbox as its step finishes. Record the gate output and the PR link 
 - The masked-number test creates an account with a full IBAN-like value through the mock API and asserts that the page text shows only the last four digits. The mock returns what it stores, so the full number is also in the server-rendered data of the page. The real API stores only the mask.
 - The step 3 link text is "Przypisz kategorie". Next.js adds its own empty `role="alert"` route announcer, so banners are located with `[role="alert"]:not(#__next-route-announcer__)`.
 - `@axe-core/playwright` is not in the repository, so the dark theme test checks roles and names only.
-- Found while rendering, not fixed (back to task 8): after the automatic CSV mapping the review header does not show "kolumny dopasowane po nazwie" (`state.columns` stays `null` on that path), and the date and payee cells of the review table touch each other.
+- Fixed in the follow-up (reducer `previewReceived` now carries the matched columns, the review header shows the file name, the date cell has a gap): after the automatic CSV mapping the review header does not show "kolumny dopasowane po nazwie" (`state.columns` stays `null` on that path), and the date and payee cells of the review table touch each other.
 - The real-API variant (10.4) is written but was not run here: the worktree has no PostgreSQL or Poppler.
 
