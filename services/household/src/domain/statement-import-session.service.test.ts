@@ -6,6 +6,8 @@ import { Prisma, type PrismaClient } from '../generated/client/index.js';
 import {
   assertStatementSessionCapacity,
   confirmStatementFile,
+  deleteExpiredStatementImports,
+  listRecentStatementImports,
   previewStatementFile,
   type StatementSourceRow,
 } from './statement-import-session.service.js';
@@ -475,5 +477,49 @@ describe('confirmStatementFile()', () => {
       .resolves.toEqual({ importBatchId: 'import-1', createdCount: 2, accountBalance: '80.00' });
     await expect(confirm(createConfirmDatabase({ rows: null, session: receipt }), [0, 1], [{ index: 0, categoryId: null }]))
       .rejects.toMatchObject({ code: 'IMPORT_CONFLICT' });
+  });
+});
+
+describe('listRecentStatementImports()', () => {
+  it('lists only confirmed sessions on visible accounts, newest first, without the user or digest', async () => {
+    const database = {
+      householdAccount: { findMany: vi.fn(async () => [{ id: 'account-1' }]) },
+      statementImport: {
+        findMany: vi.fn(async (..._query: unknown[]) => [{
+          id: 'import-1', accountId: 'account-1', confirmedAt: new Date('2026-11-25T10:12:00.000Z'),
+          periodStart: new Date('2026-11-01'), periodEnd: new Date('2026-11-30'),
+          rowCount: 46, createdCount: 41, linkedCount: 3, uncategorizedCount: 5,
+        }]),
+      },
+    };
+
+    const result = await listRecentStatementImports(database as unknown as PrismaClient, 'household-1', 'user-1', 5);
+
+    expect(database.statementImport.findMany).toHaveBeenCalledWith({
+      where: { householdId: 'household-1', accountId: { in: ['account-1'] }, confirmedAt: { not: null }, rowCount: { not: null } },
+      orderBy: [{ confirmedAt: 'desc' }, { id: 'desc' }],
+      take: 5,
+      select: {
+        id: true, accountId: true, confirmedAt: true, periodStart: true, periodEnd: true,
+        rowCount: true, createdCount: true, linkedCount: true, uncategorizedCount: true,
+      },
+    });
+    expect(result).toEqual([{
+      importId: 'import-1', accountId: 'account-1', confirmedAt: '2026-11-25T10:12:00.000Z',
+      periodStart: '2026-11-01', periodEnd: '2026-11-30', rowCount: 46, createdCount: 41, linkedCount: 3, uncategorizedCount: 5,
+    }]);
+  });
+});
+
+describe('deleteExpiredStatementImports()', () => {
+  it('deletes unconfirmed expired sessions and receipts confirmed over 24 months ago, in two deletes', async () => {
+    const now = new Date('2026-11-26T12:00:00.000Z');
+    const database = { statementImport: { deleteMany: vi.fn(async (..._query: unknown[]) => ({ count: 0 })) } };
+
+    await deleteExpiredStatementImports(database as unknown as PrismaClient, now);
+
+    expect(database.statementImport.deleteMany).toHaveBeenCalledTimes(2);
+    expect(database.statementImport.deleteMany).toHaveBeenCalledWith({ where: { confirmedAt: null, expiresAt: { lte: now } } });
+    expect(database.statementImport.deleteMany).toHaveBeenCalledWith({ where: { confirmedAt: { lte: new Date('2024-11-26T12:00:00.000Z') } } });
   });
 });

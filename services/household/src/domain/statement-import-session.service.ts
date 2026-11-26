@@ -328,3 +328,33 @@ export async function confirmStatementFile(database: PrismaClient, householdId: 
     };
   }, { timeout: 15_000 });
 }
+
+// Receipts of confirmed imports on accounts the user can see. Legacy receipts (rowCount null) are left out.
+// The visible accounts are applied in the query itself, before the limit.
+export async function listRecentStatementImports(database: PrismaClient, householdId: string, userId: string, limit: number) {
+  const accessibleAccountIds = await visibleAccountIds(database, householdId, userId);
+  const sessions = await database.statementImport.findMany({
+    where: { householdId, accountId: { in: accessibleAccountIds }, confirmedAt: { not: null }, rowCount: { not: null } },
+    orderBy: [{ confirmedAt: 'desc' }, { id: 'desc' }],
+    take: limit,
+    select: {
+      id: true, accountId: true, confirmedAt: true, periodStart: true, periodEnd: true,
+      rowCount: true, createdCount: true, linkedCount: true, uncategorizedCount: true
+    }
+  });
+  return sessions.map((session) => ({
+    importId: session.id, accountId: session.accountId, confirmedAt: session.confirmedAt!.toISOString(),
+    periodStart: session.periodStart!.toISOString().slice(0, 10), periodEnd: session.periodEnd!.toISOString().slice(0, 10),
+    rowCount: session.rowCount!, createdCount: session.createdCount!, linkedCount: session.linkedCount!, uncategorizedCount: session.uncategorizedCount!
+  }));
+}
+
+// Unconfirmed previews and legacy receipts expire at expiresAt. Confirmed receipts are kept for 24 months.
+export function deleteExpiredStatementImports(database: PrismaClient, now = new Date()) {
+  const receiptRetentionStart = new Date(now);
+  receiptRetentionStart.setUTCMonth(receiptRetentionStart.getUTCMonth() - 24);
+  return Promise.all([
+    database.statementImport.deleteMany({ where: { confirmedAt: null, expiresAt: { lte: now } } }),
+    database.statementImport.deleteMany({ where: { confirmedAt: { lte: receiptRetentionStart } } })
+  ]);
+}

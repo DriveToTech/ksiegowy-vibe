@@ -10,6 +10,7 @@ const mockedStatementOperations = vi.hoisted(() => ({
   assertStatementSessionCapacity: vi.fn(),
   previewStatementFile: vi.fn(),
   confirmStatementFile: vi.fn(),
+  listRecentStatementImports: vi.fn(),
 }));
 
 vi.mock('@ksiegowy/household-service', async () => ({
@@ -167,5 +168,47 @@ describe('statement confirm route', () => {
 
     expect([tooManyAssignments.statusCode, negativeIndex.statusCode]).toEqual([400, 400]);
     expect(mockedStatementOperations.confirmStatementFile).not.toHaveBeenCalled();
+  });
+});
+
+describe('recent statement imports route', () => {
+  async function recentRequest(query: string) {
+    const app = await buildApp({ logger: false, prismaClient: {} as PrismaClient, householdDatabaseClient: householdDatabase, authConfig });
+    const authToken = signAccessToken(app, { sub: 'user-1', email: 'test@example.com', name: 'Test User', companies: [] });
+    const response = await app.inject({
+      method: 'GET',
+      url: `/households/household-1/statement-imports${query}`,
+      cookies: { auth_token: authToken },
+    });
+    await app.close();
+    return response;
+  }
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it('uses limit 5 by default and returns only the declared fields', async () => {
+    mockedStatementOperations.listRecentStatementImports.mockResolvedValue([{
+      importId: 'import-1', accountId: 'account-1', confirmedAt: '2026-11-25T10:12:00.000Z', periodStart: '2026-11-01', periodEnd: '2026-11-30',
+      rowCount: 46, createdCount: 41, linkedCount: 3, uncategorizedCount: 5, userId: 'user-1', selectionDigest: 'secret',
+    }]);
+
+    const response = await recentRequest('');
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      data: [{
+        importId: 'import-1', accountId: 'account-1', confirmedAt: '2026-11-25T10:12:00.000Z', periodStart: '2026-11-01', periodEnd: '2026-11-30',
+        rowCount: 46, createdCount: 41, linkedCount: 3, uncategorizedCount: 5,
+      }],
+    });
+    expect(mockedStatementOperations.listRecentStatementImports).toHaveBeenCalledWith(householdDatabase, 'household-1', 'user-1', 5);
+  });
+
+  it('rejects a limit below 1 or above 20', async () => {
+    const zero = await recentRequest('?limit=0');
+    const twentyOne = await recentRequest('?limit=21');
+
+    expect([zero.statusCode, twentyOne.statusCode]).toEqual([400, 400]);
+    expect(mockedStatementOperations.listRecentStatementImports).not.toHaveBeenCalled();
   });
 });

@@ -9,6 +9,7 @@ import {
   recategorizeTransaction,
   updateTransaction,
   confirmStatementFile,
+  listRecentStatementImports,
   maximumStatementRows,
   previewStatementFile,
   statementAccount,
@@ -442,6 +443,50 @@ export const transactionsRoutes: FastifyPluginAsync = async (fastify): Promise<v
       }))
     });
   }));
+
+  fastify.get<{ Params: HouseholdParams; Querystring: { limit: number } }>('/households/:householdId/statement-imports', {
+    onRequest: [fastify.authenticate],
+    schema: {
+      params: householdParamsSchema,
+      querystring: {
+        type: 'object',
+        additionalProperties: false,
+        properties: { limit: { type: 'integer', minimum: 1, maximum: 20, default: 5 } }
+      },
+      response: {
+        200: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['data'],
+          properties: {
+            data: {
+              type: 'array',
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  importId: { type: 'string' },
+                  accountId: { type: 'string' },
+                  confirmedAt: { type: 'string' },
+                  periodStart: { type: 'string' },
+                  periodEnd: { type: 'string' },
+                  rowCount: { type: 'integer' },
+                  createdCount: { type: 'integer' },
+                  linkedCount: { type: 'integer' },
+                  uncategorizedCount: { type: 'integer' }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }, async (request) => {
+    const { householdId } = request.params;
+    const { sub: userId } = request.user as AccessTokenPayload;
+    await requireHouseholdMembership(fastify, request, householdId);
+    return { data: await listRecentStatementImports(fastify.householdDatabase, householdId, userId, request.query.limit) };
+  });
 
   fastify.post<{
     Params: HouseholdParams;

@@ -299,12 +299,12 @@ before task 4 starts.
 
 **Steps**
 
-- [ ] **4.1** Failing test: only confirmed, non-legacy sessions on visible accounts, ordered by `confirmedAt DESC`, full payload.
+- [x] **4.1** Failing test: only confirmed, non-legacy sessions on visible accounts, ordered by `confirmedAt DESC`, full payload.
   The response never contains the user, the digest or the file name.
-- [ ] **4.2** Implement the query with the `StatementImport(householdId, confirmedAt)` index from task 1, and the route
+- [x] **4.2** Implement the query with the `StatementImport(householdId, confirmedAt)` index from task 1, and the route
   with `limit` (integer, 1 to 20, default 5, `additionalProperties: false`).
-- [ ] **4.3** Failing route test: `limit=0` and `limit=21` return 400.
-- [ ] **4.4** Test first for the cron: unconfirmed and legacy rows expire at `expiresAt <= now`; confirmed rows go after
+- [x] **4.3** Failing route test: `limit=0` and `limit=21` return 400.
+- [x] **4.4** Test first for the cron: unconfirmed and legacy rows expire at `expiresAt <= now`; confirmed rows go after
   24 months. Split the single `deleteMany` into the two parallel deletes. Keep the single log line
   `operation: 'household.statementImport.retention'`.
 
@@ -317,6 +317,13 @@ pnpm typecheck
 ```
 
 **Commit:** `feat(household): list recent statement imports and split retention`
+
+**Done 2026-11-26. Deviations:**
+
+- The retention deletes live in `deleteExpiredStatementImports()` in the household service (cron calls it), so they are unit
+  tested without a cron harness. The cron keeps its single error log line.
+- Order is `confirmedAt DESC, id DESC` (the id tie-break was added by the coordinator). The 24 month cut-off uses `setUTCMonth`.
+- `limit` outside 1..20 returns 400; unknown query parameters are stripped (repo-wide ajv behaviour).
 
 ---
 
