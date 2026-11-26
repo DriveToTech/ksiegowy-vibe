@@ -4,6 +4,7 @@ import { requireAuthSession } from '../../../../lib/auth';
 import { formatMoney } from '../../../../lib/format';
 import { t } from '../../../../lib/translations';
 import { Button } from '../../../../components/atoms/Button';
+import { Banner } from '../../../../components/molecules/Banner';
 import { EmptyState } from '../../../../components/molecules/EmptyState';
 import { PageHeader } from '../../../../components/molecules/PageHeader';
 import { LedgerFilterBar } from '../../../../components/organisms/LedgerFilterBar';
@@ -28,6 +29,8 @@ export default async function HouseholdLedgerPage({
   if (query.dateTo) filterParams.dateTo = query.dateTo;
   if (query.search) filterParams.search = query.search;
   if (query.direction) filterParams.direction = query.direction;
+  if (query.importBatchId) filterParams.importBatchId = query.importBatchId;
+  if (query.uncategorized === 'true') filterParams.uncategorized = 'true';
 
   const [transactionsResult, categories, accounts] = await Promise.all([
     getHouseholdTransactions(householdId, filterParams),
@@ -35,7 +38,7 @@ export default async function HouseholdLedgerPage({
     getHouseholdAccounts(householdId),
   ]);
 
-  const hasFilters = Boolean(query.accountId || query.categoryId || query.dateFrom || query.dateTo || query.search || query.direction);
+  const hasFilters = Boolean(query.accountId || query.categoryId || query.dateFrom || query.dateTo || query.search || query.direction || query.importBatchId || query.uncategorized === 'true');
   const totalPages = Math.max(1, Math.ceil(transactionsResult.total / transactionsResult.limit));
   const fromIndex = transactionsResult.total === 0 ? 0 : (transactionsResult.page - 1) * transactionsResult.limit + 1;
   const toIndex = Math.min(transactionsResult.total, transactionsResult.page * transactionsResult.limit);
@@ -62,6 +65,8 @@ export default async function HouseholdLedgerPage({
           </>
         }
       />
+
+      {query.importBatchId ? <Banner tone="info">{t.household.ledger.importFilterActive}</Banner> : null}
 
       <LedgerFilterBar accounts={accounts} categories={categories} />
 

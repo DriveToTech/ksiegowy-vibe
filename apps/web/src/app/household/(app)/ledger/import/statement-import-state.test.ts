@@ -197,6 +197,10 @@ describe('statementImportProblem()', () => {
     expect(statementImportProblem('PDF_BUSY')).toMatchObject({ tone: 'warning', actions: ['tryAgain', 'replaceFile'], blocking: false });
   });
 
+  it('offers a non-blocking retry when the confirm timed out and was rolled back', () => {
+    expect(statementImportProblem('IMPORT_TIMEOUT')).toMatchObject({ code: 'IMPORT_TIMEOUT', tone: 'warning', actions: ['tryAgain'], blocking: false });
+  });
+
   it('maps an unknown code to the generic error', () => {
     expect(statementImportProblem('SOMETHING_ELSE')).toMatchObject({ code: 'UNKNOWN', tone: 'error' });
   });

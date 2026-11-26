@@ -522,10 +522,10 @@ pnpm --filter @ksiegowy/web lint
 
 **Steps**
 
-- [ ] **9.1** Failing check: `grep -rn "ImportStatementForm" apps/web/src` returns the old file before the change. Note it.
-- [ ] **9.2** Wire `page.tsx` and pass `RecentStatementImports` and `StatementFormatsPanel` as the `aside`.
-- [ ] **9.3** Forward the ledger parameters in `ledger/page.tsx` and clear them in `LedgerFilterBar`.
-- [ ] **9.4** Delete the old form and the old translation keys. Confirm with the grep from 9.1 that nothing imports them.
+- [x] **9.1** Failing check: `grep -rn "ImportStatementForm" apps/web/src` returns the old file before the change. Note it.
+- [x] **9.2** Wire `page.tsx` and pass `RecentStatementImports` and `StatementFormatsPanel` as the `aside`.
+- [x] **9.3** Forward the ledger parameters in `ledger/page.tsx` and clear them in `LedgerFilterBar`.
+- [x] **9.4** Delete the old form and the old translation keys. Confirm with the grep from 9.1 that nothing imports them.
 
 **Verify**
 
@@ -667,3 +667,14 @@ Tick each checkbox as its step finishes. Record the gate output and the PR link 
 - The reducer tests were written before the implementation, but the first run was already green (no separate red run was recorded).
 - The category picker is the spec `NativeDialog` with `sheet="mobile"`. F10 stays open for UX: the design draws a popover on desktop.
 - The components are not wired into `page.tsx` (Task 9). `ImportStatementForm.tsx` is still the live page.
+
+### Deviations recorded during task 9
+
+- 9.1: before the change `grep -rn "ImportStatementForm" apps/web/src` returned the old file and the old `page.tsx` import. After the change it returns nothing.
+- `IMPORT_TIMEOUT` (spec 3.5, 503, confirm rolled back) was missing on the web side. It is added to `statementImportErrorCodes`, to the problem table (warning, `tryAgain`, not blocking), and to the Polish copy map. In the review phase, "Try again" now sends the same confirm request again (safe, because the server rolled back). A test covers the new rule.
+- Old `statementImport` keys removed: `account`, `file`, `fileHint`, `readColumns`, `invalidRow`, `duplicate`, `confirm`, `processing`, `success`, `openLedger`. `noAccounts` and `accountsLink` stay (used by the page `EmptyState`). `importFilterActive` already existed from 7b.
+- `page.tsx` shows "Back to ledger" as a `PageHeader` action and the `EmptyState` uses the page title as its title and `noAccounts` as the description.
+- `LedgerFilterBar` carries `importBatchId` through "Apply" and carries `uncategorized` only while no category is picked. "Clear filters" resets both.
+- Verified in a browser against the e2e mock API: step 1 renders with both accounts, the empty recent imports list, and the formats panel. The ledger shows the info banner for `importBatchId`. The mock API has no recent imports route yet (Task 10), so the list fell back to its empty line.
+- `pnpm test` stops at 9 pre-existing `@ksiegowy/api` failures caused by missing env (`CORS_ORIGIN`, `DATABASE_URL`) in this worktree. The web (110) and household service (139) suites pass.
+

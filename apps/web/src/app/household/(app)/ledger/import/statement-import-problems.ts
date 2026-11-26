@@ -43,6 +43,8 @@ const statementProblemRules = {
   NEW_DUPLICATES: { tone: 'error', actions: ['backToStepOne'], blocking: true },
   COMMITMENT_MATCH_STALE: { tone: 'error', actions: ['backToStepOne'], blocking: true },
   IMPORT_CONFLICT: { tone: 'error', actions: ['readAgain'], blocking: true },
+  // The server rolled the confirm back, so sending the same request again is safe.
+  IMPORT_TIMEOUT: { tone: 'warning', actions: ['tryAgain'] },
   INVALID_SELECTION: { tone: 'error', actions: [] },
   CATEGORY_NOT_FOUND: { tone: 'warning', actions: [] },
 } satisfies Record<StatementImportErrorCode, StatementProblemRule>;
