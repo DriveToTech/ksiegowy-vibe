@@ -46,6 +46,8 @@ export function StatementImportFlow({ householdId, accounts, categories, aside }
   const reviewHeadingReference = useRef<HTMLHeadingElement>(null);
   const doneHeadingReference = useRef<HTMLHeadingElement>(null);
   const bannerReference = useRef<HTMLDivElement>(null);
+  const previewButtonReference = useRef<HTMLButtonElement>(null);
+  const chosenFile = 'file' in state ? state.file : null;
   const accountName = accounts.find((account) => account.id === state.accountId)?.name ?? '';
   const reviewProblem = state.phase === 'review' ? state.problem : null;
 
@@ -54,6 +56,10 @@ export function StatementImportFlow({ householdId, accounts, categories, aside }
     if (state.phase === 'review') reviewHeadingReference.current?.focus();
     if (state.phase === 'done') doneHeadingReference.current?.focus();
   }, [state.phase]);
+  // Only a valid file reaches the state, and the effect runs only when the file changes.
+  useEffect(() => {
+    if (chosenFile) previewButtonReference.current?.focus();
+  }, [chosenFile]);
   useEffect(() => {
     if (reviewProblem) bannerReference.current?.focus();
   }, [reviewProblem]);
@@ -188,6 +194,7 @@ export function StatementImportFlow({ householdId, accounts, categories, aside }
                 <div className="flex gap-3">
                   <Button variant="secondary" href="/household/ledger">{t.household.transactionForm.cancel}</Button>
                   <Button
+                    ref={previewButtonReference}
                     disabled={state.phase !== 'choose' || !state.file || state.problem !== null || missingColumn !== undefined}
                     onClick={() => state.file && startReading(state.file, state.columns)}
                   >

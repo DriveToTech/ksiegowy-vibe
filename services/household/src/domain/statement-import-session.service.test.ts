@@ -58,7 +58,10 @@ function createDatabase(overrides: DatabaseOverrides = {}) {
 describe('previewStatementFile()', () => {
   it('classifies every row with exactly one status and keeps the pinned match on the server only', async () => {
     const database = createDatabase({
-      existing: [{ date: new Date('2026-11-02'), amount: new Prisma.Decimal('-10.00'), payee: 'Bakery' }],
+      existing: [
+        { date: new Date('2026-11-02'), amount: new Prisma.Decimal('-10.00'), payee: 'Bakery' },
+        { date: new Date('2026-11-01'), amount: new Prisma.Decimal('-6.00'), payee: 'Cafe' },
+      ],
       candidates: [netflixTransaction('2026-11-01', 'category-subscriptions')],
       rules: [{ matchType: 'EXACT', payeePattern: 'shell', categoryId: 'category-fuel', createdAt: new Date('2026-01-01') }],
       history: [{ payeeKey: 'cafe', categoryId: 'category-food' }],
@@ -75,6 +78,7 @@ describe('previewStatementFile()', () => {
         sourceRow({ date: '2026-11-04', amount: '-30.00', payee: 'Shell' }),
         sourceRow({ date: '2026-11-04', amount: '-5.00', payee: 'Cafe' }),
         sourceRow({ date: '2026-11-05', amount: '-7.00', payee: 'Unknown' }),
+        sourceRow({ date: '2026-11-01', amount: '-6.00', payee: 'Cafe' }),
       ],
     });
 
@@ -91,11 +95,12 @@ describe('previewStatementFile()', () => {
         { ...base, index: 3, date: '2026-11-04', amount: '-30.00', payee: 'Shell', status: 'RULE', issue: null, suggestedCategoryId: 'category-fuel' },
         { ...base, index: 4, date: '2026-11-04', amount: '-5.00', payee: 'Cafe', status: 'NEW', issue: null, suggestedCategoryId: 'category-food' },
         { ...base, index: 5, date: '2026-11-05', amount: '-7.00', payee: 'Unknown', status: 'NEEDS_CATEGORY', issue: null },
+        { ...base, index: 6, date: '2026-11-01', amount: '-6.00', payee: 'Cafe', status: 'ALREADY_IN_LEDGER', issue: 'POSSIBLE_DUPLICATE' },
       ],
     });
     const storedRows = database.statementImport.create.mock.calls[0]![0].data.rows;
     expect(storedRows.map((row) => [row.index, row.matchedTransactionId])).toEqual([
-      [0, null], [1, null], [2, 'transaction-1'], [3, null], [4, null], [5, null],
+      [0, null], [1, null], [2, 'transaction-1'], [3, null], [4, null], [5, null], [6, null],
     ]);
     expect(JSON.stringify(result)).not.toContain('transaction-1');
   });

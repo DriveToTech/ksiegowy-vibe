@@ -33,6 +33,7 @@ import { householdsRoutes } from './routes/household/households.routes.js';
 import { accountsRoutes } from './routes/household/accounts.routes.js';
 import { categoriesRoutes } from './routes/household/categories.routes.js';
 import { transactionsRoutes } from './routes/household/transactions.routes.js';
+import { statementImportsRoutes } from './routes/household/statement-imports.routes.js';
 import { envelopesRoutes } from './routes/household/envelopes.routes.js';
 import { commitmentsRoutes } from './routes/household/commitments.routes.js';
 import { dashboardRoutes } from './routes/household/dashboard.routes.js';
@@ -85,6 +86,7 @@ export const buildApp = async (options: BuildAppOptions = {}): Promise<FastifyIn
   await app.register(accountsRoutes);
   await app.register(categoriesRoutes);
   await app.register(transactionsRoutes);
+  await app.register(statementImportsRoutes);
   await app.register(envelopesRoutes);
   await app.register(commitmentsRoutes);
   await app.register(dashboardRoutes);

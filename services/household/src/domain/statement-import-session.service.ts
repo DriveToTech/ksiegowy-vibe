@@ -177,7 +177,8 @@ export async function previewStatementFile(database: PrismaClient, scope: { hous
       : 'NEEDS_CATEGORY';
     return {
       ...row, status,
-      suggestedCategoryId: match ? null : ruleCategoryId ?? historyCategoryId,
+      // History is looked up by payee, so a duplicate or invalid row can share it: only RULE and NEW carry a suggestion.
+      suggestedCategoryId: status === 'RULE' || status === 'NEW' ? ruleCategoryId ?? historyCategoryId : null,
       matchedTransactionId: match?.id ?? null,
       matchedCommitmentName: match?.commitmentName ?? null,
       matchedCategoryId: match?.categoryId ?? null
