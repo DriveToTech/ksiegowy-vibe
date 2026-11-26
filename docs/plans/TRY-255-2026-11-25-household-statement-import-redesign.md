@@ -376,13 +376,13 @@ pnpm typecheck
 
 **Steps**
 
-- [ ] **6.1** Failing route test: the 11th preview from one user in a minute gets 429 `RATE_LIMITED`. The 21st confirm
+- [x] **6.1** Failing route test: the 11th preview from one user in a minute gets 429 `RATE_LIMITED`. The 21st confirm
   gets the same. Another user is not affected.
-- [ ] **6.2** Register `@fastify/rate-limit` with `global: false`, `hook: 'preHandler'`, `keyGenerator: request => request.user.sub`.
+- [x] **6.2** Register `@fastify/rate-limit` with `global: false`, `hook: 'preHandler'`, `keyGenerator: request => request.user.sub`.
   Set 10 per minute for preview and 20 per minute for confirm. Add the `ponytail:` comment: in-memory store, per
   instance, same ceiling as the company registry limiter, Redis store if the instance count grows.
-- [ ] **6.3** Before deleting, run `grep -rn "previewStatementImport\|confirmStatementImport\|StatementColumnMapping\|StatementImportRow\|ConfirmStatementImportRow\|buildDuplicateKey\|parseStatementDate" apps services` and confirm that only the file itself and its tests use them.
-- [ ] **6.4** Delete the dead functions, types and their tests. Keep `parseCsvStatement`.
+- [x] **6.3** Before deleting, run `grep -rn "previewStatementImport\|confirmStatementImport\|StatementColumnMapping\|StatementImportRow\|ConfirmStatementImportRow\|buildDuplicateKey\|parseStatementDate" apps services` and confirm that only the file itself and its tests use them.
+- [x] **6.4** Delete the dead functions, types and their tests. Keep `parseCsvStatement`.
 
 **Verify**
 
@@ -393,6 +393,15 @@ pnpm typecheck && pnpm lint
 ```
 
 **Commit:** `feat(api): rate limit statement imports per user and remove unused import code`
+
+**Done 2026-11-26. Deviations:**
+
+- `@fastify/rate-limit` `^11.3.0` (latest, peer `fastify ^5`), options checked in the installed README: `global`, `hook`,
+  `keyGenerator`, route `config.rateLimit`, `errorResponseBuilder`. The key falls back to `request.ip` when `request.user` is
+  missing (both routes authenticate first). Counters are per route, so preview and confirm do not share a budget.
+- One test covers 6.1 with a single app (a new app resets the in-memory store).
+- 6.3: the grep only matched the file, its tests and `suggestStatementColumnMapping` (a substring match). The dead functions,
+  types and tests were removed; `parseCsvStatement` and its tests stay.
 
 ---
 

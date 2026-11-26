@@ -184,6 +184,51 @@ describe('statement confirm route', () => {
   });
 });
 
+describe('statement rate limit', () => {
+  const importId = '3f2b8c1e-5d4a-4b6c-9e7f-1a2b3c4d5e6f';
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockedStatementOperations.statementAccount.mockResolvedValue({ currency: 'PLN' });
+    mockedStatementOperations.assertStatementSessionCapacity.mockResolvedValue(undefined);
+    mockedStatementOperations.confirmStatementFile.mockResolvedValue({ importBatchId: importId });
+  });
+
+  it('answers the 11th preview and the 21st confirm of one user in a minute with 429 RATE_LIMITED, and leaves another user alone', async () => {
+    const app = await buildApp({ logger: false, prismaClient: {} as PrismaClient, householdDatabaseClient: householdDatabase, authConfig });
+    const tokenOf = (userId: string) => signAccessToken(app, { sub: userId, email: `${userId}@example.com`, name: userId, companies: [] });
+    const preview = (userId: string) => app.inject({
+      method: 'POST',
+      url: '/households/household-1/statement-imports/preview',
+      headers: { origin: 'http://localhost:3000', 'content-type': `multipart/form-data; boundary=${boundary}` },
+      cookies: { auth_token: tokenOf(userId) },
+      payload: multipartCsv({ accountId: 'account-1', separator: ';' }, 'Data operacji;Kwota;Kontrahent;Opis\r\n2026-11-03;-49,99;Netflix;Card'),
+    });
+    const confirm = (userId: string) => app.inject({
+      method: 'POST',
+      url: '/households/household-1/statement-imports/confirm',
+      headers: { origin: 'http://localhost:3000' },
+      cookies: { auth_token: tokenOf(userId) },
+      payload: { importId, selection: [0] },
+    });
+
+    const previewStatuses: number[] = [];
+    for (let attempt = 0; attempt < 11; attempt++) previewStatuses.push((await preview('user-1')).statusCode);
+    const confirmStatuses: number[] = [];
+    for (let attempt = 0; attempt < 21; attempt++) confirmStatuses.push((await confirm('user-1')).statusCode);
+    const limited = await preview('user-1');
+    const otherUser = await preview('user-2');
+    await app.close();
+
+    expect(previewStatuses.slice(0, 10).every((status) => status === 200)).toBe(true);
+    expect(previewStatuses[10]).toBe(429);
+    expect(confirmStatuses.slice(0, 20).every((status) => status === 200)).toBe(true);
+    expect(confirmStatuses[20]).toBe(429);
+    expect(limited.json()).toMatchObject({ statusCode: 429, code: 'RATE_LIMITED' });
+    expect(otherUser.statusCode).toBe(200);
+  });
+});
+
 describe('ledger filters route', () => {
   it('rejects uncategorized together with categoryId and a malformed importBatchId', async () => {
     const app = await buildApp({ logger: false, prismaClient: {} as PrismaClient, householdDatabaseClient: householdDatabase, authConfig });

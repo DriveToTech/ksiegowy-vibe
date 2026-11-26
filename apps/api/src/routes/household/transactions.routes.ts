@@ -393,6 +393,7 @@ export const transactionsRoutes: FastifyPluginAsync = async (fastify): Promise<v
 
   fastify.post<{ Params: HouseholdParams }>('/households/:householdId/statement-imports/preview', {
     onRequest: [fastify.authenticate],
+    config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
     schema: { params: householdParamsSchema, response: { 200: statementPreviewResponseSchema } }
   }, async (request) => statementOperation(async () => {
     const { householdId } = request.params;
@@ -504,6 +505,7 @@ export const transactionsRoutes: FastifyPluginAsync = async (fastify): Promise<v
     Body: { importId: string; selection: number[]; assignments?: { index: number; categoryId: string | null }[] };
   }>('/households/:householdId/statement-imports/confirm', {
     onRequest: [fastify.authenticate],
+    config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
     schema: {
       params: householdParamsSchema,
       body: {
