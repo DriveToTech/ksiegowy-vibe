@@ -2611,6 +2611,32 @@ const server = http.createServer((req, res) => {
       .catch(() => goalError(req, res, 400, 'VALIDATION_ERROR', 'Invalid JSON body'));
   }
 
+  // Preview and confirm are mocked per test with page.route; only this server-side read lives here.
+  const householdStatementImportsMatch = url.match(/^\/households\/([^/]+)\/statement-imports$/);
+  if (householdStatementImportsMatch && method === 'GET') {
+    if (!authToken) return respond(req, res, 401, { error: 'Unauthorized' });
+    const [, householdId] = householdStatementImportsMatch;
+    const access = requireHouseholdMember(householdId, authToken);
+    if (access.status !== 200) return respond(req, res, access.status, access.body);
+    const [account] = listVisibleAccounts(access.entry, access.member.userId);
+    if (!account) return respond(req, res, 200, { data: [] });
+    return respond(req, res, 200, {
+      data: [
+        {
+          importId: '3b0c7b1e-5d3c-4c52-8f43-1a7d2a5c9e01',
+          accountId: account.id,
+          confirmedAt: '2026-11-25T10:12:00.000Z',
+          periodStart: '2026-10-01',
+          periodEnd: '2026-10-31',
+          rowCount: 46,
+          createdCount: 41,
+          linkedCount: 3,
+          uncategorizedCount: 5,
+        },
+      ],
+    });
+  }
+
   const householdCategoriesMatch = url.match(/^\/households\/([^/]+)\/categories$/);
   if (householdCategoriesMatch && method === 'GET') {
     if (!authToken) return respond(req, res, 401, { error: 'Unauthorized' });
