@@ -65,6 +65,13 @@ describe('statementImportReducer()', () => {
     expect(state).toMatchObject({ phase: 'review', selection: new Set([2, 3, 4, 5]), categoryPicks: new Map() });
   });
 
+  it('keeps the columns matched by name when the preview arrives', () => {
+    const columns = { separator: ';' as const, headers: ['Data'], mapping: { date: 0 }, suggestedFields: ['date' as const] };
+    const state = statementImportReducer(parsingState(), { type: 'previewReceived', preview: sixStatusPreview(), columns });
+
+    expect(state).toMatchObject({ phase: 'review', columns });
+  });
+
   it('ignores a late preview in the choose phase', () => {
     const chooseState: StatementImportState = { phase: 'choose', accountId: 'account-1', file: null, columns: null, problem: null };
 

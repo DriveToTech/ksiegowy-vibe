@@ -29,7 +29,7 @@ export default async function HouseholdLedgerPage({
   if (query.dateTo) filterParams.dateTo = query.dateTo;
   if (query.search) filterParams.search = query.search;
   if (query.direction) filterParams.direction = query.direction;
-  if (query.importBatchId) filterParams.importBatchId = query.importBatchId;
+  if (query.importBatchId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(query.importBatchId)) filterParams.importBatchId = query.importBatchId;
   if (query.uncategorized === 'true') filterParams.uncategorized = 'true';
 
   const [transactionsResult, categories, accounts] = await Promise.all([

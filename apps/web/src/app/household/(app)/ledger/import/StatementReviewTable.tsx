@@ -26,7 +26,7 @@ export function StatementReviewTable({ rows, selection, categoryPicks, categoryN
         <thead>
           <tr className="border-b border-outline text-xs uppercase tracking-[0.12em] text-muted">
             <th scope="col" className="w-12 py-2"><span className="sr-only">{labels.review.columns.select}</span></th>
-            <th scope="col" className="py-2">{labels.review.columns.date}</th>
+            <th scope="col" className="py-2 pr-4">{labels.review.columns.date}</th>
             <th scope="col" className="py-2">{labels.review.columns.payee}</th>
             <th scope="col" className="py-2">{labels.review.columns.category}</th>
             <th scope="col" className="py-2 text-right">{labels.review.columns.amount}</th>
@@ -48,7 +48,7 @@ export function StatementReviewTable({ rows, selection, categoryPicks, categoryN
                   />
                 )}
               </td>
-              <td className="py-2 tabular-nums">{formatDate(row.date)}</td>
+              <td className="py-2 pr-4 tabular-nums">{formatDate(row.date)}</td>
               <td className="max-w-[18rem] break-words py-2">
                 <span className="block font-medium text-foreground">{row.payee}</span>
                 {row.bankDescription ? <span className="block text-xs text-foreground-secondary">{row.bankDescription}</span> : null}

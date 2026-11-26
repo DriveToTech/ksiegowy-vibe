@@ -173,6 +173,12 @@ describe('statement confirm route', () => {
     expect(JSON.stringify([timeout.json(), missing.json()])).not.toContain('internal details');
   });
 
+  it('answers 500 instead of crashing when the operation rejects with null', async () => {
+    mockedStatementOperations.confirmStatementFile.mockRejectedValueOnce(null);
+
+    expect((await confirmRequest({ importId, selection: [0] })).statusCode).toBe(500);
+  });
+
   it('rejects more assignments than the row limit and an invalid index', async () => {
     const tooManyAssignments = await confirmRequest({
       importId, selection: [0], assignments: Array.from({ length: 1001 }, () => ({ index: 0, categoryId: null })),
