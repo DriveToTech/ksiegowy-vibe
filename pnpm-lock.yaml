@@ -323,6 +323,9 @@ importers:
       '@types/node':
         specifier: ^22.14.1
         version: 22.19.15
+      builder-pattern:
+        specifier: 2.2.0
+        version: 2.2.0
       typescript:
         specifier: ^5.8.2
         version: 5.9.3

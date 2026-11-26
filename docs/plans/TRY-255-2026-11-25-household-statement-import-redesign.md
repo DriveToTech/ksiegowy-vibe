@@ -550,17 +550,17 @@ pnpm --filter @ksiegowy/web test
 
 **Steps**
 
-- [ ] **10.1** Add `builder-pattern@2.2.0` to `@ksiegowy/e2e`:
+- [x] **10.1** Add `builder-pattern@2.2.0` to `@ksiegowy/e2e`:
   `pnpm --filter @ksiegowy/e2e add -D builder-pattern@2.2.0`.
-- [ ] **10.2** Write the mock-API tests first, from the spec 7 E2E table. Group them with `test.describe` by step (1, 2, 3),
+- [x] **10.2** Write the mock-API tests first, from the spec 7 E2E table. Group them with `test.describe` by step (1, 2, 3),
   then the phone and themes. Route calls go through `page.route` inside each test, with builders for the responses.
   Run them before task 9 is merged to see the failures.
-- [ ] **10.3** Cover: masked account number and no full number in the DOM; 5 MiB + 1 byte shows the 41 alert and sends no request;
+- [x] **10.3** Cover: masked account number and no full number in the DOM; 5 MiB + 1 byte shows the 41 alert and sends no request;
   `PDF_NO_TEXT` banner; CSV mapping fallback and the second request; complete `suggestedMapping` goes straight to review;
   cancel during a delayed route; default ticks and the confirm body (`toEqual`); `NEW_DUPLICATES` focus and Back keeps the account;
   nothing to import; `MATCHES_COMMITMENT` chip vs picker; step 3 headline and "Categorise now" with `uncategorizedCount` 2 and 0;
   phone 390 px checkbox targets at least 44 px and no horizontal scroll; dark theme via `addInitScript`.
-- [ ] **10.4** Real-API variant behind `STATEMENT_IMPORT_E2E=true`: CSV auto-mapping with an invalid row, confirm, replay equality,
+- [x] **10.4** Real-API variant behind `STATEMENT_IMPORT_E2E=true`: CSV auto-mapping with an invalid row, confirm, replay equality,
   step 3, "Categorise now" opens the filtered ledger; PDF `text-statement.pdf` reaches step 3 with reconciliation; recent imports
   list after reload.
 
@@ -677,4 +677,14 @@ Tick each checkbox as its step finishes. Record the gate output and the PR link 
 - `LedgerFilterBar` carries `importBatchId` through "Apply" and carries `uncategorized` only while no category is picked. "Clear filters" resets both.
 - Verified in a browser against the e2e mock API: step 1 renders with both accounts, the empty recent imports list, and the formats panel. The ledger shows the info banner for `importBatchId`. The mock API has no recent imports route yet (Task 10), so the list fell back to its empty line.
 - `pnpm test` stops at 9 pre-existing `@ksiegowy/api` failures caused by missing env (`CORS_ORIGIN`, `DATABASE_URL`) in this worktree. The web (110) and household service (139) suites pass.
+
+### Deviations recorded during task 10
+
+- 10.2: the tests were written after task 9 was merged, so there was no red run against the old UI.
+- The mock API gets only `GET /households/:id/statement-imports` (one October 2026 import on the first visible account). Preview and confirm stay `page.route` mocks in each test, as the spec says. There is no `recentStatementImportBuilder`, because the mock server serves the recent import.
+- The masked-number test creates an account with a full IBAN-like value through the mock API and asserts that the page text shows only the last four digits. The mock returns what it stores, so the full number is also in the server-rendered data of the page. The real API stores only the mask.
+- The step 3 link text is "Przypisz kategorie". Next.js adds its own empty `role="alert"` route announcer, so banners are located with `[role="alert"]:not(#__next-route-announcer__)`.
+- `@axe-core/playwright` is not in the repository, so the dark theme test checks roles and names only.
+- Found while rendering, not fixed (back to task 8): after the automatic CSV mapping the review header does not show "kolumny dopasowane po nazwie" (`state.columns` stays `null` on that path), and the date and payee cells of the review table touch each other.
+- The real-API variant (10.4) is written but was not run here: the worktree has no PostgreSQL or Poppler.
 
