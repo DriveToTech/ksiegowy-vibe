@@ -222,7 +222,8 @@ flowchart LR
 | `households.routes.ts` | `GET /households`, `POST /households`, `GET /households/:householdId`, `GET /households/:householdId/members` |
 | `accounts.routes.ts` | `GET/POST /households/:householdId/accounts`, `GET/PATCH /households/:householdId/accounts/:accountId` |
 | `categories.routes.ts` | `GET/POST /households/:householdId/categories`, `PATCH/DELETE .../categories/:categoryId`, `GET/POST /households/:householdId/categorization-rules`, `DELETE .../categorization-rules/:ruleId` |
-| `transactions.routes.ts` | `GET/POST /households/:householdId/transactions`, `GET/PATCH/DELETE .../transactions/:transactionId`, `PATCH .../transactions/:transactionId/recategorize`, `POST /households/:householdId/transfers`, `POST .../statement-imports/preview`, `POST .../statement-imports/confirm`, `GET .../statement-imports` |
+| `transactions.routes.ts` | `GET/POST /households/:householdId/transactions`, `GET/PATCH/DELETE .../transactions/:transactionId`, `PATCH .../transactions/:transactionId/recategorize`, `POST /households/:householdId/transfers` |
+| `statement-imports.routes.ts` | `POST /households/:householdId/statement-imports/preview`, `POST .../statement-imports/confirm`, `GET .../statement-imports` |
 | `envelopes.routes.ts` | `GET/POST /households/:householdId/envelopes`, `PATCH/DELETE .../envelopes/:envelopeId`, `GET .../envelopes/safe-to-spend` |
 | `commitments.routes.ts` | `GET/POST /households/:householdId/commitments`, `GET/PATCH .../commitments/:commitmentId`, `GET .../commitments/upcoming`, `GET .../commitments/:commitmentId/amortization-schedule` |
 | `dashboard.routes.ts` | `GET /households/:householdId/dashboard` |
