@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseStatementPdfLayout, readStatementCsv } from './statement-file.js';
+import { parseStatementPdfLayout, readStatementCsv, suggestStatementColumnMapping } from './statement-file.js';
 
 describe('parseStatementPdfLayout()', () => {
   const header = 'Date          Payee                 Description           Amount     Balance';
@@ -41,6 +41,18 @@ describe('readStatementCsv()', () => {
       headers: ['Data', 'Kwota', 'Kontrahent'],
       rows: [['2026-11-01', '-12,50', 'A; B']],
     });
+  });
+});
+
+describe('suggestStatementColumnMapping()', () => {
+  it('matches recognised headers by name, ignoring case and surrounding spaces', () => {
+    expect(suggestStatementColumnMapping(['Data operacji', ' KWOTA', 'Kontrahent', 'Tytuł', 'Waluta'])).toEqual({
+      date: 0, amount: 1, payee: 2, description: 3, currency: 4,
+    });
+  });
+
+  it('returns only the recognised columns', () => {
+    expect(suggestStatementColumnMapping(['Date', 'Something else', 'Amount'])).toEqual({ date: 0, amount: 2 });
   });
 });
 

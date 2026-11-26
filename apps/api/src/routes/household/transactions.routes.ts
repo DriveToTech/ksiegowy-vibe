@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import {
+  assertStatementSessionCapacity,
   createTransaction,
   createTransfer,
   deleteTransaction,
@@ -17,9 +18,58 @@ import {
 } from '@ksiegowy/household-service';
 import type { AccessTokenPayload } from '../../lib/auth-config.js';
 import { requireHouseholdMembership } from './household-membership-guard.js';
-import { readStatementCsv, readStatementPdf } from './statement-file.js';
+import { readStatementCsv, readStatementPdf, suggestStatementColumnMapping } from './statement-file.js';
 
 // ── Schemas ──────────────────────────────────────────────────────────────────
+
+const statementPreviewRowSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['index', 'date', 'amount', 'payee', 'bankDescription', 'status', 'issue', 'suggestedCategoryId', 'matchedCommitmentName', 'matchedCategoryId'],
+  properties: {
+    index: { type: 'integer' },
+    date: { type: 'string' },
+    amount: { type: 'string' },
+    payee: { type: 'string' },
+    bankDescription: { type: ['string', 'null'] },
+    status: { type: 'string', enum: ['INVALID', 'ALREADY_IN_LEDGER', 'MATCHES_COMMITMENT', 'RULE', 'NEW', 'NEEDS_CATEGORY'] },
+    // Deprecated: derived from status until the web client reads status.
+    issue: { type: ['string', 'null'], enum: ['INVALID_ROW', 'POSSIBLE_DUPLICATE', null] },
+    suggestedCategoryId: { type: ['string', 'null'] },
+    matchedCommitmentName: { type: ['string', 'null'] },
+    matchedCategoryId: { type: ['string', 'null'] }
+  }
+} as const;
+
+// A single object with optional properties instead of oneOf: with oneOf, fast-json-stringify fails with a 500 on any
+// undeclared field instead of removing it. The headers response and the rows response never share properties.
+const statementPreviewResponseSchema = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    headers: { type: 'array', items: { type: 'string' } },
+    suggestedMapping: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        date: { type: 'integer' },
+        amount: { type: 'integer' },
+        payee: { type: 'integer' },
+        description: { type: 'integer' },
+        currency: { type: 'integer' }
+      }
+    },
+    importId: { type: 'string' },
+    currency: { type: 'string' },
+    accountBalance: { type: 'string' },
+    reconciliation: {
+      type: ['object', 'null'],
+      additionalProperties: false,
+      properties: { openingBalance: { type: 'string' }, closingBalance: { type: 'string' } }
+    },
+    rows: { type: 'array', items: statementPreviewRowSchema }
+  }
+} as const;
 
 export const transactionSchema = {
   type: 'object',
@@ -331,7 +381,7 @@ export const transactionsRoutes: FastifyPluginAsync = async (fastify): Promise<v
 
   fastify.post<{ Params: HouseholdParams }>('/households/:householdId/statement-imports/preview', {
     onRequest: [fastify.authenticate],
-    schema: { params: householdParamsSchema }
+    schema: { params: householdParamsSchema, response: { 200: statementPreviewResponseSchema } }
   }, async (request) => statementOperation(async () => {
     const { householdId } = request.params;
     const { sub: userId } = request.user as AccessTokenPayload;
@@ -354,14 +404,12 @@ export const transactionsRoutes: FastifyPluginAsync = async (fastify): Promise<v
     const scope = { householdId, accountId, userId };
     const database = fastify.householdDatabase;
     await statementAccount(database, householdId, userId, accountId);
-    if (fileName.endsWith('.pdf')) {
-      const statement = await readStatementPdf(file);
-      return previewStatementFile(database, scope, statement.rows, statement.currency);
-    }
+    await assertStatementSessionCapacity(database, userId, accountId);
+    if (fileName.endsWith('.pdf')) return previewStatementFile(database, scope, await readStatementPdf(file));
     if (!fileName.endsWith('.csv')) throw new StatementImportError('UNSUPPORTED_STATEMENT_TYPE');
     const { headers, rows } = readStatementCsv(file, fields.get('separator') ?? ',');
     if (rows.length > maximumStatementRows) throw new StatementImportError('STATEMENT_ROW_COUNT');
-    if (!fields.has('date')) return { headers };
+    if (!fields.has('date')) return { headers, suggestedMapping: suggestStatementColumnMapping(headers) };
     const indices = ['date', 'amount', 'payee', 'description', 'currency'].map((field) => {
       const value = fields.get(field);
       if (value === undefined && field === 'description') return -1;
@@ -384,12 +432,15 @@ export const transactionsRoutes: FastifyPluginAsync = async (fastify): Promise<v
     if (currencies.size > 1 || (currencyColumn >= 0 && !/^[A-Z]{3}$/.test(sourceCurrency ?? ''))) {
       throw new StatementImportError('CURRENCY_MISMATCH');
     }
-    return previewStatementFile(database, scope, statementRows.map((row) => ({
-      date: row[indices[0]!] ?? '',
-      amount: row[indices[1]!] ?? '',
-      payee: row[indices[2]!] ?? '',
-      bankDescription: row[indices[3]!] ?? null
-    })), sourceCurrency);
+    return previewStatementFile(database, scope, {
+      ...(sourceCurrency && { currency: sourceCurrency }),
+      rows: statementRows.map((row) => ({
+        date: row[indices[0]!] ?? '',
+        amount: row[indices[1]!] ?? '',
+        payee: row[indices[2]!] ?? '',
+        bankDescription: row[indices[3]!] ?? null
+      }))
+    });
   }));
 
   fastify.post<{ Params: HouseholdParams; Body: { importId: string; selection: number[] } }>('/households/:householdId/statement-imports/confirm', {

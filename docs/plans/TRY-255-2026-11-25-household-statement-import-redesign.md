@@ -149,11 +149,13 @@ pnpm typecheck
   PostgreSQL 16: `migrate deploy` applies it and `migrate diff` against the schema reports no difference.
 - `builder-pattern` is pinned as `2.2.0` (exact), matching the other packages.
 - Balances are formatted inline as `(Number(minorUnits) / 100).toFixed(2)` in both parsers (no formatter file).
-- Fixed a stale `vitest` entry (3.2.4) for `services/household` in `pnpm-lock.yaml`. It pointed at a package missing
-  from the lockfile, so `vitest` was not linked and the household tests could not run. It now matches 3.2.6.
+- Fixed a stale `vitest` entry (3.2.4) for `services/household` in `pnpm-lock.yaml` in its own commit,
+  `fix(deps): link vitest in household service`. It pointed at a package missing from the lockfile, so `vitest` was
+  not linked and the household tests could not run. It now matches 3.2.6.
 - `@ksiegowy/api` tests need two migrated PostgreSQL databases (`DATABASE_URL`, `HOUSEHOLD_DATABASE_URL`). With them,
-  everything passes except `src/plugins/cors.test.ts` ("keeps the localhost fallback outside production"), which fails
-  on `CORS_ORIGIN must be one explicit HTTP(S) origin`. It is unrelated to this task.
+  everything passes except `src/plugins/cors.test.ts` ("keeps the localhost fallback outside production"). The test
+  stubs `CORS_ORIGIN` to `''`, but `mutation-origin-guard.ts` falls back to localhost only with `??` (nullish), so the
+  empty string is rejected. It is a deterministic existing defect, not environmental, and unrelated to this task.
 
 ---
 
@@ -171,25 +173,25 @@ pnpm typecheck
 
 **Steps**
 
-- [ ] **2.1** Failing tests, `describe('previewStatementFile()')`:
+- [x] **2.1** Failing tests, `describe('previewStatementFile()')`:
   - status precedence, one fixture for each of the six statuses, full `rows` payload;
   - tie-break: nearest date wins, then lowest index;
   - a manual commitment never matches;
   - history uses the visible account ids, so another member's private `MANUAL` history gives `NEEDS_CATEGORY`;
   - `IMPORT` rows are not suggestions;
   - `matchedCategoryId` is the matched transaction's category, or `null`, and `null` on other rows.
-- [ ] **2.2** Implement the rules in spec 4.1, 4.2 and 4.4. Store `matchedTransactionId` and `matchedCategoryId`
+- [x] **2.2** Implement the rules in spec 4.1, 4.2 and 4.4. Store `matchedTransactionId` and `matchedCategoryId`
   in the row JSON (5.1). Build all candidates in one query. Pairing is greedy, sorted by day distance, row index
   and transaction id.
-- [ ] **2.3** Failing test, replacement and cap (4.8): a new preview deletes the same user's earlier unconfirmed
+- [x] **2.3** Failing test, replacement and cap (4.8): a new preview deletes the same user's earlier unconfirmed
   session on the same account, in the same transaction, before the count. Another account, another user and a
   confirmed receipt are kept. Five sessions on other accounts return `STATEMENT_SESSION_LIMIT` before parsing and
   write nothing. A count of five inside the transaction rolls back and keeps the earlier session.
-- [ ] **2.4** Implement the create transaction (delete, then count, then create) and the pre-parse check in the
+- [x] **2.4** Implement the create transaction (delete, then count, then create) and the pre-parse check in the
   route, which counts other accounts only.
-- [ ] **2.5** Failing test for `suggestedMapping` in the CSV headers response. Implement the case-insensitive
+- [x] **2.5** Failing test for `suggestedMapping` in the CSV headers response. Implement the case-insensitive
   match from spec section 3.1.
-- [ ] **2.6** Failing route test: the preview response removes `userId`, `matchedTransactionId`, `selectionDigest`
+- [x] **2.6** Failing route test: the preview response removes `userId`, `matchedTransactionId`, `selectionDigest`
   and the file name, and the schema uses `additionalProperties: false` with `oneOf` for the two shapes.
   Implement the schema and the route change.
 
@@ -203,6 +205,26 @@ pnpm typecheck
 
 **Commit:** `feat(household): classify statement rows and replace earlier previews`. Split into two commits if the
 matching change is large: `feat(household): match commitments on statement preview` first.
+
+**Done 2026-11-26. Deviations**
+
+- One commit, because matching, suggestions and replacement share one function. The session service is about 280
+  lines, so `statement-commitment-match.service.ts` was not needed.
+- `previewStatementFile(database, scope, statement)` now takes one `statement` object
+  (`rows`, `currency?`, `openingBalance?`, `closingBalance?`) instead of positional rows and currency.
+- `statementAccount()` now returns `{ currency, openingBalance, accessibleAccountIds }` (was the currency), so preview
+  reuses the visibility lookup and the opening balance without extra queries.
+- The preview response schema is one object with optional properties, not `oneOf`. With `oneOf`,
+  fast-json-stringify answers 500 on any undeclared field instead of removing it, which defeats the point of the
+  schema. The two shapes never share properties. `additionalProperties: false` stays on every level.
+- `assertStatementSessionCapacity(database, userId, replacedAccountId)` is exported and used twice: by the route before
+  parsing, and inside the create transaction after the replacement delete.
+- A CSV headers-only request also passes the pre-parse capacity check, because the check runs before the file is read.
+- The history SQL from spec 4.4 was run against a migrated PostgreSQL 16 to confirm it is valid with array parameters
+  (`::text[]` casts added). The service tests mock the database, so there is no integration test for the SQL itself.
+- Confirm is untouched. Until Task 3, a `MATCHES_COMMITMENT` row that is selected is still created as a new row.
+- Stored rows keep the legacy `issue` field next to `status`, so the current confirm keeps working.
+- The `suggestedMapping` tests were added together with the implementation, not before it.
 
 ---
 

@@ -25,6 +25,23 @@ export function readStatementCsv(file: Buffer, separator: string) {
   }
 }
 
+const recognizedColumnHeaders = {
+  date: ['data', 'data operacji', 'data księgowania', 'date'],
+  amount: ['kwota', 'amount'],
+  payee: ['kontrahent', 'odbiorca', 'payee'],
+  description: ['opis', 'tytuł', 'description'],
+  currency: ['waluta', 'currency'],
+} as const;
+
+export function suggestStatementColumnMapping(headers: string[]) {
+  const mapping: Partial<Record<keyof typeof recognizedColumnHeaders, number>> = {};
+  for (const field of Object.keys(recognizedColumnHeaders) as (keyof typeof recognizedColumnHeaders)[]) {
+    const index = headers.findIndex((header) => (recognizedColumnHeaders[field] as readonly string[]).includes(header.trim().toLowerCase()));
+    if (index >= 0) mapping[field] = index;
+  }
+  return mapping;
+}
+
 export function parseStatementPdfLayout(content: string): { rows: StatementSourceRow[]; currency: string; openingBalance?: string; closingBalance?: string } {
   if (!content.trim()) throw new StatementImportError('PDF_NO_TEXT');
   const pages = content.split('\f');
