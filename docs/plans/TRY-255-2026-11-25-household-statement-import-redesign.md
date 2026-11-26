@@ -345,11 +345,11 @@ pnpm typecheck && pnpm lint
 
 **Steps**
 
-- [ ] **7a.1** Add `StatementPreviewRow` (with `matchedCategoryId: string | null`, `status`, `suggestedCategoryId`,
+- [x] **7a.1** Add `StatementPreviewRow` (with `matchedCategoryId: string | null`, `status`, `suggestedCategoryId`,
   `matchedCommitmentName`, and no `issue` field), `StatementPreview`, `StatementPreviewHeaders` (with
   `suggestedMapping`), `StatementImportReceipt` (`linkedCount`, `skippedCount`, `uncategorizedCount`, `periodStart`,
   `periodEnd` optional), and `RecentStatementImport`. Mirror spec section 3 exactly.
-- [ ] **7a.2** Write a compile-time check in the test file for the status union: the `StatementImportStatus` union
+- [x] **7a.2** Write a compile-time check in the test file for the status union: the `StatementImportStatus` union
   must equal the six spec values.
 
 **Verify:** `pnpm --filter @ksiegowy/web typecheck` (the old form still compiles, because the types are additive).

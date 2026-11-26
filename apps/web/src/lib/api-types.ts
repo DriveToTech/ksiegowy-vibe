@@ -983,3 +983,99 @@ export interface HouseholdMember {
   displayName: string | null;
   userEmail: string;
 }
+
+export type StatementImportStatus =
+  | 'INVALID'
+  | 'ALREADY_IN_LEDGER'
+  | 'MATCHES_COMMITMENT'
+  | 'RULE'
+  | 'NEW'
+  | 'NEEDS_CATEGORY';
+
+export type StatementColumnField = 'date' | 'amount' | 'payee' | 'description' | 'currency';
+
+/** Every error code the statement import endpoints can return (spec section 3.5), plus the rate limit. */
+export const statementImportErrorCodes = [
+  'INVALID_STATEMENT_REQUEST',
+  'UNSUPPORTED_STATEMENT_TYPE',
+  'INVALID_CSV',
+  'INVALID_COLUMN_MAPPING',
+  'CURRENCY_MISMATCH',
+  'STATEMENT_ROW_COUNT',
+  'INVALID_PDF',
+  'PDF_ENCRYPTED',
+  'PDF_PAGE_LIMIT',
+  'PDF_NO_TEXT',
+  'PDF_UNSUPPORTED_LAYOUT',
+  'PDF_BALANCE_MISMATCH',
+  'PDF_PROCESSING_LIMIT',
+  'PDF_BUSY',
+  'PDF_UNAVAILABLE',
+  'FST_REQ_FILE_TOO_LARGE',
+  'ACCOUNT_NOT_FOUND',
+  'IMPORT_EXPIRED',
+  'IMPORT_CONFLICT',
+  'NEW_DUPLICATES',
+  'INVALID_SELECTION',
+  'COMMITMENT_MATCH_STALE',
+  'CATEGORY_NOT_FOUND',
+  'STATEMENT_SESSION_LIMIT',
+  'RATE_LIMITED',
+] as const;
+
+export type StatementImportErrorCode = (typeof statementImportErrorCodes)[number];
+
+export interface StatementPreviewRow {
+  index: number;
+  date: string;
+  amount: string;
+  payee: string;
+  bankDescription: string | null;
+  status: StatementImportStatus;
+  suggestedCategoryId: string | null;
+  matchedCommitmentName: string | null;
+  matchedCategoryId: string | null;
+}
+
+export interface StatementPreview {
+  importId: string;
+  currency: string;
+  accountBalance: string;
+  reconciliation: { openingBalance: string; closingBalance: string } | null;
+  rows: StatementPreviewRow[];
+}
+
+export interface StatementPreviewHeaders {
+  headers: string[];
+  suggestedMapping: Partial<Record<StatementColumnField, number>>;
+}
+
+export interface StatementImportReceipt {
+  importBatchId: string;
+  createdCount: number;
+  accountBalance: string;
+  /** The fields below are absent from the replay of a receipt confirmed before the redesign. */
+  linkedCount?: number;
+  skippedCount?: number;
+  uncategorizedCount?: number;
+  periodStart?: string;
+  periodEnd?: string;
+}
+
+export interface RecentStatementImport {
+  importId: string;
+  accountId: string;
+  confirmedAt: string;
+  periodStart: string;
+  periodEnd: string;
+  rowCount: number;
+  createdCount: number;
+  linkedCount: number;
+  uncategorizedCount: number;
+}
+
+export interface ConfirmStatementImportBody {
+  importId: string;
+  selection: number[];
+  assignments?: Array<{ index: number; categoryId: string | null }>;
+}
