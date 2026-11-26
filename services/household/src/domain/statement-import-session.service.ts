@@ -39,6 +39,8 @@ interface StatementPreviewRow extends StatementRow {
 const commitmentMatchWindowDays = 5;
 const millisecondsPerDay = 24 * 60 * 60 * 1000;
 const maximumOpenStatementSessions = 5;
+// Merges run one by one inside the 15 s transaction, so their number is bounded.
+const maximumMergedRows = 200;
 
 async function statementAccount(database: Prisma.TransactionClient, householdId: string, userId: string, accountId: string) {
   const account = await database.householdAccount.findFirst({
@@ -67,7 +69,7 @@ function normalizeStatementRow(source: StatementSourceRow, index: number): State
     issue: valid ? null : 'INVALID_ROW' };
 }
 
-const duplicateKey = (row: StatementSourceRow) => JSON.stringify([row.date, row.amount, row.payee.toLowerCase()]);
+const duplicateKey = (row: StatementSourceRow) => JSON.stringify([row.date, row.amount, row.payee.trim().toLowerCase()]);
 
 async function possibleDuplicates(database: Prisma.TransactionClient, accountId: string, rows: StatementRow[]) {
   if (!rows.length) return new Set<string>();
@@ -150,15 +152,15 @@ export async function previewStatementFile(database: PrismaClient, scope: { hous
   const payeeKeys = [...new Set(unmatchedRows.filter((row) => !ruleCategories.get(row.index)).map((row) => row.payee.toLowerCase()))];
   const history = payeeKeys.length
     ? await database.$queryRaw<{ payeeKey: string; categoryId: string }[]>`
-        SELECT DISTINCT ON (lower(payee)) lower(payee) AS "payeeKey", "categoryId"
+        SELECT DISTINCT ON (lower(btrim(payee))) lower(btrim(payee)) AS "payeeKey", "categoryId"
         FROM "HouseholdTransaction"
         WHERE "householdId" = ${householdId}
           AND "accountId" = ANY(${accessibleAccountIds}::text[])
           AND "categorizationSource" = 'MANUAL'
           AND "categoryId" IS NOT NULL
           AND "date" >= current_date - interval '12 months'
-          AND lower(payee) = ANY(${payeeKeys}::text[])
-        ORDER BY lower(payee), "date" DESC, "updatedAt" DESC
+          AND lower(btrim(payee)) = ANY(${payeeKeys}::text[])
+        ORDER BY lower(btrim(payee)), "date" DESC, "updatedAt" DESC
         LIMIT 1000`
     : [];
   const historyCategories = new Map(history.map((entry) => [entry.payeeKey, entry.categoryId]));
@@ -253,6 +255,7 @@ export async function confirmStatementFile(database: PrismaClient, householdId: 
     }
     const rowsToMerge = (selectedRows as StatementPreviewRow[]).filter((row) => row.status === 'MATCHES_COMMITMENT');
     const rowsToCreate = (selectedRows as StatementPreviewRow[]).filter((row) => row.status !== 'MATCHES_COMMITMENT');
+    if (rowsToMerge.length > maximumMergedRows) throw new StatementImportError('INVALID_SELECTION');
     // A merge row accepts only a non-null pick, and only while the commitment transaction has no category.
     if (rowsToMerge.some((row) => !row.matchedTransactionId
       || (assignmentByIndex.has(row.index) && (assignmentByIndex.get(row.index) === null || row.matchedCategoryId !== null)))) {
@@ -272,7 +275,9 @@ export async function confirmStatementFile(database: PrismaClient, householdId: 
     const newRows = rowsToCreate.filter((row) => row.issue !== 'POSSIBLE_DUPLICATE');
     if (newRows.length) {
       const duplicates = await possibleDuplicates(transaction, session.accountId, newRows);
-      const candidates = await commitmentCandidates(transaction, householdId, session.accountId, newRows, rowsToMerge.map((row) => row.matchedTransactionId!));
+      // Every transaction pinned at preview is already paired with some row, so it never makes a created row a duplicate.
+      const pinnedTransactionIds = previewRows.flatMap((row) => row.matchedTransactionId ? [row.matchedTransactionId] : []);
+      const candidates = await commitmentCandidates(transaction, householdId, session.accountId, newRows, pinnedTransactionIds);
       if (newRows.some((row) => duplicates.has(duplicateKey(row)) || candidates.some((candidate) => new Prisma.Decimal(row.amount).equals(candidate.amount)
         && dayDistance(row.date, candidate.date) <= commitmentMatchWindowDays))) {
         throw new StatementImportError('NEW_DUPLICATES', 409);
@@ -313,14 +318,16 @@ export async function confirmStatementFile(database: PrismaClient, householdId: 
     const validDates = previewRows.filter((row) => row.status !== 'INVALID').map((row) => row.date).sort();
     const periodStart = validDates[0]!;
     const periodEnd = validDates[validDates.length - 1]!;
-    await transaction.statementImport.update({
-      where: { id: importId },
+    // Conditional, so a session confirmed or removed meanwhile fails instead of raising an unmapped error.
+    const receipt = await transaction.statementImport.updateMany({
+      where: { id: importId, householdId, userId, confirmedAt: null },
       data: {
         rows: Prisma.DbNull, selectionDigest, createdCount: created.count, linkedCount: rowsToMerge.length, uncategorizedCount,
         rowCount: previewRows.length, periodStart: new Date(periodStart), periodEnd: new Date(periodEnd),
         confirmedAt: new Date(), expiresAt: new Date(Date.now() + receiptLifetime)
       }
     });
+    if (receipt.count !== 1) throw new StatementImportError('IMPORT_EXPIRED', 404);
     return {
       importBatchId: importId, createdCount: created.count, linkedCount: rowsToMerge.length,
       skippedCount: previewRows.length - created.count - rowsToMerge.length, uncategorizedCount,

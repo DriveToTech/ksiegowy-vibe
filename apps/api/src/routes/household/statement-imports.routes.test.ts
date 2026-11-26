@@ -160,6 +160,19 @@ describe('statement confirm route', () => {
     );
   });
 
+  it('maps a transaction timeout to IMPORT_TIMEOUT 503 and a missing record to IMPORT_EXPIRED 404 without leaking the database message', async () => {
+    mockedStatementOperations.confirmStatementFile
+      .mockRejectedValueOnce(Object.assign(new Error('Transaction already closed: internal details'), { code: 'P2028' }))
+      .mockRejectedValueOnce(Object.assign(new Error('Record to update not found: internal details'), { code: 'P2025' }));
+
+    const timeout = await confirmRequest({ importId, selection: [0] });
+    const missing = await confirmRequest({ importId, selection: [0] });
+
+    expect([timeout.statusCode, timeout.json().code]).toEqual([503, 'IMPORT_TIMEOUT']);
+    expect([missing.statusCode, missing.json().code]).toEqual([404, 'IMPORT_EXPIRED']);
+    expect(JSON.stringify([timeout.json(), missing.json()])).not.toContain('internal details');
+  });
+
   it('rejects more assignments than the row limit and an invalid index', async () => {
     const tooManyAssignments = await confirmRequest({
       importId, selection: [0], assignments: Array.from({ length: 1001 }, () => ({ index: 0, categoryId: null })),
