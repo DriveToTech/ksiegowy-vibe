@@ -8,7 +8,7 @@ export const getConfiguredOrigin = (): string => {
     throw new Error('CORS_ORIGIN must be set in production');
   }
 
-  const configuredOrigin = process.env['CORS_ORIGIN'] ?? 'http://localhost:3000';
+  const configuredOrigin = process.env['CORS_ORIGIN'] ||'http://localhost:3000';
   if (configuredOrigin === '*' || configuredOrigin.includes(',')) {
     throw new Error('CORS_ORIGIN must be one explicit HTTP(S) origin');
   }

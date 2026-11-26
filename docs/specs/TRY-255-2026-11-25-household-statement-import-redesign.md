@@ -1449,9 +1449,6 @@ Recorded on 2026-11-26. None of them is fixed in this change.
   database collation (section 2, "Payee comparison").
 - **Category picker.** The implementation is a `NativeDialog`. The design draws a popover on desktop.
 - **Match window.** The 5-day commitment match window is pending QA against real statements.
-- **`cors.test.ts`.** "keeps the localhost fallback outside production" is affected by an existing test
-  defect: it sets `CORS_ORIGIN` to an empty string, and `getConfiguredOrigin()` falls back to localhost only
-  when the variable is unset (`??`).
 - **Verification not run.** The full end-to-end suite and the real-API statement import run
   (`STATEMENT_IMPORT_E2E=true`) have not been run.
 

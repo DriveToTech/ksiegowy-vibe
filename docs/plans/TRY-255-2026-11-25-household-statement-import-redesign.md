@@ -157,6 +157,7 @@ pnpm typecheck
   everything passes except `src/plugins/cors.test.ts` ("keeps the localhost fallback outside production"). The test
   stubs `CORS_ORIGIN` to `''`, but `mutation-origin-guard.ts` falls back to localhost only with `??` (nullish), so the
   empty string is rejected. It is a deterministic existing defect, not environmental, and unrelated to this task.
+  Fixed later: outside production, an empty `CORS_ORIGIN` now counts as unset and uses the localhost fallback.
 
 ---
 

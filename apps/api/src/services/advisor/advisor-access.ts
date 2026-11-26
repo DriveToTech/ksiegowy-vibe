@@ -22,7 +22,7 @@ export function requireAdvisorEnabled() {
 
 export function requireAdvisorOrigin(request: FastifyRequest) {
   if (request.method === 'GET') return;
-  const allowedOrigin = process.env['CORS_ORIGIN'] ?? 'http://localhost:3000';
+  const allowedOrigin = process.env['CORS_ORIGIN'] ||'http://localhost:3000';
   if (request.headers.origin !== allowedOrigin) throw new AdvisorError(403, 'INVALID_ORIGIN', 'Request origin is not allowed');
 }
 
