@@ -1119,7 +1119,7 @@ export const t = {
           required: "Wymagane – wybierz kolumnę",
         },
         review: {
-          fileSummary: (size: string, account: string, period: string) => `${size} · ${account} · ${period}`,
+          fileSummary: (fileName: string, size: string, account: string, period: string) => `${fileName} · ${size} · ${account} · ${period}`,
           matchedByName: "kolumny dopasowane po nazwie",
           rowsRead: "Odczytane pozycje",
           willBeAdded: "Zostanie dodanych",

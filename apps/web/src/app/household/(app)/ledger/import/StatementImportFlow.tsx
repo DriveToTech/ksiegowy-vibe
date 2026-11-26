@@ -78,19 +78,21 @@ export function StatementImportFlow({ householdId, accounts, categories, aside }
     };
 
     let result = await sendPreview(completeMapping(columns));
+    let matchedColumns: StatementColumns | undefined;
     if ('headers' in result) {
       const { headers, suggestedMapping } = result;
       if (completeMapping({ separator, headers, mapping: suggestedMapping, suggestedFields: [] }) === undefined) {
         dispatch({ type: 'columnsRequired', separator, headers, suggestedMapping });
         return;
       }
+      matchedColumns = { separator, headers, mapping: suggestedMapping, suggestedFields: Object.keys(suggestedMapping) as StatementColumnField[] };
       result = await sendPreview(suggestedMapping);
       if ('headers' in result) {
         dispatch({ type: 'columnsRequired', separator, headers: result.headers, suggestedMapping: result.suggestedMapping });
         return;
       }
     }
-    dispatch({ type: 'previewReceived', preview: result as StatementPreview });
+    dispatch({ type: 'previewReceived', preview: result as StatementPreview, columns: matchedColumns });
   };
 
   const reportFailure = (action: 'previewFailed' | 'commitFailed') => (error: unknown) => {

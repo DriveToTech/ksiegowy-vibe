@@ -75,7 +75,7 @@ export function StatementReview({
       <div className="space-y-1">
         <h2 ref={headingRef} tabIndex={-1} className="text-xl font-semibold tracking-tight text-foreground outline-none">{labels.steps.review}</h2>
         <p className="break-words text-sm text-foreground-secondary">
-          {labels.review.fileSummary(formatFileSize(state.file.size), accountName, period)}
+          {labels.review.fileSummary(state.file.name, formatFileSize(state.file.size), accountName, period)}
           {state.columns && state.columns.suggestedFields.length > 0 ? ` · ${labels.review.matchedByName}` : ''}
         </p>
       </div>

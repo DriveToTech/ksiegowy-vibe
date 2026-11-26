@@ -60,7 +60,7 @@ export type StatementImportAction =
   | { type: 'columnChosen'; field: StatementColumnField; index: number | null }
   | { type: 'previewRequested' }
   | { type: 'columnsRequired'; separator: ',' | ';'; headers: StatementPreviewHeaders['headers']; suggestedMapping: StatementPreviewHeaders['suggestedMapping'] }
-  | { type: 'previewReceived'; preview: StatementPreview }
+  | { type: 'previewReceived'; preview: StatementPreview; columns?: StatementColumns }
   | { type: 'previewFailed'; code: StatementProblemCode }
   | { type: 'previewCancelled' }
   | { type: 'rowToggled'; index: number }
@@ -220,7 +220,7 @@ export function statementImportReducer(state: StatementImportState, action: Stat
         phase: 'review',
         accountId: state.accountId,
         file: state.file,
-        columns: state.columns,
+        columns: action.columns ?? state.columns,
         preview: action.preview,
         selection: defaultSelection(action.preview.rows),
         categoryPicks: new Map(),

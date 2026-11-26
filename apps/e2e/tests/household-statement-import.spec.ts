@@ -512,6 +512,7 @@ test.describe('statement import with the real API', () => {
     await page.getByRole('button', { name: 'Pokaż podgląd' }).click();
 
     await expect(page.getByRole('heading', { name: 'Przegląd' })).toBeVisible();
+    await expect(page.getByText('statement.csv ·', { exact: false })).toContainText('kolumny dopasowane po nazwie');
     await expect(page.getByRole('checkbox', { name: /: Test Market$/ })).toBeChecked();
     await expect(page.getByRole('checkbox', { name: /: Invalid Market$/ })).toHaveCount(0);
     const confirmationResponse = page.waitForResponse((response) => response.url().endsWith('/statement-imports/confirm'));
