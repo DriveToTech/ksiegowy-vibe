@@ -1,4 +1,4 @@
-import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from 'react';
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 import Link from 'next/link';
 import { cn } from '../../lib/cn';
 
@@ -34,7 +34,7 @@ interface ButtonStyleProps {
 
 type ButtonProps = ButtonStyleProps &
   (
-    | (Omit<ButtonHTMLAttributes<HTMLButtonElement>, keyof ButtonStyleProps | 'href'> & { href?: never })
+    | (Omit<ButtonHTMLAttributes<HTMLButtonElement>, keyof ButtonStyleProps | 'href'> & { href?: never; ref?: Ref<HTMLButtonElement> })
     | (Omit<AnchorHTMLAttributes<HTMLAnchorElement>, keyof ButtonStyleProps | 'href'> & { href: string; disabled?: boolean })
   );
 

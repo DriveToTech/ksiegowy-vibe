@@ -147,6 +147,7 @@ const pdfFile = { name: 'wyciag.pdf', mimeType: 'application/pdf', buffer: Buffe
 async function reachReview(page: Page, rows: PreviewRowBody[], reconciliation: PreviewBody['reconciliation'] = null) {
   await mockPreview(page, [(route) => respondWithJson(route, 200, statementPreviewBuilder(rows).reconciliation(reconciliation).build())]);
   await page.locator('input[type="file"]').setInputFiles(pdfFile);
+  await expect(page.getByRole('button', { name: 'Pokaż podgląd' })).toBeFocused();
   await page.getByRole('button', { name: 'Pokaż podgląd' }).click();
   await expect(page.getByRole('heading', { name: 'Przegląd' })).toBeFocused();
 }

@@ -1052,8 +1052,7 @@ The file to delete is `ImportStatementForm.tsx`.
   - The drag-over highlight is a class on the zone. The design does not draw it, so it is a token
     border only.
 - **Keyboard.** The zone itself is not focusable, so it adds no extra tab stop. The keyboard path is
-  the "Choose file" button. Moving focus to "Show preview" after a file is chosen is not implemented
-  (see Known follow-ups).
+  the "Choose file" button. After a valid file is chosen, focus moves to "Show preview".
 - **The pre-check** (`statementFileProblem`) only improves the UX. The server stays authoritative
   (section 6).
   - The type check is the lower-case extension, `.pdf` or `.csv`. MIME types are not reliable for CSV.
@@ -1450,8 +1449,6 @@ Recorded on 2026-11-26. None of them is fixed in this change.
   database collation (section 2, "Payee comparison").
 - **Category picker.** The implementation is a `NativeDialog`. The design draws a popover on desktop.
 - **Match window.** The 5-day commitment match window is pending QA against real statements.
-- **Focus after file choice.** F4 asks for focus on "Show preview" after a file is chosen. It is not
-  implemented.
 - **`cors.test.ts`.** "keeps the localhost fallback outside production" is affected by an existing test
   defect: it sets `CORS_ORIGIN` to an empty string, and `getConfiguredOrigin()` falls back to localhost only
   when the variable is unset (`??`).
