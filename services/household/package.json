@@ -20,6 +20,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.14.1",
+    "builder-pattern": "2.2.0",
     "prisma": "^6.6.0",
     "vitest": "^3.1.1"
   }

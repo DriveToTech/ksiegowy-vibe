@@ -242,6 +242,7 @@ model HouseholdTransaction {
   @@index([accountId, date])
   @@index([transferGroupId])
   @@index([goalMovementId])
+  @@index([importBatchId])
 }
 
 // ── Budget envelopes ─────────────────────────────────────────────────────────
@@ -475,17 +476,24 @@ model InvestmentTransaction {
 }
 
 model StatementImport {
-  id              String           @id @default(uuid())
-  householdId     String
-  accountId       String
-  userId          String
-  expiresAt       DateTime
-  rows            Json?
-  selectionDigest String?
-  createdCount    Int?
-  household       Household        @relation(fields: [householdId], references: [id], onDelete: Cascade)
-  account         HouseholdAccount @relation(fields: [householdId, accountId], references: [householdId, id], onDelete: Cascade)
+  id                 String           @id @default(uuid())
+  householdId        String
+  accountId          String
+  userId             String
+  expiresAt          DateTime
+  rows               Json?
+  selectionDigest    String?
+  createdCount       Int?
+  linkedCount        Int?
+  uncategorizedCount Int?
+  rowCount           Int?
+  periodStart        DateTime?        @db.Date
+  periodEnd          DateTime?        @db.Date
+  confirmedAt        DateTime?
+  household          Household        @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  account            HouseholdAccount @relation(fields: [householdId, accountId], references: [householdId, id], onDelete: Cascade)
 
   @@index([expiresAt])
   @@index([householdId, accountId])
+  @@index([householdId, confirmedAt])
 }

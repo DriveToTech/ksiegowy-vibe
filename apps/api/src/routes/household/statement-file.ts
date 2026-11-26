@@ -25,7 +25,7 @@ export function readStatementCsv(file: Buffer, separator: string) {
   }
 }
 
-export function parseStatementPdfLayout(content: string): { rows: StatementSourceRow[]; currency: string } {
+export function parseStatementPdfLayout(content: string): { rows: StatementSourceRow[]; currency: string; openingBalance?: string; closingBalance?: string } {
   if (!content.trim()) throw new StatementImportError('PDF_NO_TEXT');
   const pages = content.split('\f');
   if (!pages.at(-1)?.trim()) pages.pop();
@@ -110,7 +110,12 @@ export function parseStatementPdfLayout(content: string): { rows: StatementSourc
     throw new StatementImportError('PDF_BALANCE_MISMATCH');
   }
   if (!currency || !rows.length) throw new StatementImportError('PDF_UNSUPPORTED_LAYOUT');
-  return { rows, currency };
+  return {
+    rows,
+    currency,
+    ...(openingBalance !== undefined && { openingBalance: (Number(openingBalance) / 100).toFixed(2) }),
+    ...(closingBalance !== undefined && { closingBalance: (Number(closingBalance) / 100).toFixed(2) }),
+  };
 }
 
 export async function readStatementPdf(file: Buffer) {

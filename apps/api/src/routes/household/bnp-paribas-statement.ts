@@ -9,7 +9,7 @@ const transactionDate = /^\d{2}\.\d{2}\.\d{4}$/;
 const amountPattern = /^[+-]?(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+),\d{2}$/;
 const minorUnits = (amount: string) => BigInt(amount.replace(/[ ,\u00a0\u202f]/g, ''));
 
-export function parseBnpParibasStatement(pages: string[]): { rows: StatementSourceRow[]; currency: string } | undefined {
+export function parseBnpParibasStatement(pages: string[]): { rows: StatementSourceRow[]; currency: string; openingBalance: string; closingBalance: string } | undefined {
   if (!pages.some((page) => page.split(/\r?\n/).some((line) => detailsHeader.test(line)))) return;
   const rows: StatementSourceRow[] = [];
   const currencies = new Set<string>();
@@ -108,5 +108,10 @@ export function parseBnpParibasStatement(pages: string[]): { rows: StatementSour
   if (currencies.size > 1) throw new StatementImportError('CURRENCY_MISMATCH');
   const [currency] = currencies;
   if (!currency) throw new StatementImportError('PDF_UNSUPPORTED_LAYOUT');
-  return { rows, currency };
+  return {
+    rows,
+    currency,
+    openingBalance: (Number(openingBalance) / 100).toFixed(2),
+    closingBalance: (Number(closingBalance) / 100).toFixed(2),
+  };
 }

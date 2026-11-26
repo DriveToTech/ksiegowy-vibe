@@ -410,6 +410,9 @@ importers:
       '@types/node':
         specifier: ^22.14.1
         version: 22.19.15
+      builder-pattern:
+        specifier: 2.2.0
+        version: 2.2.0
       prisma:
         specifier: ^6.6.0
         version: 6.19.2(typescript@5.9.3)
