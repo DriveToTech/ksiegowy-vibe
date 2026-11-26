@@ -356,7 +356,7 @@ C4Component
   Container_Boundary(api, "apps/api") {
     Component(householdRoutes, "routes/household/*", "Fastify plugins", "Schema validation, live membership guard, HTTP mapping — no business logic")
     Component(householdPlugin, "plugins/household-database.ts", "Fastify plugin", "Decorates fastify.householdDatabase from the package's factory")
-     Component(cronJobs, "lib/cron.ts", "node-cron", "Daily: commitment generation, renewal reminder sweep, and 04:00 Europe/Warsaw goal automation")
+     Component(cronJobs, "lib/cron.ts", "node-cron", "Every 15 min: statement import retention. Daily: commitment generation, renewal reminder sweep, and 04:00 Europe/Warsaw goal automation")
   }
 
   Container_Boundary(pkg, "@ksiegowy/household-service") {

@@ -981,10 +981,16 @@ erDiagram
         string householdId FK
         string accountId FK
         string userId
-        datetime expiresAt
-        json rows "temporary validated preview"
-        string selectionDigest "identifies the confirmed selection"
+        datetime expiresAt "preview 30 min, receipt replay 24 h"
+        json rows "temporary validated preview, cleared at confirm"
+        string selectionDigest "identifies the confirmed selection and assignments"
         int createdCount "receipt for a committed import"
+        int linkedCount "rows merged into commitment transactions"
+        int uncategorizedCount
+        int rowCount "all rows read, null on legacy receipts"
+        date periodStart
+        date periodEnd
+        datetime confirmedAt "receipts are kept 24 months"
     }
 
     BudgetEnvelope {

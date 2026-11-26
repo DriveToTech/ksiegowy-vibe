@@ -19,8 +19,8 @@ Private design reference files stay on the developer's machine and are excluded 
 | [Data Model](docs/data-model.md) | Database schema, entity relationship diagram, enumerations, and design notes |
 | [Dashboard Summary](docs/specs/dashboard-summary.md) | Environment-aware dashboard read model, aggregation semantics, and verification |
 | [Mobile-first UX Remediation](docs/specs/mobile-first-remediation.md) | Mobile interaction tokens, shell/navigation contracts, secure KSeF switching, component states, and regression matrix |
-| [Household Mode (Personal Budgeting)](docs/household-mode.md) | Backend spec for the household bounded context: account visibility, categorization rules, statement import, envelopes, commitment cron flow |
-| [Household Frontend Notes](docs/specs/household-frontend.md) | Phase 1 frontend interaction, validation, accessibility, and error-state behavior |
+| [Household Mode (Personal Budgeting)](docs/household-mode.md) | Backend spec for the household bounded context: account visibility, categorization rules, three-step statement import and receipt retention, envelopes, commitment cron flow |
+| [Household Frontend Notes](docs/specs/household-frontend.md) | Household frontend interaction (including the statement import flow), validation, accessibility, and error-state behavior |
 | [Environment Context Switcher Plan](spec/environment-context-switcher-plan.md) | Implementation plan and ticket backlog for user-scoped `TEST` / `PRODUCTION` KSeF context switching |
 | [Tax Advisor](docs/specs/tax-advisor.md) | Embedded provider setup, AI-reviewed-source contract, subscription connector/OAuth deployment, and current release limits |
 | [Tax Advisor Connection UX](docs/specs/tax-advisor-connection-ux.md) | Settings → Doradca behavior, implemented four-state blocked dock/sheet, chosen visual reference and remaining app-level visual sign-off |
@@ -899,11 +899,12 @@ All household routes below require a valid JWT and a live `HouseholdMembership` 
 | GET/PATCH | `/households/:householdId/accounts/:accountId` | Single account |
 | GET/POST | `/households/:householdId/categories` | Category CRUD |
 | GET/POST | `/households/:householdId/categorization-rules` | Explicit opt-in categorization rules |
-| GET/POST | `/households/:householdId/transactions` | Ledger list/create |
+| GET/POST | `/households/:householdId/transactions` | Ledger list/create; list filters include `importBatchId` and `uncategorized` (not together with `categoryId`) |
 | GET/PATCH/DELETE | `/households/:householdId/transactions/:transactionId` | Single transaction |
 | PATCH | `/households/:householdId/transactions/:transactionId/recategorize` | Recategorize (with opt-in rule creation) |
 | POST | `/households/:householdId/transfers` | Account-to-account transfer (two linked transactions) |
-| POST | `/households/:householdId/statement-imports/preview` \| `/confirm` | PDF or CSV statement import with preview and confirmation, including BNP Paribas PDF with inline or separate statement totals and trailing notices |
+| POST | `/households/:householdId/statement-imports/preview` \| `/confirm` | PDF or CSV statement import: preview with row statuses, then confirmation with optional category assignments and commitment merge; includes BNP Paribas PDF with inline or separate statement totals and trailing notices ([details](docs/household-mode.md#statement-import-pdf-and-csv)) |
+| GET | `/households/:householdId/statement-imports` | Recent confirmed statement imports on visible accounts (`limit` 1 to 20, default 5) |
 | GET/POST | `/households/:householdId/envelopes` | Budget envelopes with computed spend |
 | GET | `/households/:householdId/envelopes/safe-to-spend` | Total remaining budget across envelopes |
 | GET/POST | `/households/:householdId/commitments` | Commitments register (insurance/loan/subscription/utility) |

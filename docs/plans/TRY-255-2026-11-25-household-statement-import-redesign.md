@@ -1,6 +1,7 @@
 # TRY-255 Household statement import redesign: implementation plan
 
-**Status:** Draft, stage 3. Based on the spec approved 2026-11-26.
+**Status:** Tasks 1 to 10 and the documentation of Task 11 are done on `feature/personal-mode-household`, not merged. The
+final gate, the full E2E suite and the real-API statement import run are still open. Based on the spec approved 2026-11-26.
 
 - Spec: [docs/specs/TRY-255-2026-11-25-household-statement-import-redesign.md](../specs/TRY-255-2026-11-25-household-statement-import-redesign.md)
 - Intent: [docs/intents/TRY-255-2026-11-25-household-statement-import-redesign.md](../intents/TRY-255-2026-11-25-household-statement-import-redesign.md)
@@ -276,8 +277,8 @@ before task 4 starts.
 **Done 2026-11-26. Deviations:**
 
 - A confirm of a session whose stored rows lack `status` returns `IMPORT_EXPIRED` (user decision), with a test.
-- The commitment re-check at confirm excludes only the pins of selected merge rows. An unselected pinned candidate can still
-  make a created row return `NEW_DUPLICATES`. Accepted.
+- The commitment re-check at confirm excludes every transaction pinned at preview, for selected and unselected rows
+  (corrected on 2026-11-26 after checking the code; an earlier note here said only selected pins were excluded).
 - Merge validation (null pick, or a pick when `matchedCategoryId` is set) returns `INVALID_SELECTION` before the category
   query, so it does not reveal whether a category exists.
 - Fastify strips unknown body fields (`additionalProperties: false` with the default `removeAdditional`) instead of
@@ -593,7 +594,7 @@ The real-API run needs PostgreSQL (migrated) and Poppler. Defects found here go 
 **Steps**
 
 - [ ] **11.1** Check: `grep -rn "confirmStatementImport\|previewStatementImport" docs README.md` returns nothing.
-- [ ] **11.2** Update the docs above. Diagrams in mermaid only.
+- [x] **11.2** Update the docs above. Diagrams in mermaid only.
 - [ ] **11.3** Tick this plan's checkboxes and record the gate results and the PR link.
 
 **Verify**
@@ -603,6 +604,16 @@ grep -rn "confirmStatementImport\|previewStatementImport" docs README.md || echo
 ```
 
 **Commit:** `docs: document the household statement import redesign`
+
+**Done 2026-11-26: 11.2. Deviations:**
+
+- 11.1 stays unticked because the grep does not return nothing. The remaining hits for the removed names are in this plan and in the TRY-255 spec (section 5.5), which
+  describe their removal. `README.md` and the other docs are clean.
+- The spec status says implemented but not merged, so it is not set to a plain `Implemented`.
+- `docs/data-model.md` and `docs/architecture.md` were also updated (receipt columns, retention job).
+- 11.3 stays open: the boxes of finished tasks are ticked, but there are no final gate results and no PR link yet.
+- Not run: the full E2E suite, the real-API statement import run, and the final gate. This task changed docs only and
+  ran no tests. Known follow-ups are listed in the spec under "Known follow-ups".
 
 ---
 
