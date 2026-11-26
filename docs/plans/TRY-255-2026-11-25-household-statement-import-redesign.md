@@ -423,10 +423,10 @@ pnpm --filter @ksiegowy/web lint
   full body with `toEqual`), `statementFileProblem()` (`.PDF` accepted, `.xlsx` rejected, 5 MiB + 1 byte rejected),
   `detectStatementSeparator()`, `statementImportProblem()` (every code has a title, body and tone; `PDF_BUSY` actions;
   unknown string gives `UNKNOWN`).
-- [ ] **8.4** Build the components from the spec F3 table, including the commitment-row rule from the F1 notes.
+- [x] **8.4** Build the components from the spec F3 table, including the commitment-row rule from the F1 notes.
   The category picker is a `NativeDialog` with `sheet="mobile"`. The desktop popover versus `NativeDialog` question
   is still open (F10), so build the spec's `NativeDialog` and flag it for UX.
-- [ ] **8.5** Check file lengths. Each file stays under 300 lines.
+- [x] **8.5** Check file lengths. Each file stays under 300 lines.
 
 **Verify**
 
@@ -588,3 +588,14 @@ Tick each checkbox as its step finishes. Record the gate output and the PR link 
 - 7b: `ClearanceStepper` takes optional `doneSuffix` and `phoneProgress` props, so the shared component stays copy-free. `translations.ts` imports `formatCount` from `format.ts` while `format.ts` imports `t` (a cycle that is only used at call time, never at module load).
 - 7b: `formatCount(count, { one, few, many })` returns the noun form only, not the number.
 - 7b: the stepper and the chip have no unit tests (the web package only runs node-environment `*.test.ts`), so they are covered by task 10 E2E.
+
+### Deviations recorded during task 8
+
+- The import cycle between `format.ts` and `translations.ts` is gone. The plural forms now live in `statementImport.nouns`, and the copy functions take the already pluralised noun (for example `footer.willBeAdded(count, payment, account)`). Callers use `formatCount(count, labels.nouns.payment)`.
+- `statementImportProblem()` and its rules sit in `statement-import-problems.ts` (re-exported from `statement-import-state.ts`) to keep the state file under 300 lines. The preview and confirm code types are one `StatementProblemCode` (`StatementImportErrorCode | UNKNOWN`).
+- New files beyond the spec F3 table: `StatementProblemBanner.tsx` (one banner for client rejections, preview failures and commit failures) and `StatementRowCategory.tsx` (the category control shared by the table and the phone list).
+- `columnsRequired` also carries the `separator`. `detectStatementSeparator(text)` takes the text of the first 4096 bytes, and the flow reads it with `file.slice(0, 4096).text()`.
+- "Replace file" on step 2 runs `replaceRequested` and shows the empty drop zone; it does not open the file picker automatically, because the input lives in the drop zone.
+- The reducer tests were written before the implementation, but the first run was already green (no separate red run was recorded).
+- The category picker is the spec `NativeDialog` with `sheet="mobile"`. F10 stays open for UX: the design draws a popover on desktop.
+- The components are not wired into `page.tsx` (Task 9). `ImportStatementForm.tsx` is still the live page.
