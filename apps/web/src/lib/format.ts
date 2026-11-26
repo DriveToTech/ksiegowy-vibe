@@ -91,6 +91,27 @@ export function formatSignedPercentagePoints(value: string | number): string {
   return `${sign}${number.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} p.p.`;
 }
 
+/** Show only the last four digits of an account number, never the full value: "•••• 1234". */
+export function formatAccountNumberMask(mask: string | null): string | null {
+  const lastFourDigits = mask ? /(\d{4})\D*$/.exec(mask)?.[1] : undefined;
+  return lastFourDigits ? `•••• ${lastFourDigits}` : null;
+}
+
+/** Format a byte count as "412 KB" or "7,8 MB". */
+export function formatFileSize(bytes: number): string {
+  const bytesPerMegabyte = 1024 * 1024;
+  if (bytes < bytesPerMegabyte) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / bytesPerMegabyte).toLocaleString('pl-PL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`;
+}
+
+/** Pick the Polish plural form (1, 2-4, 5+) of a noun for a count. */
+export function formatCount(count: number, forms: { one: string; few: string; many: string }): string {
+  const pluralCategory = new Intl.PluralRules('pl-PL').select(count);
+  if (pluralCategory === 'one') return forms.one;
+  if (pluralCategory === 'few') return forms.few;
+  return forms.many;
+}
+
 /**
  * The account picker's single badge chip (SHARED/CREDIT/PRIVATE/CASH occupy
  * the same slot in the design) — a plain function, not client-only, so both

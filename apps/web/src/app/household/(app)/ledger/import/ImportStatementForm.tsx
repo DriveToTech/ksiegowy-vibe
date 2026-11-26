@@ -79,7 +79,7 @@ export function ImportStatementForm({ householdId, accounts }: { householdId: st
           setPreview(null);
           setSelection([]);
         }
-        const message = Object.hasOwn(labels.errors, code) ? labels.errors[code as keyof typeof labels.errors] : labels.genericError;
+        const message = Object.hasOwn(labels.errors, code) ? labels.errors[code as keyof typeof labels.errors].body : labels.genericError;
         setError(message);
         return;
       }
@@ -157,7 +157,7 @@ export function ImportStatementForm({ householdId, accounts }: { householdId: st
       {preview && <ul aria-label={labels.preview} className="divide-y divide-outline border-y border-outline">
         {preview.rows.map((row) => <li key={row.index} className="py-3">
           <label className="flex items-start gap-3">
-            <input type="checkbox" className="mt-1" aria-label={labels.selectRow(row.index + 1)}
+            <input type="checkbox" className="mt-1" aria-label={labels.selectRow(row.index + 1, row.payee)}
               disabled={submitting || row.issue === 'INVALID_ROW'} checked={selection.includes(row.index)}
               onChange={(event) => setSelection(event.target.checked
                 ? [...selection, row.index] : selection.filter((index) => index !== row.index))} />

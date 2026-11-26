@@ -1,0 +1,217 @@
+'use client';
+
+import { useEffect, useReducer, useRef, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
+import { Button } from '../../../../../components/atoms/Button';
+import { ClearanceStepper, type ClearanceStep } from '../../../../../components/molecules/ClearanceStepper';
+import { ApiClientError, confirmHouseholdStatement, previewHouseholdStatement } from '../../../../../lib/api-client';
+import type { HouseholdAccount, HouseholdCategory, StatementColumnField, StatementPreview } from '../../../../../lib/api-types';
+import { t } from '../../../../../lib/translations';
+import { StatementAccountChoice } from './StatementAccountChoice';
+import { StatementColumnMapping } from './StatementColumnMapping';
+import { StatementDropZone } from './StatementDropZone';
+import { StatementImportDone } from './StatementImportDone';
+import { StatementReview } from './StatementReview';
+import {
+  detectStatementSeparator,
+  initialStatementImportState,
+  statementConfirmRequest,
+  statementImportProblem,
+  statementImportReducer,
+  type StatementColumns,
+  type StatementProblemAction,
+} from './statement-import-state';
+
+const labels = t.household.ledger.statementImport;
+const requiredFields: StatementColumnField[] = ['date', 'amount', 'payee'];
+const columnFields: StatementColumnField[] = [...requiredFields, 'description', 'currency'];
+
+interface StatementImportFlowProps {
+  householdId: string;
+  accounts: HouseholdAccount[];
+  categories: HouseholdCategory[];
+  /** The server-rendered recent imports and formats panels. */
+  aside: ReactNode;
+}
+
+/** The mapping is sent only when it covers the three required columns. */
+function completeMapping(columns: StatementColumns | null): StatementColumns['mapping'] | undefined {
+  return columns && requiredFields.every((field) => columns.mapping[field] !== undefined) ? columns.mapping : undefined;
+}
+
+export function StatementImportFlow({ householdId, accounts, categories, aside }: StatementImportFlowProps) {
+  const router = useRouter();
+  const [state, dispatch] = useReducer(statementImportReducer, accounts[0].id, initialStatementImportState);
+  const abortControllerReference = useRef<AbortController | null>(null);
+  const reviewHeadingReference = useRef<HTMLHeadingElement>(null);
+  const doneHeadingReference = useRef<HTMLHeadingElement>(null);
+  const bannerReference = useRef<HTMLDivElement>(null);
+  const accountName = accounts.find((account) => account.id === state.accountId)?.name ?? '';
+  const reviewProblem = state.phase === 'review' ? state.problem : null;
+
+  useEffect(() => () => abortControllerReference.current?.abort(), []);
+  useEffect(() => {
+    if (state.phase === 'review') reviewHeadingReference.current?.focus();
+    if (state.phase === 'done') doneHeadingReference.current?.focus();
+  }, [state.phase]);
+  useEffect(() => {
+    if (reviewProblem) bannerReference.current?.focus();
+  }, [reviewProblem]);
+
+  /** The only preview call site. A CSV gets its mapping from the server's suggestion when that covers the required columns. */
+  const readStatement = async (file: File, accountId: string, columns: StatementColumns | null) => {
+    abortControllerReference.current?.abort();
+    const abortController = new AbortController();
+    abortControllerReference.current = abortController;
+    const isCsv = file.name.toLowerCase().endsWith('.csv');
+    const separator = columns?.separator ?? (isCsv ? detectStatementSeparator(await file.slice(0, 4096).text()) : ',');
+
+    const sendPreview = (mapping?: StatementColumns['mapping']) => {
+      const formData = new FormData();
+      formData.append('accountId', accountId);
+      formData.append('file', file);
+      if (isCsv) formData.append('separator', separator);
+      for (const field of columnFields) {
+        if (mapping?.[field] !== undefined) formData.append(field, String(mapping[field]));
+      }
+      return previewHouseholdStatement(householdId, formData, abortController.signal);
+    };
+
+    let result = await sendPreview(completeMapping(columns));
+    if ('headers' in result) {
+      const { headers, suggestedMapping } = result;
+      if (completeMapping({ separator, headers, mapping: suggestedMapping, suggestedFields: [] }) === undefined) {
+        dispatch({ type: 'columnsRequired', separator, headers, suggestedMapping });
+        return;
+      }
+      result = await sendPreview(suggestedMapping);
+      if ('headers' in result) {
+        dispatch({ type: 'columnsRequired', separator, headers: result.headers, suggestedMapping: result.suggestedMapping });
+        return;
+      }
+    }
+    dispatch({ type: 'previewReceived', preview: result as StatementPreview });
+  };
+
+  const reportFailure = (action: 'previewFailed' | 'commitFailed') => (error: unknown) => {
+    if (error instanceof DOMException && error.name === 'AbortError') return;
+    const code = statementImportProblem(error instanceof ApiClientError ? (error.code ?? '') : '').code;
+    dispatch({ type: action, code });
+    if (code === 'CATEGORY_NOT_FOUND') router.refresh();
+  };
+
+  const startReading = (file: File, columns: StatementColumns | null) => {
+    dispatch({ type: 'previewRequested' });
+    readStatement(file, state.accountId, columns).catch(reportFailure('previewFailed'));
+  };
+
+  const commitStatement = () => {
+    if (state.phase !== 'review') return;
+    dispatch({ type: 'commitRequested' });
+    confirmHouseholdStatement(householdId, statementConfirmRequest(state))
+      .then((receipt) => dispatch({ type: 'commitSucceeded', receipt }))
+      .catch(reportFailure('commitFailed'));
+  };
+
+  const handleProblemAction = (action: StatementProblemAction) => {
+    if (action === 'backToLedger') return router.push('/household/ledger');
+    if (action === 'backToStepOne') return dispatch({ type: 'backRequested' });
+    if (action === 'readAgain' && state.phase === 'review') {
+      dispatch({ type: 'backRequested' });
+      return startReading(state.file, state.columns);
+    }
+    if (action === 'tryAgain' && state.phase === 'choose' && state.file) startReading(state.file, state.columns);
+  };
+
+  const stepStates: ClearanceStep['state'][] =
+    state.phase === 'done' ? ['done', 'done', 'done'] : state.phase === 'review' || state.phase === 'committing' ? ['done', 'current', 'pending'] : ['current', 'pending', 'pending'];
+  const steps: ClearanceStep[] = [labels.steps.chooseFile, labels.steps.review, labels.steps.done].map((label, position) => ({ label, state: stepStates[position] }));
+  const currentStep = stepStates.indexOf('current') + 1 || 3;
+
+  const isChoosing = state.phase === 'choose' || state.phase === 'parsing';
+  const missingColumn = state.phase === 'choose' ? requiredFields.find((field) => state.columns && state.columns.mapping[field] === undefined) : undefined;
+  let footerHint: string = labels.footer.locked;
+  if (state.phase === 'choose') {
+    footerHint = labels.footer.chooseFile;
+    if (state.file) footerHint = labels.nothingSavedUntilConfirm;
+    if (state.problem?.kind === 'clientRejection') footerHint = labels.footer.chooseValidFile;
+    if (state.problem?.kind === 'previewFailure') footerHint = labels.footer.fixFile;
+    if (missingColumn) footerHint = labels.footer.chooseColumn(labels[missingColumn]);
+  }
+
+  return (
+    <div className="space-y-6">
+      <ClearanceStepper steps={steps} doneSuffix={labels.steps.doneSuffix} phoneProgress={labels.steps.phoneProgress(currentStep, steps[currentStep - 1].label)} />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0 space-y-6">
+          {isChoosing ? (
+            <>
+              <StatementAccountChoice
+                accounts={accounts}
+                accountId={state.accountId}
+                disabled={state.phase === 'parsing'}
+                onChoose={(accountId) => dispatch({ type: 'accountChosen', accountId })}
+              />
+              {state.phase === 'choose' && state.columns && state.file ? (
+                <StatementColumnMapping
+                  columns={state.columns}
+                  disabled={false}
+                  onSeparatorChosen={(separator) => {
+                    const file = state.file;
+                    if (!file) return;
+                    dispatch({ type: 'separatorChosen', separator });
+                    startReading(file, { separator, headers: [], mapping: {}, suggestedFields: [] });
+                  }}
+                  onColumnChosen={(field, index) => dispatch({ type: 'columnChosen', field, index })}
+                />
+              ) : (
+                <StatementDropZone
+                  file={state.file}
+                  accountName={accountName}
+                  isParsing={state.phase === 'parsing'}
+                  problem={state.phase === 'choose' ? state.problem : null}
+                  onFilesChosen={(files) => dispatch({ type: 'fileChosen', files })}
+                  onReplaceRequested={() => dispatch({ type: 'replaceRequested' })}
+                  onCancelReading={() => {
+                    abortControllerReference.current?.abort();
+                    dispatch({ type: 'previewCancelled' });
+                  }}
+                  onProblemAction={handleProblemAction}
+                />
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-outline pt-4">
+                <p className="text-sm text-foreground-secondary">{footerHint}</p>
+                <div className="flex gap-3">
+                  <Button variant="secondary" href="/household/ledger">{t.household.transactionForm.cancel}</Button>
+                  <Button
+                    disabled={state.phase !== 'choose' || !state.file || state.problem !== null || missingColumn !== undefined}
+                    onClick={() => state.file && startReading(state.file, state.columns)}
+                  >
+                    {labels.preview}
+                  </Button>
+                </div>
+              </div>
+            </>
+          ) : null}
+          {state.phase === 'review' || state.phase === 'committing' ? (
+            <StatementReview
+              state={state}
+              accountName={accountName}
+              categories={categories}
+              headingRef={reviewHeadingReference}
+              bannerRef={bannerReference}
+              onToggle={(index) => dispatch({ type: 'rowToggled', index })}
+              onCategoryPicked={(index, categoryId) => dispatch({ type: 'categoryPicked', index, categoryId })}
+              onBack={() => dispatch({ type: 'backRequested' })}
+              onReplace={() => dispatch({ type: 'replaceRequested' })}
+              onCommit={commitStatement}
+              onProblemAction={handleProblemAction}
+            />
+          ) : null}
+          {state.phase === 'done' ? <StatementImportDone state={state} accountName={accountName} headingRef={doneHeadingReference} /> : null}
+        </div>
+        <aside className="space-y-4">{aside}</aside>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,57 @@
+'use client';
+
+import { useId, type Ref } from 'react';
+import { Banner } from '../../../../../components/molecules/Banner';
+import { Button } from '../../../../../components/atoms/Button';
+import { t } from '../../../../../lib/translations';
+import type { StatementProblemAction } from './statement-import-state';
+
+const labels = t.household.ledger.statementImport;
+const actionLabels: Record<StatementProblemAction, string> = {
+  replaceFile: labels.replaceFile,
+  chooseAnotherFile: labels.chooseAnotherFile,
+  useCsv: labels.useCsv,
+  tryAgain: labels.tryAgain,
+  readAgain: labels.readAgain,
+  backToStepOne: labels.backToStepOne,
+  backToLedger: labels.backToLedger,
+};
+
+interface StatementProblemBannerProps {
+  tone: 'error' | 'warning';
+  title: string;
+  body: string;
+  actions: StatementProblemAction[];
+  onAction: (action: StatementProblemAction) => void;
+  /** Lets the flow move focus here after a failure. */
+  bannerRef?: Ref<HTMLDivElement>;
+}
+
+/** The banner for client rejections, preview failures and commit failures. Every text comes from the code map. */
+export function StatementProblemBanner({ tone, title, body, actions, onAction, bannerRef }: StatementProblemBannerProps) {
+  const bannerId = useId();
+
+  return (
+    <div ref={bannerRef} tabIndex={-1} className="outline-none">
+    <Banner id={bannerId} tone={tone} className="space-y-3">
+      <p className="font-semibold text-foreground">{title}</p>
+      <p>{body}</p>
+      {actions.length > 0 ? (
+        <div className="flex flex-wrap gap-3">
+          {actions.map((action, position) => (
+            <Button
+              key={action}
+              variant={position === 0 ? 'secondary' : 'ghost'}
+              aria-describedby={position === 0 ? bannerId : undefined}
+              data-statement-problem-action={action}
+              onClick={() => onAction(action)}
+            >
+              {actionLabels[action]}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+    </Banner>
+    </div>
+  );
+}

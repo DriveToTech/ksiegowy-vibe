@@ -413,11 +413,11 @@ pnpm typecheck && pnpm lint
 
 **Steps**
 
-- [ ] **7a.1** Add `StatementPreviewRow` (with `matchedCategoryId: string | null`, `status`, `suggestedCategoryId`,
+- [x] **7a.1** Add `StatementPreviewRow` (with `matchedCategoryId: string | null`, `status`, `suggestedCategoryId`,
   `matchedCommitmentName`, and no `issue` field), `StatementPreview`, `StatementPreviewHeaders` (with
   `suggestedMapping`), `StatementImportReceipt` (`linkedCount`, `skippedCount`, `uncategorizedCount`, `periodStart`,
   `periodEnd` optional), and `RecentStatementImport`. Mirror spec section 3 exactly.
-- [ ] **7a.2** Write a compile-time check in the test file for the status union: the `StatementImportStatus` union
+- [x] **7a.2** Write a compile-time check in the test file for the status union: the `StatementImportStatus` union
   must equal the six spec values.
 
 **Verify:** `pnpm --filter @ksiegowy/web typecheck` (the old form still compiles, because the types are additive).
@@ -443,13 +443,13 @@ pnpm typecheck && pnpm lint
 
 **Steps**
 
-- [ ] **7b.1** Failing tests in `format.test.ts`: `•••• 4417` stays, a full IBAN gives its last four digits, `null` and
+- [x] **7b.1** Failing tests in `format.test.ts`: `•••• 4417` stays, a full IBAN gives its last four digits, `null` and
   `'abc'` give `null`; `formatCount` gives the right Polish forms for 1, 2, 5 and 22.
-- [ ] **7b.2** Implement the three format functions in `format.ts`. Keep them under 300 lines together.
-- [ ] **7b.3** Failing test for `clientFetch` with a `FormData` body: the `Content-Type` header is not set. Implement.
-- [ ] **7b.4** Implement the stepper `current` state and the chip tone table. Check the test convention in `apps/web` first.
+- [x] **7b.2** Implement the three format functions in `format.ts`. Keep them under 300 lines together.
+- [x] **7b.3** Failing test for `clientFetch` with a `FormData` body: the `Content-Type` header is not set. Implement.
+- [x] **7b.4** Implement the stepper `current` state and the chip tone table. Check the test convention in `apps/web` first.
   If there is no component test, cover them in E2E (task 10).
-- [ ] **7b.5** Add the new translation keys with `satisfies` typing from spec F9. Check that the `errors` map covers every
+- [x] **7b.5** Add the new translation keys with `satisfies` typing from spec F9. Check that the `errors` map covers every
   code in spec 3.5 (typecheck fails otherwise).
 
 **Verify**
@@ -479,22 +479,22 @@ pnpm --filter @ksiegowy/web lint
 
 **Steps**
 
-- [ ] **8.1** Failing reducer tests, `describe('statementImportReducer()')`: default ticks from `previewReceived` for six
+- [x] **8.1** Failing reducer tests, `describe('statementImportReducer()')`: default ticks from `previewReceived` for six
   statuses; `rowToggled` on `INVALID` is a no-op; `backRequested` and `replaceRequested` keep `accountId`;
   `previewFailed` keeps the file; a late `previewReceived` in `choose` is ignored; `commitFailed('CATEGORY_NOT_FOUND')`
   empties `categoryPicks`.
-- [ ] **8.2** Implement the reducer and the action table from spec F2. Each action is accepted only in the phases listed.
-- [ ] **8.3** Failing tests, then code, for the pure helpers: `statementReviewTotals()` (including a `RULE` row picked as
+- [x] **8.2** Implement the reducer and the action table from spec F2. Each action is accepted only in the phases listed.
+- [x] **8.3** Failing tests, then code, for the pure helpers: `statementReviewTotals()` (including a `RULE` row picked as
   `null`, a `NEEDS_CATEGORY` row with a pick, and a `MATCHES_COMMITMENT` row with `null` `matchedCategoryId` and no pick),
   `statementConfirmRequest()` (leaves out picks equal to the suggestion; `null` for a `RULE` row left for later;
   an assignment for a `MATCHES_COMMITMENT` row only when `matchedCategoryId` is `null`; `assignments` left out when empty;
   full body with `toEqual`), `statementFileProblem()` (`.PDF` accepted, `.xlsx` rejected, 5 MiB + 1 byte rejected),
   `detectStatementSeparator()`, `statementImportProblem()` (every code has a title, body and tone; `PDF_BUSY` actions;
   unknown string gives `UNKNOWN`).
-- [ ] **8.4** Build the components from the spec F3 table, including the commitment-row rule from the F1 notes.
+- [x] **8.4** Build the components from the spec F3 table, including the commitment-row rule from the F1 notes.
   The category picker is a `NativeDialog` with `sheet="mobile"`. The desktop popover versus `NativeDialog` question
   is still open (F10), so build the spec's `NativeDialog` and flag it for UX.
-- [ ] **8.5** Check file lengths. Each file stays under 300 lines.
+- [x] **8.5** Check file lengths. Each file stays under 300 lines.
 
 **Verify**
 
@@ -648,3 +648,22 @@ on the old code. No data is lost. The old retention rule (one `deleteMany`) stil
 ## Plan updates
 
 Tick each checkbox as its step finishes. Record the gate output and the PR link in task 11.
+
+### Deviations recorded during tasks 7a and 7b
+
+- 7a also exports `StatementImportErrorCode` and `statementImportErrorCodes` (spec 3.5 plus `RATE_LIMITED`), `StatementColumnField` and `ConfirmStatementImportBody`. Task 7b.5 needs the code type for the `satisfies` check, and task 8 needs the other two.
+- 7b: `statementImport.errors` and `selectRow` change shape now (spec F9), so the old `ImportStatementForm.tsx` got a two line edit (`.body`, `selectRow(index, payee)`) to keep typecheck green. The other old keys stay until task 9.
+- 7b: `ClearanceStepper` takes optional `doneSuffix` and `phoneProgress` props, so the shared component stays copy-free. `translations.ts` imports `formatCount` from `format.ts` while `format.ts` imports `t` (a cycle that is only used at call time, never at module load).
+- 7b: `formatCount(count, { one, few, many })` returns the noun form only, not the number.
+- 7b: the stepper and the chip have no unit tests (the web package only runs node-environment `*.test.ts`), so they are covered by task 10 E2E.
+
+### Deviations recorded during task 8
+
+- The import cycle between `format.ts` and `translations.ts` is gone. The plural forms now live in `statementImport.nouns`, and the copy functions take the already pluralised noun (for example `footer.willBeAdded(count, payment, account)`). Callers use `formatCount(count, labels.nouns.payment)`.
+- `statementImportProblem()` and its rules sit in `statement-import-problems.ts` (re-exported from `statement-import-state.ts`) to keep the state file under 300 lines. The preview and confirm code types are one `StatementProblemCode` (`StatementImportErrorCode | UNKNOWN`).
+- New files beyond the spec F3 table: `StatementProblemBanner.tsx` (one banner for client rejections, preview failures and commit failures) and `StatementRowCategory.tsx` (the category control shared by the table and the phone list).
+- `columnsRequired` also carries the `separator`. `detectStatementSeparator(text)` takes the text of the first 4096 bytes, and the flow reads it with `file.slice(0, 4096).text()`.
+- "Replace file" on step 2 runs `replaceRequested` and shows the empty drop zone; it does not open the file picker automatically, because the input lives in the drop zone.
+- The reducer tests were written before the implementation, but the first run was already green (no separate red run was recorded).
+- The category picker is the spec `NativeDialog` with `sheet="mobile"`. F10 stays open for UX: the design draws a popover on desktop.
+- The components are not wired into `page.tsx` (Task 9). `ImportStatementForm.tsx` is still the live page.

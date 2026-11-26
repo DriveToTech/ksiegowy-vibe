@@ -37,6 +37,7 @@ import type {
   Invite,
   InvoiceDetail,
   InvoiceListResponse,
+  RecentStatementImport,
   Member,
   ServiceTemplate,
 } from './api-types';
@@ -278,6 +279,11 @@ export async function getHouseholdTransactions(
 ): Promise<{ data: HouseholdTransaction[]; total: number; page: number; limit: number; moneyIn: string; moneyOut: string }> {
   const qs = params ? '?' + new URLSearchParams(params).toString() : '';
   return apiFetch(`/households/${householdId}/transactions${qs}`);
+}
+
+export async function getHouseholdStatementImports(householdId: string, limit: number): Promise<RecentStatementImport[]> {
+  const response = await apiFetch<{ data: RecentStatementImport[] }>(`/households/${householdId}/statement-imports?limit=${limit}`);
+  return response.data;
 }
 
 export async function getHouseholdTransaction(householdId: string, transactionId: string): Promise<HouseholdTransaction> {

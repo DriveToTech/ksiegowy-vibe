@@ -1,0 +1,77 @@
+'use client';
+
+import { StatementRowStatusChip } from '../../../../../components/molecules/StatusChip';
+import type { StatementPreviewRow } from '../../../../../lib/api-types';
+import { formatDate, formatMoney } from '../../../../../lib/format';
+import { t } from '../../../../../lib/translations';
+import { StatementRowCategory } from './StatementRowCategory';
+
+const labels = t.household.ledger.statementImport;
+
+export interface StatementReviewRowsProps {
+  rows: StatementPreviewRow[];
+  selection: ReadonlySet<number>;
+  categoryPicks: ReadonlyMap<number, string | null>;
+  categoryNames: ReadonlyMap<string, string>;
+  disabled: boolean;
+  onToggle: (index: number) => void;
+  onOpenPicker: (index: number) => void;
+}
+
+/** The desktop review table. The phone shows `StatementReviewList` from the same rows. */
+export function StatementReviewTable({ rows, selection, categoryPicks, categoryNames, disabled, onToggle, onOpenPicker }: StatementReviewRowsProps) {
+  return (
+    <div className="hidden overflow-x-auto sm:block">
+      <table className="w-full text-left text-sm">
+        <thead>
+          <tr className="border-b border-outline text-xs uppercase tracking-[0.12em] text-muted">
+            <th scope="col" className="w-12 py-2"><span className="sr-only">{labels.review.columns.select}</span></th>
+            <th scope="col" className="py-2">{labels.review.columns.date}</th>
+            <th scope="col" className="py-2">{labels.review.columns.payee}</th>
+            <th scope="col" className="py-2">{labels.review.columns.category}</th>
+            <th scope="col" className="py-2 text-right">{labels.review.columns.amount}</th>
+            <th scope="col" className="py-2 pl-3">{labels.review.columns.status}</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-outline">
+          {rows.map((row) => (
+            <tr key={row.index} className={`min-h-11 ${selection.has(row.index) ? '' : 'text-muted'}`}>
+              <td className="py-2">
+                {row.status === 'INVALID' ? null : (
+                  <input
+                    type="checkbox"
+                    className="h-5 w-5"
+                    aria-label={labels.selectRow(row.index + 1, row.payee)}
+                    disabled={disabled}
+                    checked={selection.has(row.index)}
+                    onChange={() => onToggle(row.index)}
+                  />
+                )}
+              </td>
+              <td className="py-2 tabular-nums">{formatDate(row.date)}</td>
+              <td className="max-w-[18rem] break-words py-2">
+                <span className="block font-medium text-foreground">{row.payee}</span>
+                {row.bankDescription ? <span className="block text-xs text-foreground-secondary">{row.bankDescription}</span> : null}
+                {row.status === 'INVALID' ? <span className="block text-xs text-error-ink">{labels.review.invalidReason}</span> : null}
+                {row.status !== 'INVALID' && !selection.has(row.index) && row.status !== 'ALREADY_IN_LEDGER' ? (
+                  <span className="block text-xs text-muted">{labels.review.untickedHint}</span>
+                ) : null}
+              </td>
+              <td className="py-2">
+                <StatementRowCategory
+                  row={row}
+                  categoryNames={categoryNames}
+                  pick={categoryPicks.get(row.index)}
+                  disabled={disabled || !selection.has(row.index)}
+                  onOpenPicker={() => onOpenPicker(row.index)}
+                />
+              </td>
+              <td className="py-2 text-right tabular-nums">{row.status === 'INVALID' ? '—' : formatMoney(row.amount)}</td>
+              <td className="py-2 pl-3"><StatementRowStatusChip status={row.status} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

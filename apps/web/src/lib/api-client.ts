@@ -14,6 +14,7 @@ import type {
   CompanyBackupSettings,
   Company,
   CompanyLookupResult,
+  ConfirmStatementImportBody,
   Contractor,
   ContractorServiceRate,
   ContractorSummary,
@@ -45,6 +46,9 @@ import type {
   Member,
   MemberRole,
   ServiceTemplate,
+  StatementImportReceipt,
+  StatementPreview,
+  StatementPreviewHeaders,
   UpdateCommitmentBody,
   UpdateHouseholdTransactionBody,
   UpdateHouseholdGoalAutomationRuleBody,
@@ -112,19 +116,23 @@ export type {
   MemberRole,
   PaymentMethod,
   ServiceTemplate,
+  StatementImportReceipt,
+  StatementPreview,
+  StatementPreviewHeaders,
   UpdateCommitmentBody,
   UpdateHouseholdTransactionBody,
   VatRate,
 } from './api-types';
 
 export async function clientFetch<T>(path: string, options?: RequestInit): Promise<T> {
-  const hasBody = options?.body !== undefined;
+  // A FormData body needs the browser to add its own multipart Content-Type with the boundary.
+  const hasJsonBody = options?.body !== undefined && !(options.body instanceof FormData);
   const requestHeaders = options?.headers as Record<string, string> | undefined;
   const response = await fetch(`${API_BASE}${path}`, {
     credentials: 'include',
     ...options,
     headers: {
-      ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
+      ...(hasJsonBody ? { 'Content-Type': 'application/json' } : {}),
       ...requestHeaders,
     },
   });
@@ -532,6 +540,28 @@ export async function createHouseholdAccount(
   },
 ): Promise<HouseholdAccount> {
   return clientFetch<HouseholdAccount>(`/households/${householdId}/accounts`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function previewHouseholdStatement(
+  householdId: string,
+  formData: FormData,
+  signal: AbortSignal,
+): Promise<StatementPreview | StatementPreviewHeaders> {
+  return clientFetch<StatementPreview | StatementPreviewHeaders>(`/households/${householdId}/statement-imports/preview`, {
+    method: 'POST',
+    body: formData,
+    signal,
+  });
+}
+
+export async function confirmHouseholdStatement(
+  householdId: string,
+  body: ConfirmStatementImportBody,
+): Promise<StatementImportReceipt> {
+  return clientFetch<StatementImportReceipt>(`/households/${householdId}/statement-imports/confirm`, {
     method: 'POST',
     body: JSON.stringify(body),
   });

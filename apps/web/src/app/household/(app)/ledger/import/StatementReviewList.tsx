@@ -1,0 +1,74 @@
+'use client';
+
+import { StatementRowStatusChip } from '../../../../../components/molecules/StatusChip';
+import type { StatementPreviewRow } from '../../../../../lib/api-types';
+import { formatDate, formatMoney } from '../../../../../lib/format';
+import { t } from '../../../../../lib/translations';
+import { StatementRowCategory } from './StatementRowCategory';
+import type { StatementReviewRowsProps } from './StatementReviewTable';
+
+const labels = t.household.ledger.statementImport;
+
+/** The phone list, grouped by what the user has to do. The desktop shows `StatementReviewTable`. */
+export function StatementReviewList({ rows, selection, categoryPicks, categoryNames, disabled, onToggle, onOpenPicker }: StatementReviewRowsProps) {
+  const groups: Array<{ key: string; title: string; rows: StatementPreviewRow[] }> = [
+    { key: 'needCategory', title: labels.review.groups.needCategory, rows: rows.filter((row) => row.status === 'NEEDS_CATEGORY') },
+    {
+      key: 'new',
+      title: labels.review.groups.new,
+      rows: rows.filter((row) => row.status === 'NEW' || row.status === 'RULE' || row.status === 'MATCHES_COMMITMENT'),
+    },
+    { key: 'alreadyInLedger', title: labels.review.groups.alreadyInLedger, rows: rows.filter((row) => row.status === 'ALREADY_IN_LEDGER') },
+    { key: 'cannotImport', title: labels.review.groups.cannotImport, rows: rows.filter((row) => row.status === 'INVALID') },
+  ];
+
+  return (
+    <div className="space-y-5 sm:hidden">
+      {groups
+        .filter((group) => group.rows.length > 0)
+        .map((group) => (
+          <section key={group.key} aria-label={group.title} className="space-y-2">
+            <h3 className="text-xs font-medium uppercase tracking-[0.14em] text-muted">{group.title} ({group.rows.length})</h3>
+            <ul className="divide-y divide-outline rounded-inset border border-outline">
+              {group.rows.map((row) => (
+                <li key={row.index} className="flex gap-1 px-1">
+                  {row.status === 'INVALID' ? (
+                    <span className="w-12 shrink-0" />
+                  ) : (
+                    <label className="flex h-14 w-12 shrink-0 cursor-pointer items-center justify-center">
+                      <input
+                        type="checkbox"
+                        className="h-5 w-5"
+                        aria-label={labels.selectRow(row.index + 1, row.payee)}
+                        disabled={disabled}
+                        checked={selection.has(row.index)}
+                        onChange={() => onToggle(row.index)}
+                      />
+                    </label>
+                  )}
+                  <div className="min-w-0 flex-1 space-y-1 py-3 pr-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="min-w-0 break-words font-medium text-foreground">{row.payee}</span>
+                      <span className="shrink-0 tabular-nums text-foreground">{row.status === 'INVALID' ? '—' : formatMoney(row.amount)}</span>
+                    </div>
+                    <p className="text-xs text-foreground-secondary tabular-nums">{formatDate(row.date)}</p>
+                    {row.status === 'INVALID' ? <p className="text-xs text-error-ink">{labels.review.invalidReason}</p> : null}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatementRowStatusChip status={row.status} />
+                      <StatementRowCategory
+                        row={row}
+                        categoryNames={categoryNames}
+                        pick={categoryPicks.get(row.index)}
+                        disabled={disabled || !selection.has(row.index)}
+                        onOpenPicker={() => onOpenPicker(row.index)}
+                      />
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+    </div>
+  );
+}
