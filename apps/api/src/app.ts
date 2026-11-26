@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import sensible from '@fastify/sensible';
 import multipart from '@fastify/multipart';
+import rateLimit from '@fastify/rate-limit';
 import type { AuthConfig } from './lib/auth-config.js';
 import { loadAuthConfig } from './lib/auth-config.js';
 import { authPlugin } from './plugins/auth.js';
@@ -64,6 +65,14 @@ export const buildApp = async (options: BuildAppOptions = {}): Promise<FastifyIn
   await app.register(householdDatabasePlugin, householdDatabasePluginOptions);
   await app.register(authPlugin, { config: authConfig });
   await app.register(mutationOriginGuardPlugin);
+  // ponytail: in-memory store, per instance (the same ceiling as the company registry limiter). Redis store if the instance count grows.
+  // global is false: only routes that set config.rateLimit are limited. preHandler runs after authenticate, so request.user is set.
+  await app.register(rateLimit, {
+    global: false,
+    hook: 'preHandler',
+    keyGenerator: (request) => (request.user as { sub?: string } | undefined)?.sub ?? request.ip,
+    errorResponseBuilder: () => ({ statusCode: 429, error: 'Too Many Requests', code: 'RATE_LIMITED', message: 'RATE_LIMITED' })
+  });
   app.addHook('onSend', async (request, reply, payload) => {
     if (request.method === 'GET' && request.url.startsWith('/households/')) {
       reply.header('Cache-Control', 'private, no-store');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseStatementPdfLayout, readStatementCsv } from './statement-file.js';
+import { parseStatementPdfLayout, readStatementCsv, suggestStatementColumnMapping } from './statement-file.js';
 
 describe('parseStatementPdfLayout()', () => {
   const header = 'Date          Payee                 Description           Amount     Balance';
@@ -13,6 +13,8 @@ describe('parseStatementPdfLayout()', () => {
   it('extracts both pages with signed transaction amounts and verifies totals', () => {
     expect(parseStatementPdfLayout(content)).toEqual({
       currency: 'PLN',
+      openingBalance: '100.00',
+      closingBalance: '107.50',
       rows: [
         { date: '2026-11-01', payee: 'Test Market', bankDescription: 'Groceries', amount: '-12.50' },
         { date: '2026-11-02', payee: 'Test Publisher', bankDescription: 'Reimbursement', amount: '20.00' },
@@ -39,6 +41,18 @@ describe('readStatementCsv()', () => {
       headers: ['Data', 'Kwota', 'Kontrahent'],
       rows: [['2026-11-01', '-12,50', 'A; B']],
     });
+  });
+});
+
+describe('suggestStatementColumnMapping()', () => {
+  it('matches recognised headers by name, ignoring case and surrounding spaces', () => {
+    expect(suggestStatementColumnMapping(['Data operacji', ' KWOTA', 'Kontrahent', 'Tytuł', 'Waluta'])).toEqual({
+      date: 0, amount: 1, payee: 2, description: 3, currency: 4,
+    });
+  });
+
+  it('returns only the recognised columns', () => {
+    expect(suggestStatementColumnMapping(['Date', 'Something else', 'Amount'])).toEqual({ date: 0, amount: 2 });
   });
 });
 
@@ -77,6 +91,8 @@ describe('parseStatementPdfLayout() for BNP Paribas', () => {
   it('uses booking dates and signed amounts, preserving multiline details and checking the summary', () => {
     expect(parseStatementPdfLayout(statement)).toEqual({
       currency: 'PLN',
+      openingBalance: '100.00',
+      closingBalance: '107.50',
       rows: [
         { date: '02.11.2026', payee: 'Płatność kartą', amount: '-12,50', bankDescription: 'Sklep testowy' },
         { date: '03.11.2026', payee: 'Przelew przychodzący', amount: '20,00', bankDescription: null },

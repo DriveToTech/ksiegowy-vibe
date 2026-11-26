@@ -2,7 +2,7 @@ import cron from 'node-cron';
 import type { PrismaClient } from '@prisma/client';
 import type { FastifyBaseLogger } from 'fastify';
 import type { HouseholdDatabase } from '@ksiegowy/household-service';
-import { generateDueCommitmentTransactions, runGoalAutomations, runRenewalReminderSweep } from '@ksiegowy/household-service';
+import { deleteExpiredStatementImports, generateDueCommitmentTransactions, runGoalAutomations, runRenewalReminderSweep } from '@ksiegowy/household-service';
 import { ICloudBackupProvider } from '../services/backup/icloud.js';
 import { advisorGrantRetentionDays, advisorModelPreviewUsageRetentionDays } from '../services/advisor/advisor-contract.js';
 import { retryOfflineQueue } from '../services/ksef.service.js';
@@ -56,7 +56,7 @@ export function scheduleDailyBackup(
  */
 export function scheduleDailyHouseholdJobs(householdDatabase: HouseholdDatabase, logger: FastifyBaseLogger): void {
   cron.schedule('*/15 * * * *', () => {
-    householdDatabase.statementImport.deleteMany({ where: { expiresAt: { lte: new Date() } } })
+    deleteExpiredStatementImports(householdDatabase)
       .catch((error: unknown) => {
         logger.error({ operation: 'household.statementImport.retention', message: error instanceof Error ? error.message : String(error) });
       });

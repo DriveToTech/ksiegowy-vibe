@@ -178,6 +178,23 @@ describe('listTransactions()', () => {
     });
   });
 
+  it('filters by import batch and uncategorised payments while keeping the visible account scope', async () => {
+    const findMany = vi.fn(async () => []);
+    const prisma = {
+      householdAccount: { findMany: vi.fn(async () => [{ id: 'account-shared' }]) },
+      householdTransaction: { findMany }
+    } as unknown as PrismaClient;
+
+    await listTransactions(prisma, 'household-1', 'user-1', { importBatchId: 'import-1', uncategorized: true });
+
+    expect(findMany).toHaveBeenNthCalledWith(1, {
+      where: { householdId: 'household-1', accountId: { in: ['account-shared'] }, importBatchId: 'import-1', categoryId: null },
+      orderBy: { date: 'desc' },
+      take: 50,
+      skip: 0
+    });
+  });
+
   it('returns an empty page without querying transactions when no accounts are visible', async () => {
     const findMany = vi.fn();
     const prisma = {

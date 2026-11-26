@@ -54,6 +54,9 @@ These decisions come from the intent and were made on 2026-11-25, after the arch
 | Commitment match window | Equal amount, and the statement date is no more than **5 calendar days** from the generated transaction date. This covers weekends and bank booking lag. |
 | Uncategorised count after an import | Stored in a new `uncategorizedCount` column, so a replay returns stored values |
 | Replay window | `expiresAt` becomes `confirmedAt + 24 h`, the same replay window as today. Retention of the receipt is driven by `confirmedAt`. |
+| Merge cap and final update | At most 200 `MATCHES_COMMITMENT` rows can be selected (more returns `INVALID_SELECTION`). The receipt update is conditional on `confirmedAt IS NULL`; zero rows updated returns `IMPORT_EXPIRED`. Prisma `P2028` maps to `IMPORT_TIMEOUT` and `P2025` to `IMPORT_EXPIRED`. |
+| Payee comparison | History and duplicate keys use `lower(btrim(payee))` in SQL and `trim().toLowerCase()` in code. Non-ASCII case folding follows the database collation, so a payee that differs only in such letters may miss a suggestion. This is accepted. |
+| Sessions previewed by earlier code | A session whose stored rows lack `status` returns `404 IMPORT_EXPIRED` at confirm and writes nothing. The user previews again. |
 | Re-check commitment matches at confirm | A row that would be created, but now matches an unclaimed generated commitment transaction, returns `409 NEW_DUPLICATES`. This stops a payment from being imported twice when the commitment job runs between preview and confirm. |
 | CSV column auto-match | Done on the server, which already recognises the currency header. The headers-only response gains `suggestedMapping`. |
 | Legacy `issue` field on preview rows | Kept and marked deprecated. It is removed after the web client reads `status` instead. |
@@ -271,6 +274,7 @@ Add two optional query parameters to `listTransactionsQuerySchema`. This is need
 | `NEW_DUPLICATES` | 409 | confirm | existing, wider | A row that would be created now duplicates a ledger row or matches an unclaimed commitment transaction |
 | `INVALID_SELECTION` | 400 | confirm | existing, wider | Duplicate or unknown indices, an `INVALID` row, an assignment outside the selection, a duplicate assignment index, or an invalid assignment on a merge row |
 | `COMMITMENT_MATCH_STALE` | 409 | confirm | **new** | The pinned commitment transaction changed or was already claimed. The whole confirm is rolled back. |
+| `IMPORT_TIMEOUT` | 503 | confirm | **new** | The confirm transaction exceeded its 15 s timeout and was rolled back. The client may retry the same request. |
 | `CATEGORY_NOT_FOUND` | 404 | confirm | **new** | An assigned category does not exist in this household. A category from another household returns the same response. |
 | `STATEMENT_SESSION_LIMIT` | 429 | preview | **new** | The user already has 5 open, unconfirmed sessions on other accounts. A session on the same account is replaced, not counted (4.8). |
 | `RATE_LIMITED` | 429 | preview, confirm | **new** | The per-user request rate was exceeded |
