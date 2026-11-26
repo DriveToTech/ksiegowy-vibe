@@ -40,6 +40,10 @@ export function LedgerFilterBar({ accounts, categories }: LedgerFilterBarProps) 
     if (categoryId) params.set('categoryId', categoryId);
     if (dateFrom) params.set('dateFrom', dateFrom);
     if (dateTo) params.set('dateTo', dateTo);
+    // The import filters come from the "Categorise now" link. The API rejects uncategorized together with a category.
+    const importBatchId = searchParams.get('importBatchId');
+    if (importBatchId) params.set('importBatchId', importBatchId);
+    if (searchParams.get('uncategorized') === 'true' && !categoryId) params.set('uncategorized', 'true');
     router.push(`/household/ledger${params.toString() ? `?${params.toString()}` : ''}`);
   };
 

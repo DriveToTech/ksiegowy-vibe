@@ -121,6 +121,8 @@ export function StatementImportFlow({ householdId, accounts, categories, aside }
       return startReading(state.file, state.columns);
     }
     if (action === 'tryAgain' && state.phase === 'choose' && state.file) startReading(state.file, state.columns);
+    // A timed out confirm was rolled back, so the same request is safe to send again.
+    if (action === 'tryAgain' && state.phase === 'review') commitStatement();
   };
 
   const stepStates: ClearanceStep['state'][] =

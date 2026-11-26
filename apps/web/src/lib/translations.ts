@@ -964,9 +964,6 @@ export const t = {
       addPayment: "Dodaj płatność",
       importStatement: "Importuj wyciąg",
       statementImport: {
-        account: "Rachunek",
-        file: "Wyciąg PDF lub CSV",
-        fileHint: "Do 5 MB. PDF musi mieć warstwę tekstową i obsługiwany układ tabeli.",
         noAccounts: "Dodaj rachunek, aby zaimportować wyciąg.",
         accountsLink: "Przejdź do rachunków",
         separator: "Separator CSV",
@@ -980,15 +977,8 @@ export const t = {
         currencyAuto: "Rozpoznaj z nagłówka",
         skip: "Pomiń",
         columnPlaceholder: "Wybierz kolumnę",
-        readColumns: "Odczytaj kolumny",
         preview: "Pokaż podgląd",
         selectRow: (index: number, payee: string) => `Zaznacz pozycję ${index}: ${payee}`,
-        invalidRow: "Niepoprawna pozycja",
-        duplicate: "Możliwy duplikat",
-        confirm: "Zapisz wybrane transakcje",
-        processing: "Przetwarzanie…",
-        success: (count: number) => `Zapisano pozycje: ${count}.`,
-        openLedger: "Zobacz transakcje",
         genericError: "Import nie powiódł się. Spróbuj ponownie.",
         errors: {
           INVALID_STATEMENT_REQUEST: { title: "Nie udało się wysłać pliku", body: "Wybierz rachunek i plik, a potem spróbuj ponownie." },
@@ -1040,6 +1030,10 @@ export const t = {
           IMPORT_CONFLICT: {
             title: "Ten import został już zapisany z innym wyborem",
             body: "Prawdopodobnie zatwierdzono go w innej karcie. Odczytaj plik ponownie – zapisane pozycje będą oznaczone jako „W rejestrze”.",
+          },
+          IMPORT_TIMEOUT: {
+            title: "Zapis trwał zbyt długo",
+            body: "Nic nie zostało zapisane. Możesz bezpiecznie spróbować ponownie z tym samym wyborem.",
           },
           INVALID_SELECTION: { title: "Nie można zapisać tego wyboru", body: "Odśwież zaznaczenia i spróbuj ponownie." },
           CATEGORY_NOT_FOUND: { title: "Jedna z kategorii już nie istnieje", body: "Wybrane kategorie zostały wyczyszczone. Wybierz je ponownie." },
