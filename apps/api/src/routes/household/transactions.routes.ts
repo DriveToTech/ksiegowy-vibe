@@ -129,9 +129,12 @@ const listTransactionsQuerySchema = {
     excludeTransfers: { type: 'boolean' },
     search: { type: 'string' },
     direction: { type: 'string', enum: ['in', 'out'] },
+    importBatchId: { type: 'string', format: 'uuid' },
+    uncategorized: { type: 'boolean' },
     page: { type: 'integer', minimum: 1, default: 1 },
     limit: { type: 'integer', minimum: 1, maximum: 200, default: 50 }
-  }
+  },
+  not: { required: ['categoryId', 'uncategorized'] }
 } as const;
 
 const transactionListResponseSchema = {
@@ -216,6 +219,8 @@ interface ListTransactionsQuery {
   excludeTransfers?: boolean;
   search?: string;
   direction?: 'in' | 'out';
+  importBatchId?: string;
+  uncategorized?: boolean;
   page?: number;
   limit?: number;
 }

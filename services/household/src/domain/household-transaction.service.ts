@@ -44,6 +44,8 @@ export interface ListHouseholdTransactionsFilter {
   excludeTransfers?: boolean;
   search?: string;
   direction?: 'in' | 'out';
+  importBatchId?: string;
+  uncategorized?: boolean;
   page?: number;
   limit?: number;
 }
@@ -255,7 +257,9 @@ export const listTransactions = async (
   const where = {
     householdId,
     accountId: filter.accountId ? filter.accountId : { in: accountIds },
+    ...(filter.importBatchId ? { importBatchId: filter.importBatchId } : {}),
     ...(filter.categoryId ? { categoryId: filter.categoryId } : {}),
+    ...(filter.uncategorized ? { categoryId: null } : {}),
     ...(filter.tag ? { tag: filter.tag } : {}),
     ...(filter.excludeTransfers ? { transferGroupId: null } : {}),
     ...(filter.direction === 'in' ? { amount: { gte: '0' } } : {}),

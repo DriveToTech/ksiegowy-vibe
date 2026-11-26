@@ -337,11 +337,11 @@ pnpm typecheck
 
 **Steps**
 
-- [ ] **5.1** Failing test: `listTransactions()` builds `importBatchId = value` and `categoryId IS NULL` when
+- [x] **5.1** Failing test: `listTransactions()` builds `importBatchId = value` and `categoryId IS NULL` when
   `uncategorized` is true. Full `where` is asserted.
-- [ ] **5.2** Failing route test: `categoryId` together with `uncategorized=true` returns 400 (the
+- [x] **5.2** Failing route test: `categoryId` together with `uncategorized=true` returns 400 (the
   `not: { required: [...] }` rule). A batch on an invisible account returns an empty page.
-- [ ] **5.3** Implement the two optional query parameters (spec 3.4). The existing `visibleAccountIds` scope stays.
+- [x] **5.3** Implement the two optional query parameters (spec 3.4). The existing `visibleAccountIds` scope stays.
 
 **Verify**
 
@@ -352,6 +352,13 @@ pnpm typecheck
 ```
 
 **Commit:** `feat(household): filter ledger by import batch and uncategorised payments`
+
+**Done 2026-11-26. Deviations:**
+
+- The route schema change was written together with the service change, so the route test (conflicting `categoryId` and
+  `uncategorized`, malformed `importBatchId`) was not observed red first. The service test was red first.
+- The "batch on an invisible account returns an empty page" case is covered by the existing visible-account scope test and the
+  unchanged `accountId: { in: visibleAccountIds }` clause, not by a new test.
 
 ---
 

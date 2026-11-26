@@ -171,6 +171,20 @@ describe('statement confirm route', () => {
   });
 });
 
+describe('ledger filters route', () => {
+  it('rejects uncategorized together with categoryId and a malformed importBatchId', async () => {
+    const app = await buildApp({ logger: false, prismaClient: {} as PrismaClient, householdDatabaseClient: householdDatabase, authConfig });
+    const authToken = signAccessToken(app, { sub: 'user-1', email: 'test@example.com', name: 'Test User', companies: [] });
+    const get = (query: string) => app.inject({ method: 'GET', url: `/households/household-1/transactions${query}`, cookies: { auth_token: authToken } });
+
+    const conflicting = await get('?categoryId=category-1&uncategorized=true');
+    const malformed = await get('?importBatchId=not-a-uuid');
+    await app.close();
+
+    expect([conflicting.statusCode, malformed.statusCode]).toEqual([400, 400]);
+  });
+});
+
 describe('recent statement imports route', () => {
   async function recentRequest(query: string) {
     const app = await buildApp({ logger: false, prismaClient: {} as PrismaClient, householdDatabaseClient: householdDatabase, authConfig });
