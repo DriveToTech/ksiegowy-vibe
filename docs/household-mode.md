@@ -36,19 +36,71 @@ Deleting one leg of a transfer (`deleteTransaction()`) deletes both linked rows,
 
 Rules are **never** auto-created on a recategorization — `recategorizeTransaction()` only creates a rule when the caller explicitly opts in (`applyToFutureFromPayee: true`), matching the "also apply to future transactions from this payee" checkbox on the recategorize action. Automatically upserting a rule on every correction would silently redirect all future purchases from a payee the moment a user recategorized one transaction.
 
-New transactions (`createTransaction()`) and confirmed statement-import rows (`confirmStatementImport()`) both call `matchCategoryForPayee()` when no explicit `categoryId` is given, tagging the result `categorizationSource: 'RULE'` / `'IMPORT'` respectively.
+A new transaction (`createTransaction()`) without a `categoryId` calls `matchCategoryForPayee()`; a match is stored with `categorizationSource: 'RULE'`. Statement import applies the same precedence through `categoryForPayee()` at preview. `confirmStatementFile()` stores the source of each created row as follows:
+
+| How the row got its category | `categorizationSource` |
+|---|---|
+| The user's pick differs from the stored suggestion | `MANUAL` |
+| A rule or history suggestion, or a pick equal to it | `IMPORT` |
+| No category | `IMPORT` |
+
+Only `MANUAL` rows feed history suggestions, so an import never reinforces its own suggestions. A category pick never creates a rule.
 
 ## Statement import (PDF and CSV)
 
-In **Household → Transactions → Import statement**, select a visible account and choose a CSV or a text PDF. For CSV, choose a comma or semicolon separator, read the header and map the date, amount and payee columns. Mapping the description and currency columns is optional. Currency is also detected from a Waluta or Currency header. CSV uses UTF-8 and supports a byte-order mark and quoted fields.
+**Household → Transactions → Import statement** is a three-step flow: choose a visible account and a CSV or text PDF, review the rows before saving, then see the result. A CSV is mapped automatically when the server recognises its date, amount and payee headers (`suggestedMapping`); otherwise the user matches the columns by hand. The separator (comma or semicolon) is guessed from the first line. Description and currency columns are optional. Currency is also detected from a Waluta or Currency header. CSV uses UTF-8 and supports a byte-order mark and quoted fields. The web behaviour is described in the [frontend notes](specs/household-frontend.md#statement-import), and the full contract in the [TRY-255 specification](specs/TRY-255-2026-11-25-household-statement-import-redesign.md).
 
 The PDF reader uses Poppler (`pdfinfo` and `pdftotext`) in the API process environment. The first supported layout is a text table with a currency declaration, a repeated header on each page, and rows containing date, payee and signed amount. A wrapped description must stay within its column. Description and balance columns are optional. English and Polish column labels are supported as defined by the parser. If opening and closing balances are both available, the parser compares their difference with the extracted sum. Unrecognized layouts, scans, encrypted documents and invalid files return a file error. Export a CSV for other layouts. Files are limited to 5 MiB, PDFs to 25 pages and statements to 1,000 rows. Recognized currencies must match the household currency.
 
 BNP Paribas statements with the Polish booking-date and value-date table are also supported. The import uses the booking date and signed operation amount. The bank operation label is shown as the payee, and the remaining lines are shown as the description. The parser checks page numbering, running balances and the final totals before offering a preview. The summary can follow the transactions on the same page or appear on its own page. Numbered bank notice pages can follow the summary.
 
-1. **Preview** at `POST /households/:householdId/statement-imports/preview` accepts multipart with `accountId`, `file` and optionally `separator`, `date`, `amount`, `payee`, `description`, `currency` (zero-based column indices). CSV without mapping returns headers. PDF or mapped CSV returns an import ID, currency and rows, with invalid rows and likely duplicates flagged. Preview does not create ledger transactions.
-2. **Confirm** at `POST /households/:householdId/statement-imports/confirm` accepts JSON with `importId` and selected row indices in `selection`. The database serializes confirms for the account and writes selected rows and the receipt atomically. Retrying the same selection returns the same receipt for 24 hours. A changed selection or newly detected duplicates returns a conflict.
-3. **Retention**. A preview is valid for 30 minutes. A job deletes expired previews and receipts every 15 minutes. Confirmation removes the stored preview rows immediately. The original file is temporary and is removed after extraction.
+### Preview
+
+`POST /households/:householdId/statement-imports/preview` accepts multipart with `accountId`, `file` and optionally `separator`, `date`, `amount`, `payee`, `description`, `currency` (zero-based column indices). A CSV without a mapping returns `headers` and `suggestedMapping`. A PDF or mapped CSV returns the import ID, currency, live account balance, `reconciliation` (the statement's opening and closing balances when the PDF parser read both, otherwise `null`) and the rows. Preview creates no ledger transactions.
+
+Each row gets one status. The first that applies wins:
+
+| Status | Meaning | Ticked by default |
+|---|---|---|
+| `INVALID` | The row cannot be imported (unusable data) and cannot be selected | No |
+| `ALREADY_IN_LEDGER` | Same date, amount and lower-case payee on the account | No |
+| `MATCHES_COMMITMENT` | Paired with a generated transaction of an automatic commitment | Yes |
+| `RULE` | A categorization rule gives a category | Yes |
+| `NEW` | The `MANUAL` history of the last 12 months on visible accounts gives a category | Yes |
+| `NEEDS_CATEGORY` | No suggestion | Yes |
+
+The deprecated `issue` field is still returned next to `status`.
+
+A new preview replaces the same user's earlier unconfirmed preview on the same account, in the same database transaction. A user can have at most five open previews on other accounts (`429 STATEMENT_SESSION_LIMIT`), checked before the file is parsed and again when the preview is stored. The cap is soft under concurrent requests.
+
+### Commitment matching and merge
+
+A candidate is an unclaimed (`importBatchId IS NULL`) transaction generated by an automatic commitment on the same account, with an equal amount and a date within 5 days of the row. Pairing is one to one, by day distance, then row index, then transaction ID. The paired ID is stored on the server only.
+
+At confirm, a selected matched row is merged into that transaction instead of creating a row. The merge sets `bankDescription` and `importBatchId`. A category can be assigned (source `MANUAL`) only when the transaction had none at preview and still has none; otherwise the existing category is kept. If the transaction changed or was claimed, the whole confirm rolls back with `COMMITMENT_MATCH_STALE`. At most 200 matched rows can be selected in one confirm (`INVALID_SELECTION`).
+
+### Confirm
+
+`POST /households/:householdId/statement-imports/confirm` accepts `importId`, `selection` and optional `assignments` (`{ index, categoryId }`; `null` leaves the row uncategorised). It returns `importBatchId`, `createdCount`, `linkedCount`, `skippedCount`, `uncategorizedCount`, `accountBalance`, `periodStart` and `periodEnd`. The database serializes confirms per account and writes rows and receipt in one transaction with a 15 second timeout. Retrying the same selection and assignments returns the same receipt for 24 hours; a different request returns `IMPORT_CONFLICT`. A row to be created that has since become a duplicate or matches a new commitment transaction returns `NEW_DUPLICATES`. A preview stored without row statuses (made by earlier code) returns `IMPORT_EXPIRED`. A transaction timeout returns `IMPORT_TIMEOUT` (503, rolled back, safe to retry), and an assigned category outside the household returns `CATEGORY_NOT_FOUND`. Preview is limited to 10 and confirm to 20 requests per user per minute (`429 RATE_LIMITED`); the counter is in memory, per API instance.
+
+### Recent imports and retention
+
+`GET /households/:householdId/statement-imports?limit=5` (1 to 20) lists confirmed imports on accounts the caller can see, newest first, with period and counts. It returns no importer, digest or file name. The ledger list accepts `importBatchId` and `uncategorized` (the latter cannot be combined with `categoryId`).
+
+A preview is valid for 30 minutes. Confirmation removes the stored rows immediately and keeps the receipt: counts, dates and the selection digest. A job runs every 15 minutes: it deletes expired unconfirmed previews (and legacy receipts without `confirmedAt`), and deletes confirmed receipts 24 months after confirmation. The original file is temporary and is removed after extraction.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Previewed: preview (expiresAt = now + 30 min)
+    Previewed --> Confirmed: confirm (confirmedAt = now, expiresAt = now + 24 h, rows = DbNull)
+    Previewed --> Expired: expiresAt passed
+    Previewed --> Replaced: new preview of the same user and account (same transaction)
+    Replaced --> [*]
+    Expired --> [*]: cron deletes (confirmedAt IS NULL AND expiresAt <= now)
+    Confirmed --> Confirmed: replay with same digest before expiresAt
+    Confirmed --> Receipt: expiresAt passed (replay returns IMPORT_EXPIRED)
+    Receipt --> [*]: cron deletes after 24 months (confirmedAt <= now - 24 months)
+```
 
 Run browser coverage with both databases migrated and Poppler and Chromium installed.
 
@@ -170,7 +222,7 @@ flowchart LR
 | `households.routes.ts` | `GET /households`, `POST /households`, `GET /households/:householdId`, `GET /households/:householdId/members` |
 | `accounts.routes.ts` | `GET/POST /households/:householdId/accounts`, `GET/PATCH /households/:householdId/accounts/:accountId` |
 | `categories.routes.ts` | `GET/POST /households/:householdId/categories`, `PATCH/DELETE .../categories/:categoryId`, `GET/POST /households/:householdId/categorization-rules`, `DELETE .../categorization-rules/:ruleId` |
-| `transactions.routes.ts` | `GET/POST /households/:householdId/transactions`, `GET/PATCH/DELETE .../transactions/:transactionId`, `PATCH .../transactions/:transactionId/recategorize`, `POST /households/:householdId/transfers`, `POST .../statement-imports/preview`, `POST .../statement-imports/confirm` |
+| `transactions.routes.ts` | `GET/POST /households/:householdId/transactions`, `GET/PATCH/DELETE .../transactions/:transactionId`, `PATCH .../transactions/:transactionId/recategorize`, `POST /households/:householdId/transfers`, `POST .../statement-imports/preview`, `POST .../statement-imports/confirm`, `GET .../statement-imports` |
 | `envelopes.routes.ts` | `GET/POST /households/:householdId/envelopes`, `PATCH/DELETE .../envelopes/:envelopeId`, `GET .../envelopes/safe-to-spend` |
 | `commitments.routes.ts` | `GET/POST /households/:householdId/commitments`, `GET/PATCH .../commitments/:commitmentId`, `GET .../commitments/upcoming`, `GET .../commitments/:commitmentId/amortization-schedule` |
 | `dashboard.routes.ts` | `GET /households/:householdId/dashboard` |

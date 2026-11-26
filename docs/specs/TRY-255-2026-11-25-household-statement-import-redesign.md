@@ -1,12 +1,15 @@
 # TRY-255 Household statement import redesign: specification
 
-**Status:** Approved by user 2026-11-26
+**Status:** Approved by user 2026-11-26. Implemented on `feature/personal-mode-household`, not yet merged to `main`.
+Known follow-ups are listed at the end.
 
 ## 1. Summary
 
 The household import becomes a three-step flow: choose the account and file, review the rows before
-saving, then see the result. This specification covers the backend. The change only adds fields and
-endpoints. Nothing in the current preview and confirm contract is removed. The change has four parts:
+saving, then see the result. This specification covers the backend contract and domain rules (sections 2
+to 9), the frontend (F1 to F10) and the frontend and end-to-end tests. On the backend, the change only adds
+fields and endpoints. Nothing in the earlier preview and confirm contract is removed. The backend change has
+four parts:
 
 - The preview response gains a status for each row, a category suggestion, a commitment match and its category, the
   account balance and the statement balances used for reconciliation.
@@ -145,8 +148,9 @@ server still validates the submitted indices.
 The preview response **never** contains `matchedTransactionId`, `userId`, `selectionDigest` or the
 file name. The matched transaction id is kept on the server only, inside the stored session rows.
 
-Implementation note: the preview route has no response schema today. Add one with
-`additionalProperties: false`, using `oneOf` to cover the headers response and the rows response.
+The preview response schema is one object with optional properties and `additionalProperties: false` on
+every level. It does not use `oneOf`: with `oneOf`, fast-json-stringify answers 500 on an undeclared field
+instead of removing it. The headers response and the rows response never share properties.
 
 The two PDF parsers already compute the opening and closing balances, as minor units in `bigint`.
 Today they discard both. Change their return type to
@@ -170,7 +174,8 @@ Request:
 
 Notes on the JSON schema:
 
-- The body keeps `additionalProperties: false`. `selection` is unchanged.
+- The body keeps `additionalProperties: false`. `selection` is unchanged. Fastify removes unknown body fields
+  (`removeAdditional`) instead of answering 400.
 - `assignments` is optional. It is an array of up to `maximumStatementRows` (1000) items. Each item
   sets `additionalProperties: false` and requires `index` and `categoryId`.
 - `index` is an integer of at least 0. `categoryId` is either a string of 1 to 64 characters or
@@ -207,7 +212,7 @@ Response:
 - **Query schema:** `{ limit: integer, minimum 1, maximum 20, default 5 }`, with
   `additionalProperties: false`.
 - **Rows returned:** sessions in the household where `confirmedAt IS NOT NULL` and
-  `rowCount IS NOT NULL`, on an account in `visibleAccountIds`, ordered by `confirmedAt DESC`.
+  `rowCount IS NOT NULL`, on an account in `visibleAccountIds`, ordered by `confirmedAt DESC, id DESC`.
 - **Index:** the query uses `StatementImport(householdId, confirmedAt)`.
 
 ```json
@@ -241,7 +246,7 @@ Add two optional query parameters to `listTransactionsQuerySchema`. This is need
 | `importBatchId` | `{ type: 'string', format: 'uuid' }` | `importBatchId = value` |
 | `uncategorized` | `{ type: 'boolean' }` | When `true`, `categoryId IS NULL` |
 
-- Sending `uncategorized=true` together with `categoryId` is rejected by the schema with
+- Sending `uncategorized` (with any value) together with `categoryId` is rejected by the schema with
   `not: { required: ['categoryId', 'uncategorized'] }`. Fastify then returns its standard 400
   validation error.
 - The existing scope by `visibleAccountIds` still applies, so a batch on an account the user cannot
@@ -269,12 +274,12 @@ Add two optional query parameters to `listTransactionsQuerySchema`. This is need
 | `PDF_UNAVAILABLE` | 503 | preview | existing | Poppler is not installed |
 | `FST_REQ_FILE_TOO_LARGE` | 413 | preview | existing (multipart) | The file is larger than 5 MiB |
 | `ACCOUNT_NOT_FOUND` | 404 | preview, confirm | existing | The account is missing or not visible to the user |
-| `IMPORT_EXPIRED` | 404 | confirm | existing | The session is unknown, expired, or belongs to another user or household. There is one code for all of these cases, so the response reveals nothing. |
+| `IMPORT_EXPIRED` | 404 | confirm | existing, wider | The session is unknown, expired, or belongs to another user or household, its stored rows lack `status` (4.6), or it was confirmed or removed during the confirm. There is one code for all of these cases, so the response reveals nothing. Any Prisma `P2025` on the preview or confirm route also maps to it. |
 | `IMPORT_CONFLICT` | 409 | confirm | existing | A replay with a different selection or different assignments |
 | `NEW_DUPLICATES` | 409 | confirm | existing, wider | A row that would be created now duplicates a ledger row or matches an unclaimed commitment transaction |
-| `INVALID_SELECTION` | 400 | confirm | existing, wider | Duplicate or unknown indices, an `INVALID` row, an assignment outside the selection, a duplicate assignment index, or an invalid assignment on a merge row |
+| `INVALID_SELECTION` | 400 | confirm | existing, wider | Duplicate or unknown indices, an `INVALID` row, an assignment outside the selection, a duplicate assignment index, an invalid assignment on a merge row, or more than 200 selected `MATCHES_COMMITMENT` rows |
 | `COMMITMENT_MATCH_STALE` | 409 | confirm | **new** | The pinned commitment transaction changed or was already claimed. The whole confirm is rolled back. |
-| `IMPORT_TIMEOUT` | 503 | confirm | **new** | The confirm transaction exceeded its 15 s timeout and was rolled back. The client may retry the same request. |
+| `IMPORT_TIMEOUT` | 503 | confirm | **new** | The confirm transaction exceeded its 15 s timeout and was rolled back. The client may retry the same request. The preview route uses the same Prisma error mapping (`P2028`). |
 | `CATEGORY_NOT_FOUND` | 404 | confirm | **new** | An assigned category does not exist in this household. A category from another household returns the same response. |
 | `STATEMENT_SESSION_LIMIT` | 429 | preview | **new** | The user already has 5 open, unconfirmed sessions on other accounts. A session on the same account is replaced, not counted (4.8). |
 | `RATE_LIMITED` | 429 | preview, confirm | **new** | The per-user request rate was exceeded |
@@ -405,15 +410,15 @@ The history suggestion is computed only at preview, and only for rows that have 
 runs as one query:
 
 ```sql
-SELECT DISTINCT ON (lower(payee)) lower(payee) AS "payeeKey", "categoryId"
+SELECT DISTINCT ON (lower(btrim(payee))) lower(btrim(payee)) AS "payeeKey", "categoryId"
 FROM "HouseholdTransaction"
 WHERE "householdId" = $1
-  AND "accountId" = ANY($visibleAccountIds)
+  AND "accountId" = ANY($visibleAccountIds::text[])
   AND "categorizationSource" = 'MANUAL'
   AND "categoryId" IS NOT NULL
   AND "date" >= current_date - interval '12 months'
-  AND lower(payee) = ANY($statementPayeeKeys)
-ORDER BY lower(payee), "date" DESC, "updatedAt" DESC
+  AND lower(btrim(payee)) = ANY($statementPayeeKeys::text[])
+ORDER BY lower(btrim(payee)), "date" DESC, "updatedAt" DESC
 LIMIT 1000;
 ```
 
@@ -437,11 +442,17 @@ LIMIT 1000;
 
 ### 4.6 Revalidation at confirm
 
+A session whose stored rows are missing or lack `status` was previewed by earlier code. Confirm returns
+`404 IMPORT_EXPIRED` and writes nothing, and the user previews again. This check runs after the replay
+check (4.7) and before the checks below.
+
 These checks run in this order:
 
 1. **Selection.** `selection` must be unique and must not contain an `INVALID` row. Every assignment
    index must be unique and must be in the selection. Any failure returns `INVALID_SELECTION`.
-   Selecting an `ALREADY_IN_LEDGER` row is allowed, as it is today.
+   Selecting an `ALREADY_IN_LEDGER` row is allowed, as it is today. At most 200 selected rows can be
+   `MATCHES_COMMITMENT` (merges run one by one inside the transaction); more returns `INVALID_SELECTION`.
+   An invalid assignment on a merge row (4.3) is also refused here, before the category query.
 2. **Categories.** One query reads `householdCategory` where `householdId` matches and the id is in
    the union of the non-null assignments and the stored suggestions.
    - An assignment to a category that does not exist returns `CATEGORY_NOT_FOUND`. A category from
@@ -449,12 +460,14 @@ These checks run in this order:
    - A stored suggestion whose category was deleted since the preview becomes `null`, and the row is
      counted in `uncategorizedCount`. It is not an error.
 3. **Duplicates and matches.** Rows that would be created are checked against `possibleDuplicates`
-   again, as today. Commitment candidates are queried again for these rows too. A newly found
-   duplicate, or a new match, returns `NEW_DUPLICATES`.
+   again, as today. Rows already flagged as duplicates at preview are skipped. Commitment candidates are
+   queried again for the checked rows, without any transaction pinned at preview (for a selected or an
+   unselected row). A newly found duplicate, or a new match, returns `NEW_DUPLICATES`.
 4. **Merges.** Each merge row is applied with a conditional `updateMany` (6.1). The count must be
    exactly 1.
 5. **Creates.** One `createMany` writes the new rows.
-6. **Session update.** The session is updated with:
+6. **Session update.** The session is updated with `updateMany`, conditional on `confirmedAt IS NULL`
+   (a count other than 1 returns `IMPORT_EXPIRED`), with:
    - `rows = Prisma.DbNull`
    - `selectionDigest` (v2)
    - `createdCount`, `linkedCount`, `uncategorizedCount`. The last one counts created and merged rows
@@ -500,7 +513,7 @@ updates.
   `429 STATEMENT_SESSION_LIMIT`, and the transaction rolls back, so the earlier session is kept.
 - **Early check.** Before the file is parsed, the route counts the user's open sessions on other
   accounts. The session on this account would be replaced, so it is not counted. A user with five open
-  sessions elsewhere is refused before the file is read.
+  sessions elsewhere is refused before the file is parsed (the multipart upload is already buffered).
 - **Other tabs.** A second tab that still holds the replaced `importId` gets `IMPORT_EXPIRED` at
   confirm. The client already shows that code (F9).
 - **Concurrency.** Two previews for the same account that run at the same moment can both create a
@@ -565,8 +578,8 @@ CREATE INDEX "HouseholdTransaction_importBatchId_idx" ON "HouseholdTransaction"(
 
 ### 5.3 Retention cron (`apps/api/src/lib/cron.ts`, the job that runs every 15 minutes)
 
-Replace the single `deleteMany` with two deletes that run in parallel, following the advisor
-retention pattern:
+The job calls `deleteExpiredStatementImports()` in the household service, which runs two deletes in
+parallel, following the advisor retention pattern:
 
 - `deleteMany({ where: { confirmedAt: null, expiresAt: { lte: now } } })` deletes unconfirmed
   previews and legacy receipts.
@@ -704,7 +717,7 @@ These tests follow `CLAUDE.md`:
 `apps/api` route tests (new file `statement-imports.routes.test.ts`):
 
 - The preview response removes undeclared fields, such as `matchedTransactionId` and `userId`.
-- The confirm schema rejects unknown fields and `limit` outside 1 to 20 on the GET endpoint.
+- The confirm schema strips unknown body fields. The GET endpoint rejects `limit` outside 1 to 20 with 400.
 - Rate limiting returns 429 `RATE_LIMITED`.
 - The ledger list rejects `categoryId` together with `uncategorized=true`, and passes
   `importBatchId` and `uncategorized` to `listTransactions`.
@@ -848,8 +861,8 @@ listed. Any other phase returns the same state, so a late response cannot move t
 | `separatorChosen(separator)` | `choose` | Sets `columns.separator` and clears `headers` and `mapping`. The component then reads the headers again. |
 | `columnChosen(field, index \| null)` | `choose` | Updates `columns.mapping`. |
 | `previewRequested` | `choose` with a file | Moves to `parsing`. |
-| `columnsRequired(headers, suggestedMapping)` | `parsing` | Moves to `choose` with `columns` (artboard 45). |
-| `previewReceived(preview)` | `parsing` | Moves to `review`. `selection` comes from `defaultSelection(rows)`. `categoryPicks` starts as an empty Map. |
+| `columnsRequired(separator, headers, suggestedMapping)` | `parsing` | Moves to `choose` with `columns` (artboard 45). |
+| `previewReceived(preview, columns?)` | `parsing` | Moves to `review`. `columns` holds the automatic CSV mapping. `selection` comes from `defaultSelection(rows)`. `categoryPicks` starts as an empty Map. |
 | `previewFailed(code)` | `parsing` | Moves to `choose` with `previewFailure`. The file is kept, so "Try again" works. |
 | `previewCancelled` | `parsing` | Moves to `choose` with the file kept and no problem. |
 | `rowToggled(index)` | `review` | Toggles the row. `INVALID` rows are ignored. |
@@ -902,7 +915,8 @@ None of these values is stored.
 **Navigation.**
 
 - On step 2, "Back" (and "← File" on the phone) runs `backRequested`. "Replace file" runs
-  `replaceRequested`. Neither one loses the chosen account.
+  `replaceRequested`. Neither one loses the chosen account. On step 2, "Replace file" shows the empty
+  drop zone and does not open the file picker, because the input lives in the drop zone.
 - On step 1, "Cancel" and "Back to ledger" are links to `/household/ledger`.
 - After `done`, the flow cannot go back.
 
@@ -945,8 +959,8 @@ stateDiagram-v2
 - calls `requireAuthSession`;
 - runs `Promise.all` over `getHouseholdAccounts`, `getHouseholdCategories` and
   `getHouseholdStatementImports(householdId, 5)`;
-- adds `.catch(() => null)` on the recent imports call, so a failure there hides the panel and never
-  breaks the page.
+- adds `.catch(() => null)` on the recent imports call, so a failure there shows the empty list and
+  never breaks the page.
 
 `RecentStatementImports` and `StatementFormatsPanel` render on the server. They are passed into the
 client flow as the `aside` `ReactNode` prop. Only `StatementImportFlow` and its children are
@@ -971,6 +985,9 @@ files.
 | `StatementReviewList.tsx` | Client | The phone list grouped by need (`sm:hidden`): need a category, new, already in ledger, cannot be imported. Each checkbox has a 48 × 56 px tap area. Commitment rows follow the same category rule as the table. |
 | `StatementCategoryPicker.tsx` | Client | A `NativeDialog` with `sheet="mobile"`, a search field and a category list, plus "Leave for later" (46, 57) |
 | `StatementImportDone.tsx` | Client | Step 3 (51, 52, 40): the counts, the balance and the "Categorise now" link. The headline is `createdCount + linkedCount`. The linked line shows when `linkedCount > 0`. |
+| `statement-import-problems.ts` | Pure TS | `statementImportProblem()` and its rules, re-exported by `statement-import-state.ts` |
+| `StatementProblemBanner.tsx` | Client | One banner for client rejections, preview failures and commit failures |
+| `StatementRowCategory.tsx` | Client | The category control shared by the table and the phone list |
 | `RecentStatementImports.tsx` | Server | The recent imports list, or its empty line |
 | `StatementFormatsPanel.tsx` | Server | The static "What we can read" panel |
 | `statement-import-state.test.ts` | Test | See the frontend tests section |
@@ -1035,7 +1052,8 @@ The file to delete is `ImportStatementForm.tsx`.
   - The drag-over highlight is a class on the zone. The design does not draw it, so it is a token
     border only.
 - **Keyboard.** The zone itself is not focusable, so it adds no extra tab stop. The keyboard path is
-  the "Choose file" button. After a file is chosen, focus moves to "Show preview".
+  the "Choose file" button. Moving focus to "Show preview" after a file is chosen is not implemented
+  (see Known follow-ups).
 - **The pre-check** (`statementFileProblem`) only improves the UX. The server stays authoritative
   (section 6).
   - The type check is the lower-case extension, `.pdf` or `.csv`. MIME types are not reliable for CSV.
@@ -1109,7 +1127,7 @@ The file to delete is `ImportStatementForm.tsx`.
   a `Button` with this `href`:
   `/household/ledger?accountId={accountId}&importBatchId={importBatchId}&uncategorized=true`.
 - **`ledger/page.tsx`:**
-  - Forwards `importBatchId` as is (the server validates the UUID).
+  - Forwards `importBatchId` only when it has the UUID shape (the server validates it again).
   - Forwards `uncategorized` only when it equals `'true'`.
   - Counts both parameters in `hasFilters`, so "Clear filters" resets them.
   - Shows an info `Banner` (`ledger.importFilterActive`) while `importBatchId` is set.
@@ -1274,11 +1292,12 @@ was saved.
 | `NEW_DUPLICATES` | error (blocking) | Back to step 1 | Część płatności trafiła do rejestru w trakcie przeglądu | Pasują do pozycji z tego pliku, więc import teraz by je zdublował. Wróć do kroku 1 i odczytaj plik ponownie. |
 | `COMMITMENT_MATCH_STALE` | error (blocking) | Back to step 1 | Zaplanowana płatność zmieniła się w trakcie przeglądu | Płatność z zobowiązania, z którą łączyliśmy pozycję, została zmieniona lub już połączona. Odczytaj plik ponownie. |
 | `IMPORT_CONFLICT` | error (blocking) | Read the file again | Ten import został już zapisany z innym wyborem | Prawdopodobnie zatwierdzono go w innej karcie. Odczytaj plik ponownie – zapisane pozycje będą oznaczone jako „W rejestrze”. |
+| `IMPORT_TIMEOUT` | warning | Try again (sends the same confirm again, safe after the rollback) | Zapis trwał zbyt długo | Nic nie zostało zapisane. Możesz bezpiecznie spróbować ponownie z tym samym wyborem. |
 | `INVALID_SELECTION` | error | none (adjust the ticks) | Nie można zapisać tego wyboru | Odśwież zaznaczenia i spróbuj ponownie. |
 | `CATEGORY_NOT_FOUND` | warning | none (pick again) | Jedna z kategorii już nie istnieje | Wybrane kategorie zostały wyczyszczone. Wybierz je ponownie. The flow also calls `router.refresh()`, so the category list is fetched again. |
 
-"Read the file again" and "Back to step 1" both run `backRequested` and then `previewRequested`.
-"Back to step 1" stops on step 1 and lets the user press "Show preview".
+"Read the file again" runs `backRequested` and then reads the file again. "Back to step 1" runs only
+`backRequested`: it stops on step 1 and lets the user press "Show preview".
 
 ### F10. Frontend open questions
 
@@ -1416,6 +1435,28 @@ add one test.
   and map".
 - **`README.md`:** describe the import screen only if the household route list mentions it.
 - **This specification:** after implementation, update the status line and the open questions table.
+
+## Known follow-ups
+
+Recorded on 2026-11-26. None of them is fixed in this change.
+
+- **Rate limit.** The `@fastify/rate-limit` store is in memory and per instance, so the limits multiply with
+  the instance count. A shared store (for example Redis) is needed before scaling out.
+- **Merge cap message.** More than 200 selected `MATCHES_COMMITMENT` rows returns the generic
+  `INVALID_SELECTION`. The user is not told about the cap.
+- **`P2025` mapping.** The preview and confirm routes map every Prisma `P2025` to `IMPORT_EXPIRED`,
+  whichever record is missing, so another cause would be reported as an expired preview.
+- **Payee case folding.** The history query uses `lower()`, so non-ASCII case folding depends on the
+  database collation (section 2, "Payee comparison").
+- **Category picker.** The implementation is a `NativeDialog`. The design draws a popover on desktop.
+- **Match window.** The 5-day commitment match window is pending QA against real statements.
+- **Focus after file choice.** F4 asks for focus on "Show preview" after a file is chosen. It is not
+  implemented.
+- **`cors.test.ts`.** "keeps the localhost fallback outside production" is affected by an existing test
+  defect: it sets `CORS_ORIGIN` to an empty string, and `getConfiguredOrigin()` falls back to localhost only
+  when the variable is unset (`??`).
+- **Verification not run.** The full end-to-end suite and the real-API statement import run
+  (`STATEMENT_IMPORT_E2E=true`) have not been run.
 
 ## Open questions
 

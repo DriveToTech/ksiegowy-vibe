@@ -26,15 +26,59 @@ flowchart LR
 
 ## Statement import
 
-The ledger links to `/household/ledger/import`. Choose a visible account and a
-PDF or CSV. CSV adds separator selection and column mapping.
-The preview displays the date, amount, currency, counterparty and any warning.
-Invalid rows cannot be selected. Possible duplicates start unchecked. Changing
-the account, file or CSV mapping clears the current preview. Confirming shows
-the saved row count and a link to the ledger filtered to the chosen account.
+The ledger links to `/household/ledger/import`. The page is a server component that loads accounts,
+categories and the five most recent imports (a failure of that last read shows the empty list).
+`StatementImportFlow` drives three steps with one pure reducer (`statement-import-state.ts`). The steps are
+local state: a reload starts over, and nothing is written to browser storage or the URL.
 
-See [the Household import reference](../household-mode.md#statement-import-pdf-and-csv)
-for supported formats and processing limits.
+1. **Account and file.** Account cards show only the last four digits of the number. One PDF or CSV up to
+   5 MiB, by button or drag and drop; other types, larger files and multiple files are refused in the
+   browser without a request. "Cancel reading" aborts the preview request and keeps the file. Recent
+   imports and the supported formats are shown beside the flow.
+2. **Review.** Four counters, the balance reconciliation (not available for CSV), tabs, and a table on
+   wide screens or a list grouped by need on a phone. Nothing is saved before the import button.
+3. **Done.** Added (created plus linked), linked and skipped counts and the new balance. "Categorise now"
+   appears when `uncategorizedCount > 0`.
+
+Default ticks: `MATCHES_COMMITMENT`, `RULE`, `NEW` and `NEEDS_CATEGORY` are ticked, `ALREADY_IN_LEDGER` is
+unticked but selectable, and `INVALID` cannot be selected. Suggested categories can be changed in a
+`NativeDialog` picker (a sheet on a phone), including "leave for later". A commitment row with a category
+shows it read-only; without one it offers the picker.
+
+**CSV mapping.** The flow guesses the separator, previews without a mapping, and when `suggestedMapping`
+covers date, amount and payee immediately previews again with it (the review header says the columns were
+matched by name). Otherwise the user matches the columns by hand.
+
+**Errors.** `statement-import-problems.ts` maps each error code to a tone and actions, with Polish copy from
+the translations; server messages are not shown, and an unknown code shows the generic error.
+`IMPORT_EXPIRED`, `NEW_DUPLICATES`, `COMMITMENT_MATCH_STALE` and `IMPORT_CONFLICT` block the import until the
+file is read again. `IMPORT_TIMEOUT` offers "try again", which sends the same confirm request.
+`CATEGORY_NOT_FOUND` also refreshes the categories.
+
+**Categorise now.** The link opens
+`/household/ledger?accountId=...&importBatchId=...&uncategorized=true`. The ledger forwards `importBatchId`
+only when it is a UUID and `uncategorized` only when it is `true`, shows an info banner for an import
+filter, and counts both as active filters that "clear" resets. Picking a category in the filter bar drops
+`uncategorized`.
+
+```mermaid
+stateDiagram-v2
+    [*] --> choose
+    choose --> choose: accountChosen / fileChosen / columnChosen
+    choose --> parsing: previewRequested
+    parsing --> choose: previewCancelled / previewFailed / columnsRequired
+    parsing --> review: previewReceived
+    review --> review: rowToggled / categoryPicked
+    review --> choose: backRequested / replaceRequested
+    review --> committing: commitRequested
+    committing --> review: commitFailed
+    committing --> done: commitSucceeded
+    done --> [*]
+```
+
+See [the Household import reference](../household-mode.md#statement-import-pdf-and-csv) for formats, row
+statuses and limits, and the
+[TRY-255 specification](TRY-255-2026-11-25-household-statement-import-redesign.md) for known follow-ups.
 
 ## Resilience and input rules
 
@@ -160,6 +204,8 @@ mock state.
 
 ## Regression coverage
 
+- `apps/e2e/tests/household-statement-import.spec.ts` covers the statement import flow against the mock API.
+  Its real-API tests run only with `STATEMENT_IMPORT_E2E=true` and have not been run for this redesign.
 - `apps/e2e/tests/household-phase1-ux.spec.ts` permanently covers the Phase 1
   UX blockers and accessibility paths. The temporary UX audit capture spec and
   screenshot directory are absent.
