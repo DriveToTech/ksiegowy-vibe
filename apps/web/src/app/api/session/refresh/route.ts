@@ -1,13 +1,14 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { API_BASE } from '../../../../lib/api-base';
+import { resolveRedirectDestination } from '../../../../lib/redirect-destination';
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const authToken = request.cookies.get('auth_token')?.value;
   const refreshToken = request.cookies.get('refresh_token')?.value;
   // '/' rather than a hardcoded protected route: the home page resolves the
   // mode-aware landing path via landingPathForSession() once a session exists.
-  const next = request.nextUrl.searchParams.get('next') ?? '/';
+  const next = resolveRedirectDestination(request.nextUrl.searchParams.get('next'), '/');
 
   // Use APP_URL as the redirect origin to avoid the localhost/127.0.0.1 mismatch.
   // When a browser resolves localhost to 127.0.0.1, request.url reflects that IP,

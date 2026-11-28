@@ -127,6 +127,8 @@ flowchart LR
   Mode --> Layout[layout: requireAuthSession validates or refreshes]
 ```
 
+The `next` parameter is user-controlled. `/login` and `/api/session/refresh` must pass it through `resolveRedirectDestination()` (`apps/web/src/lib/redirect-destination.ts`), which accepts only same-origin paths starting with `/`; anything else falls back to the default landing path.
+
 ## First-Run Flow
 
 A signed-in user with no company is redirected from `/dashboard` into the onboarding wizard at `/onboarding`, rather than seeing an empty dashboard:
