@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type AriaAttributes, type KeyboardEvent } from 'react';
 import type { HouseholdAccount } from '../../lib/api-types';
 import { accountBadge, formatMoney } from '../../lib/format';
 import { t } from '../../lib/translations';
@@ -14,6 +14,8 @@ interface AccountPickerProps {
   id?: string;
   ariaLabel?: string;
   className?: string;
+  'aria-describedby'?: string;
+  'aria-invalid'?: AriaAttributes['aria-invalid'];
 }
 
 /**
@@ -24,7 +26,7 @@ interface AccountPickerProps {
  * Keyboard-operable: ArrowDown/ArrowUp move the active row, Home/End jump to
  * the first/last row, Enter/Space picks it, and Escape closes.
  */
-export function AccountPicker({ accounts, value, onChange, disabled = false, id, ariaLabel, className }: AccountPickerProps) {
+export function AccountPicker({ accounts, value, onChange, disabled = false, id, ariaLabel, className, 'aria-describedby': describedBy, 'aria-invalid': invalid }: AccountPickerProps) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -116,6 +118,8 @@ export function AccountPicker({ accounts, value, onChange, disabled = false, id,
         aria-expanded={open}
         aria-controls={listboxId}
         aria-label={accessibleLabel}
+        aria-describedby={describedBy}
+        aria-invalid={invalid}
          disabled={disabled || accounts.length === 0}
         onClick={() => (open ? setOpen(false) : openList())}
         onKeyDown={handleTriggerKeyDown}

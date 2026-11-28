@@ -363,12 +363,16 @@ test.describe('new invoice form', () => {
 
   test('focus layout hides the dashboard rail on new and edit, and the back link restores it', async ({ authenticatedPage: page }) => {
     const rail = page.locator('[data-dashboard-rail] nav[aria-label="Nawigacja dashboardu"]');
+    // While the page streams in, the loading skeleton and the not yet revealed form both carry the attribute.
+    const focusLayout = page.locator('[data-invoice-focus-layout]');
     await page.goto('/dashboard/invoices/new');
-    await expect(page.locator('[data-invoice-focus-layout]')).toBeVisible();
+    await expect(focusLayout).toHaveCount(1);
+    await expect(focusLayout).toBeVisible();
     await expect(rail).toBeHidden();
 
     await page.goto('/dashboard/invoices/draft-invoice-id/edit');
-    await expect(page.locator('[data-invoice-focus-layout]')).toBeVisible();
+    await expect(focusLayout).toHaveCount(1);
+    await expect(focusLayout).toBeVisible();
     await expect(rail).toBeHidden();
 
     await page.goto('/dashboard/invoices/new');
@@ -380,6 +384,8 @@ test.describe('new invoice form', () => {
   test('line items table card has no padding and its header band reaches the card edges at 1280', async ({ authenticatedPage: page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/dashboard/invoices/new');
+    // boundingBox() does not wait for the streamed page to be revealed.
+    await expect(lineItemsTable(page)).toBeVisible();
 
     const card = lineItemsTable(page).locator('xpath=ancestor::div[contains(@class,"@container")][1]');
     const cardBox = await card.boundingBox();
