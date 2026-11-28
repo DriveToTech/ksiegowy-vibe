@@ -113,6 +113,20 @@ Source of truth: **`spec/aurora-solid-redesign-plan.md`** (completed redesign pl
 - Mobile uses the redesign's 90px persistent bottom navigation: Start, Zakupy, the tax-advisor trigger, Sprzedaż, and Więcej. The shell reserves the bar and safe-area inset so content and focused controls are not covered while scrolling. Advisor access depends on company/operator configuration and reviewed-source availability.
 - Mobile retains persistent bottom navigation in a reserved shell region and scrollable main content, so content and focused controls are not covered while scrolling; household navigation keeps every item at a practical 44px touch target and preserves the central `Dodaj płatność` action.
 
+## Web Route Protection
+
+`apps/web/src/proxy.ts` is the only request interceptor (Next.js 16 `proxy` convention). It must live in `src/`, next to `app/`; a file in `apps/web/` is silently ignored.
+
+```mermaid
+flowchart LR
+  Request --> Section{Path}
+  Section -->|/dashboard| Cookie{auth_token or refresh_token?}
+  Cookie -->|no| Login[307 /login?next=path]
+  Cookie -->|yes| Mode[set active_mode cookie]
+  Section -->|/household| Mode
+  Mode --> Layout[layout: requireAuthSession validates or refreshes]
+```
+
 ## First-Run Flow
 
 A signed-in user with no company is redirected from `/dashboard` into the onboarding wizard at `/onboarding`, rather than seeing an empty dashboard:

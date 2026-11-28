@@ -6,7 +6,7 @@ This specification documents the current mock-backed Playwright suite for authen
 
 ## Authentication Strategy
 
-The middleware (`apps/web/src/middleware.ts`) protects `/dashboard/*` by checking an `auth_token` cookie. Since Google OAuth cannot be automated in E2E, tests bypass auth by injecting deterministic fixture cookies via a shared Playwright fixture and the mock API supplies the corresponding session.
+The Next.js proxy (`apps/web/src/proxy.ts`) redirects `/dashboard/*` requests that carry neither an `auth_token` nor a `refresh_token` cookie to `/login?next=<path>`; the dashboard and household layouts remain authoritative for session validity. Since Google OAuth cannot be automated in E2E, tests bypass auth by injecting deterministic fixture cookies via a shared Playwright fixture and the mock API supplies the corresponding session.
 
 - The authenticated fixture uses `test-token`; no JWT signing or database is required.
 - The onboarding fixture uses a unique deterministic token so mutable mock-company state cannot collide between tests.
