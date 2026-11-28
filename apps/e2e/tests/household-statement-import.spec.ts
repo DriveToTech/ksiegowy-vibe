@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { resolve } from 'node:path';
 import { Builder } from 'builder-pattern';
-import { test, expect, type Page, type Route } from '@playwright/test';
+import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
 import { test as householdTest } from './fixtures/auth';
 
 const apiUrl = 'http://localhost:3199';
@@ -144,9 +144,19 @@ const csvFile = (content = 'Data;Kwota;Kontrahent;Opis\n2026-11-03;-84,20;Biedro
 const pdfFile = { name: 'wyciag.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 placeholder') };
 
 /** Drops a file and moves to the review step with the given rows. */
+/**
+ * Unlike a click, `setInputFiles` has nothing visible to wait for: before hydration the `change` event is lost.
+ * React attaches its props to the element while hydrating it, so their presence means the handler is wired.
+ */
+async function chooseStatementFile(page: Page, file: Parameters<Locator['setInputFiles']>[0]) {
+  const fileInput = page.locator('input[type="file"]');
+  await expect.poll(() => fileInput.evaluate((element) => Object.keys(element).some((key) => key.startsWith('__reactProps$')))).toBe(true);
+  await fileInput.setInputFiles(file);
+}
+
 async function reachReview(page: Page, rows: PreviewRowBody[], reconciliation: PreviewBody['reconciliation'] = null) {
   await mockPreview(page, [(route) => respondWithJson(route, 200, statementPreviewBuilder(rows).reconciliation(reconciliation).build())]);
-  await page.locator('input[type="file"]').setInputFiles(pdfFile);
+  await chooseStatementFile(page, pdfFile);
   await expect(page.getByRole('button', { name: 'Pokaż podgląd' })).toBeFocused();
   await page.getByRole('button', { name: 'Pokaż podgląd' }).click();
   await expect(page.getByRole('heading', { name: 'Przegląd' })).toBeFocused();
@@ -183,7 +193,7 @@ test.describe('statement import with the mock API', () => {
       const requestBodies = await mockPreview(page, [(route) => respondWithJson(route, 200, statementPreviewBuilder([]).build())]);
       await page.goto(importPath);
 
-      await page.locator('input[type="file"]').setInputFiles({
+      await chooseStatementFile(page, {
         name: 'duzy.pdf',
         mimeType: 'application/pdf',
         buffer: Buffer.alloc(5 * 1024 * 1024 + 1),
@@ -201,7 +211,7 @@ test.describe('statement import with the mock API', () => {
       const requestBodies = await mockPreview(page, [(route) => respondWithJson(route, 200, statementPreviewBuilder([]).build())]);
       await page.goto(importPath);
 
-      await page.locator('input[type="file"]').setInputFiles({ name: 'arkusz.xlsx', mimeType: 'application/vnd.ms-excel', buffer: Buffer.from('x') });
+      await chooseStatementFile(page, { name: 'arkusz.xlsx', mimeType: 'application/vnd.ms-excel', buffer: Buffer.from('x') });
 
       await expect(problemBanner(page)).toContainText('Plik arkusz.xlsx nie jest plikiem PDF ani CSV.');
       expect(requestBodies).toHaveLength(0);
@@ -210,7 +220,7 @@ test.describe('statement import with the mock API', () => {
     householdTest('shows the no text layer banner and opens the chooser from "Zamień plik"', async ({ authenticatedHouseholdOwnerPage: page }) => {
       await mockPreview(page, [(route) => respondWithError(route, 400, 'PDF_NO_TEXT')]);
       await page.goto(importPath);
-      await page.locator('input[type="file"]').setInputFiles(pdfFile);
+      await chooseStatementFile(page, pdfFile);
 
       await page.getByRole('button', { name: 'Pokaż podgląd' }).click();
 
@@ -225,7 +235,7 @@ test.describe('statement import with the mock API', () => {
     householdTest('blocks the import after a balance mismatch until another file is chosen', async ({ authenticatedHouseholdOwnerPage: page }) => {
       await mockPreview(page, [(route) => respondWithError(route, 400, 'PDF_BALANCE_MISMATCH')]);
       await page.goto(importPath);
-      await page.locator('input[type="file"]').setInputFiles(pdfFile);
+      await chooseStatementFile(page, pdfFile);
 
       await page.getByRole('button', { name: 'Pokaż podgląd' }).click();
 
@@ -241,7 +251,7 @@ test.describe('statement import with the mock API', () => {
         (route) => respondWithJson(route, 200, statementPreviewBuilder(sixStatusRows()).build()),
       ]);
       await page.goto(importPath);
-      await page.locator('input[type="file"]').setInputFiles(csvFile());
+      await chooseStatementFile(page, csvFile());
 
       await page.getByRole('button', { name: 'Pokaż podgląd' }).click();
 
@@ -263,7 +273,7 @@ test.describe('statement import with the mock API', () => {
         (route) => respondWithJson(route, 200, statementPreviewBuilder(sixStatusRows()).build()),
       ]);
       await page.goto(importPath);
-      await page.locator('input[type="file"]').setInputFiles(csvFile());
+      await chooseStatementFile(page, csvFile());
 
       await page.getByRole('button', { name: 'Pokaż podgląd' }).click();
 
@@ -285,7 +295,7 @@ test.describe('statement import with the mock API', () => {
         },
       ]);
       await page.goto(importPath);
-      await page.locator('input[type="file"]').setInputFiles(pdfFile);
+      await chooseStatementFile(page, pdfFile);
       await page.getByRole('button', { name: 'Pokaż podgląd' }).click();
       await expect(page.getByRole('heading', { name: 'Odczytujemy wyciąg…' })).toBeVisible();
 
@@ -505,7 +515,7 @@ test.describe('statement import with the real API', () => {
   });
 
   test('auto-maps a CSV, locks the invalid row, confirms with an equal replay and opens the filtered ledger', async ({ page }) => {
-    await page.locator('input[type="file"]').setInputFiles({
+    await chooseStatementFile(page, {
       name: 'statement.csv',
       mimeType: 'text/csv',
       buffer: Buffer.from('Data;Kwota;Kontrahent;Waluta\n2026-11-01;-12,50;Test Market;PLN\n2026-11-02;;Invalid Market;PLN'),
@@ -539,7 +549,7 @@ test.describe('statement import with the real API', () => {
   });
 
   test('imports a text PDF through to step 3 with the balance reconciliation', async ({ page }) => {
-    await page.locator('input[type="file"]').setInputFiles(resolve('tests/fixtures/statements/text-statement.pdf'));
+    await chooseStatementFile(page, resolve('tests/fixtures/statements/text-statement.pdf'));
     await page.getByRole('button', { name: 'Pokaż podgląd' }).click();
 
     await expect(page.getByRole('heading', { name: 'Przegląd' })).toBeVisible();
@@ -551,7 +561,7 @@ test.describe('statement import with the real API', () => {
   });
 
   test('lists the confirmed import after a reload', async ({ page }) => {
-    await page.locator('input[type="file"]').setInputFiles(resolve('tests/fixtures/statements/text-statement.pdf'));
+    await chooseStatementFile(page, resolve('tests/fixtures/statements/text-statement.pdf'));
     await page.getByRole('button', { name: 'Pokaż podgląd' }).click();
     await page.getByRole('button', { name: 'Importuj 2 płatności' }).click();
     await expect(page.getByRole('heading', { name: 'Dodano 2 płatności' })).toBeVisible();

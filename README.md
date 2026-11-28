@@ -691,7 +691,7 @@ End-to-end tests live in `apps/e2e/` and cover authentication, navigation, contr
 Playwright starts two servers automatically before running tests:
 
 1. **Mock API** (`apps/e2e/mock-api/server.js`) on port `3199` — a lightweight Node.js HTTP server that simulates the real API without a database. It handles the routes needed by the dashboard and returns deterministic synthetic data.
-2. **Next.js web** (`apps/web`) on port `3200` — started with webpack and both `API_URL=http://localhost:3199` and `NEXT_PUBLIC_API_URL=http://localhost:3199` so server-side and browser-side calls use the mock without the CI-only Turbopack `next/font/google` resolver failure.
+2. **Next.js web** (`apps/web`) on port `3200` — a production build (`next build --webpack`, then `next start`) with both `API_URL=http://localhost:3199` and `NEXT_PUBLIC_API_URL=http://localhost:3199` so server-side and browser-side calls use the mock without the CI-only Turbopack `next/font/google` resolver failure. Every run builds first, so startup takes longer than with `next dev`. `next dev` is not used because on-demand compilation made tests flaky: first-visit compiles consumed the 30 s test budget, and a hot update could force a full page reload that dropped an in-flight client navigation (the URL then never changed). `next build` rewrites `apps/web/next-env.d.ts`; do not commit that change.
 
 Authentication is simulated by injecting an `auth_token` cookie before each test via a shared fixture (`tests/fixtures/auth.ts`). No Google OAuth or real JWT is needed.
 
@@ -754,7 +754,7 @@ pnpm --filter @ksiegowy/e2e exec playwright install chromium
 | Retries | 0 | 2 |
 | Report | Opens on failure | Uploaded as artifact |
 
-> **Note for local development:** Playwright does not reuse an existing Next.js or mock API process. The config starts the web server on `:3200` with both API variables set to `http://localhost:3199`. The development indicator is disabled so framework controls do not enter application focus-order checks.
+> **Note for local development:** Playwright does not reuse an existing Next.js or mock API process. The config starts the web server on `:3200` with both API variables set to `http://localhost:3199`. Stop any other process on those ports first.
 
 ### Test structure
 

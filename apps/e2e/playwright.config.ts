@@ -55,15 +55,14 @@ export default defineConfig({
       stderr: 'pipe',
     },
     {
-      // Functional runs use `next dev` so browser-side NEXT_PUBLIC_* values are compiled with the mock API URL.
-      // Visual runs use a production build with the same env: no on-demand compilation, no dev error overlay
-      // in screenshots, and the build is reused by every worker.
-      command: isVisualRegression
-        ? `pnpm --filter @ksiegowy/web exec next build --webpack && pnpm --filter @ksiegowy/web exec next start -p ${e2eAppPort}`
-        : `pnpm --filter @ksiegowy/web exec next dev --webpack -p ${e2eAppPort}`,
+      // A production build, compiled with the mock API URL for browser-side NEXT_PUBLIC_* values. Do not switch
+      // to `next dev`: its on-demand compilation eats the test budget on first visits, and its hot updates can
+      // force a full page reload that silently drops an in-flight client navigation.
+      command: `pnpm --filter @ksiegowy/web exec next build --webpack && pnpm --filter @ksiegowy/web exec next start -p ${e2eAppPort}`,
       url: `http://localhost:${e2eAppPort}`,
       reuseExistingServer: false,
-      timeout: isVisualRegression ? 300_000 : 120_000,
+      // Server startup includes the build.
+      timeout: 300_000,
       env: {
         NEXT_DIST_DIR: isVisualRegression ? '.next-visual' : '.next',
         API_URL: `http://localhost:${e2eApiPort}`,
