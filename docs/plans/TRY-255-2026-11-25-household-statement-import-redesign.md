@@ -596,7 +596,7 @@ The real-API run needs PostgreSQL (migrated) and Poppler. Defects found here go 
 
 - [ ] **11.1** Check: `grep -rn "confirmStatementImport\|previewStatementImport" docs README.md` returns nothing.
 - [x] **11.2** Update the docs above. Diagrams in mermaid only.
-- [ ] **11.3** Tick this plan's checkboxes and record the gate results and the PR link.
+- [x] **11.3** Tick this plan's checkboxes and record the gate results and the PR link.
 
 **Verify**
 
@@ -612,9 +612,12 @@ grep -rn "confirmStatementImport\|previewStatementImport" docs README.md || echo
   describe their removal. `README.md` and the other docs are clean.
 - The spec status says implemented but not merged, so it is not set to a plain `Implemented`.
 - `docs/data-model.md` and `docs/architecture.md` were also updated (receipt columns, retention job).
-- 11.3 stays open: the boxes of finished tasks are ticked, but there are no final gate results and no PR link yet.
-- Not run: the full E2E suite, the real-API statement import run, and the final gate. This task changed docs only and
-  ran no tests. Known follow-ups are listed in the spec under "Known follow-ups".
+- 11.3 closed 2026-12-01. Pull request: https://github.com/DriveToTech/ksiegowy-vibe/pull/24 (its title differs from the one
+  proposed below, because it ships the whole household branch).
+- Final gate on `8861f4b`: build, typecheck and lint passed. Unit tests passed with two migrated PostgreSQL databases (API 384,
+  web 136, household service 139 with 1 skipped, shared packages). E2E with retries off: 211 passed, 0 failed, 61 skipped.
+  Not run locally: the real-API statement import tests and the Docker visual suite.
+- When task 11.2 was done, no tests had run, because it changed docs only. Known follow-ups are listed in the spec under "Known follow-ups".
 
 ---
 
