@@ -486,7 +486,7 @@ describe('GET /companies/:companyId/invoices', () => {
       invoice: { count: invoiceCount, findMany: invoiceFindMany, aggregate: invoiceAggregate },
       company: { findUnique: vi.fn(async () => ({ ksefEnv: 'TEST' })) },
     } as unknown as PrismaClient;
-    const app = await buildApp({ logger: false, prismaClient: prisma, authConfig });
+    const app = await buildApp({ logger: false, prismaClient: prisma, householdDatabaseClient: householdDatabase, authConfig });
     const authToken = signAccessToken(app, {
       sub: 'user-1', email: 'test@example.com', name: 'Test User', companies: [{ id: 'company-1', role: 'ADMIN' }],
     });

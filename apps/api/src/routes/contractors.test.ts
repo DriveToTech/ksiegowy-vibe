@@ -169,7 +169,7 @@ describe('GET /companies/:companyId/contractors', () => {
       invoice: { groupBy: invoiceGroupBy },
     } as unknown as PrismaClient;
 
-    const app = await buildApp({ logger: false, prismaClient: prisma, authConfig });
+    const app = await buildApp({ logger: false, prismaClient: prisma, householdDatabaseClient: householdDatabase, authConfig });
     const authToken = signAccessToken(app, {
       sub: 'user-1',
       email: 'test@example.com',
@@ -282,7 +282,7 @@ describe('GET /companies/:companyId/contractors/:id/summary', () => {
       invoice: { aggregate: invoiceAggregate, findMany: invoiceFindMany },
     } as unknown as PrismaClient;
 
-    const app = await buildApp({ logger: false, prismaClient: prisma, authConfig });
+    const app = await buildApp({ logger: false, prismaClient: prisma, householdDatabaseClient: householdDatabase, authConfig });
     const authToken = signAccessToken(app, {
       sub: 'user-1',
       email: 'test@example.com',

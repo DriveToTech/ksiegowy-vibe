@@ -19,7 +19,7 @@ describe('GET /companies/lookup', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
       result: { requestId: 'req-9', subject: { name: 'Acme', nip: '5252248481', workingAddress: 'Main 1', statusVat: 'Zwolniony' } },
     }), { status: 200 })));
-    const app = await buildApp({ logger: false, prismaClient: {} as unknown as PrismaClient, authConfig });
+    const app = await buildApp({ logger: false, prismaClient: {} as unknown as PrismaClient, householdDatabaseClient: {} as never, authConfig });
     const authToken = (app.jwt as unknown as { access: { sign: (value: AccessTokenPayload) => string } }).access.sign({
       sub: 'lookup-user', email: 'test@example.com', name: 'Test User', companies: [],
     });
@@ -44,7 +44,7 @@ describe('GET /companies/lookup', () => {
   it('returns 400 for a bad-checksum NIP without calling the registry or spending the window', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    const app = await buildApp({ logger: false, prismaClient: {} as unknown as PrismaClient, authConfig });
+    const app = await buildApp({ logger: false, prismaClient: {} as unknown as PrismaClient, householdDatabaseClient: {} as never, authConfig });
     const authToken = (app.jwt as unknown as { access: { sign: (value: AccessTokenPayload) => string } }).access.sign({
       sub: 'checksum-user', email: 'test@example.com', name: 'Test User', companies: [],
     });
@@ -58,7 +58,7 @@ describe('GET /companies/lookup', () => {
 
   it('maps an upstream timeout to 502 with a fixed message and no upstream text', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new DOMException('The operation was aborted due to timeout host wl-api.mf.gov.pl', 'TimeoutError'); }));
-    const app = await buildApp({ logger: false, prismaClient: {} as unknown as PrismaClient, authConfig });
+    const app = await buildApp({ logger: false, prismaClient: {} as unknown as PrismaClient, householdDatabaseClient: {} as never, authConfig });
     const authToken = (app.jwt as unknown as { access: { sign: (value: AccessTokenPayload) => string } }).access.sign({
       sub: 'timeout-user', email: 'test@example.com', name: 'Test User', companies: [],
     });

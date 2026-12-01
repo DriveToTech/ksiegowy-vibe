@@ -20,7 +20,7 @@ function stubConnectorEnvironment(enabled: boolean) {
 async function startApplication(database: PrismaClient) {
   const logLines: Array<Record<string, unknown>> = [];
   const stream = new Writable({ write(chunk, _encoding, done) { logLines.push(JSON.parse(String(chunk))); done(); } });
-  const application = await buildApp({ logger: { level: 'info', stream }, prismaClient: database,
+  const application = await buildApp({ logger: { level: 'info', stream }, prismaClient: database, householdDatabaseClient: {} as never,
     authConfig: loadAuthConfig({ NODE_ENV: 'test', JWT_SECRET: 'access-test-secret', JWT_REFRESH_SECRET: 'refresh-test-secret' }) });
   await application.ready();
   const token = (application.jwt as unknown as { access: { sign: (payload: object) => string } }).access.sign({ sub: 'user', email: 'user@example.com', companies: [] });
