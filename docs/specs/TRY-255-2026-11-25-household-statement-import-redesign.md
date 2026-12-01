@@ -1384,6 +1384,8 @@ add one test.
   confirm, the replay equality (kept from today) and step 3 follow. "Categorise now" opens the ledger
   filtered to the uncategorised rows of that batch only.
 - **PDF:** `text-statement.pdf` goes through to step 3. The reconciliation line shows the balances.
+  The test account's opening balance is 100.00, the statement's opening balance, so step 3 shows the
+  statement's closing balance (107.50) and `done.matchesStatement`.
 - **Recent imports:** after a confirm, reloading `/household/ledger/import` lists the import.
 
 **Fixtures.**

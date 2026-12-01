@@ -703,3 +703,8 @@ Tick each checkbox as its step finishes. Record the gate output and the PR link 
 - Fixed in the follow-up (reducer `previewReceived` now carries the matched columns, the review header shows the file name, the date cell has a gap): after the automatic CSV mapping the review header does not show "kolumny dopasowane po nazwie" (`state.columns` stays `null` on that path), and the date and payee cells of the review table touch each other.
 - The real-API variant (10.4) is written but was not run here: the worktree has no PostgreSQL or Poppler.
 
+
+### CI fixes on pull request 24
+
+- Unit Tests: application tests that came from `main` injected only a fake `prismaClient`. `buildApp` also registers the household database plugin, which builds a real client unless one is injected, so 44 tests failed without `HOUSEHOLD_DATABASE_URL`. They now inject a fake `householdDatabaseClient`. Run the unit tests without database variables to match the CI job.
+- Integration Tests: the first run of the real-API variant (10.4) found a test setup error. The account opened at 0.00 and the statement at 100.00, so step 3 correctly hid "Zgadza się z wyciągiem". The account now opens at 100.00, and the test also asserts the resulting balance.

@@ -503,7 +503,8 @@ test.describe('statement import with the real API', () => {
     const household = await householdResponse.json();
     const accountResponse = await page.request.post(`${apiUrl}/households/${household.id}/accounts`, {
       headers,
-      data: { name: 'Rachunek do importu', type: 'CURRENT', openingBalance: '0.00' },
+      // Equals the opening balance of text-statement.pdf, so its import ends on the statement's closing balance.
+      data: { name: 'Rachunek do importu', type: 'CURRENT', openingBalance: '100.00' },
     });
     expect(accountResponse.status(), await accountResponse.text()).toBe(201);
     await page.context().addCookies([
@@ -557,6 +558,7 @@ test.describe('statement import with the real API', () => {
     await page.getByRole('button', { name: 'Importuj 2 płatności' }).click();
 
     await expect(page.getByRole('heading', { name: 'Dodano 2 płatności' })).toBeVisible();
+    await expect(page.getByText('Saldo rachunku Rachunek do importu wynosi teraz 107,50 zł.')).toBeVisible();
     await expect(page.getByText('Zgadza się z wyciągiem')).toBeVisible();
   });
 
