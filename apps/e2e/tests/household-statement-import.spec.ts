@@ -282,7 +282,8 @@ test.describe('statement import with the mock API', () => {
       await page.getByRole('button', { name: 'Importuj 4 płatności' }).click();
 
       await expect(page.getByRole('heading', { name: 'Dodano 4 płatności' })).toBeFocused();
-      await expect(page.getByText('W tym 1 połączono z zaplanowanymi zobowiązaniami.')).toBeVisible();
+      await expect(page.getByText('Połączono z zaplanowanym zobowiązaniem: 1.')).toBeVisible();
+      await expect(page.getByText('2 płatności nadal wymagają kategorii')).toBeVisible();
       await expect(page.getByText('Pominięto 2 pozycje (odznaczone lub już w rejestrze).')).toBeVisible();
       await expect(page.getByText('Zaimportowano z pliku wyciag.pdf na rachunek Konto wspólne.')).toBeVisible();
       const categoriseLink = page.getByRole('link', { name: 'Przypisz kategorie' });
@@ -307,7 +308,7 @@ test.describe('statement import with the mock API', () => {
       await expect(page.getByRole('heading', { name: 'Dodano 3 płatności' })).toBeVisible();
       await expect(page.getByText('Każda płatność ma kategorię, więc budżet jest już aktualny.')).toBeVisible();
       await expect(page.getByRole('link', { name: 'Przypisz kategorie' })).toHaveCount(0);
-      await expect(page.getByText(/połączono z zaplanowanymi/)).toHaveCount(0);
+      await expect(page.getByText(/z zaplanowan/)).toHaveCount(0);
     });
   });
 

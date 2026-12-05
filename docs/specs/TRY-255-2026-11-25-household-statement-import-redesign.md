@@ -976,11 +976,13 @@ files.
 |---|---|---|
 | `page.tsx` | Server | Fetches the data (F2) and renders `PageHeader` with "Back to ledger". With no accounts, it shows `EmptyState` with `noAccounts` and `accountsLink`. |
 | `statement-import-state.ts` | Pure TS | Types, the reducer, `defaultSelection`, `statementReviewTotals`, `statementConfirmRequest`, `statementFileProblem`, `detectStatementSeparator` and `statementImportProblem` (code to tone, copy key and actions). About 250 lines. |
-| `StatementImportFlow.tsx` | Client | `useReducer`, `readStatement()`, `commitStatement()`, the `AbortController` ref, focus moves, the step indicator, and the layout of the main column and the aside. |
+| `StatementImportFlow.tsx` | Client | `useReducer`, `readStatement()`, `commitStatement()`, the `AbortController` ref, focus moves, the step indicator, and the step 1 grid: main column, footer, then the aside. The aside renders on step 1 only. |
+| `StatementImportFooter.tsx` | Client | The action bar of every step, `sticky bottom-0` in the household scroller. One hint line and one row of actions on phone, with the primary action filling the row. |
+| `StatementFileCard.tsx` | Client | The chosen file: a file tile, the name, a meta line (size, type, account or period) and an optional action. Used by the drop zone and the review. |
 | `StatementAccountChoice.tsx` | Client | The account cards as a native radio group (`fieldset` and `legend`). Each card shows the name, the type label, the masked number and `formatMoney(balance)`. |
-| `StatementDropZone.tsx` | Client | The drop zone, the hidden input, the file card, the parsing card and the problem banner with its actions (41-44, 56) |
-| `StatementColumnMapping.tsx` | Client | The separator and the column selects, with the "Matched by column name" hints (45) |
-| `StatementReview.tsx` | Client | The file summary, 4 `MetricCard`s, the reconciliation line, the problem banner, the tabs, the footer and the import button (39, 46-50) |
+| `StatementDropZone.tsx` | Client | Every step 1 file state inside one zone: empty, file chosen, refused in the browser (one "Choose another file"), reading (indeterminate progress bar), CSV columns (a `columnMapping` slot) and a failed preview (the problem banner above the file card). It moves focus to the first problem action (38, 41-45, 56). |
+| `StatementColumnMapping.tsx` | Client | The separator and the column selects, with "Detected in the file" and "Matched by column name" hints and a warning border on a missing required column (45) |
+| `StatementReview.tsx` | Client | The problem banner (on top), the file card with "Replace file", 4 `MetricCard`s, the reconciliation `Banner`, the all-in-ledger banner, the `SegmentedControl` status filter, the rows and the footer (39, 46-50, 54) |
 | `StatementReviewTable.tsx` | Client | The desktop table (`hidden sm:block`), with a checkbox, the category control and a status chip on each row. A `MATCHES_COMMITMENT` row shows the read-only category chip, or the picker trigger when `matchedCategoryId` is `null`. |
 | `StatementReviewList.tsx` | Client | The phone list grouped by need (`sm:hidden`): need a category, new, already in ledger, cannot be imported. Each checkbox has a 48 × 56 px tap area. Commitment rows follow the same category rule as the table. |
 | `StatementCategoryPicker.tsx` | Client | A `NativeDialog` with `sheet="mobile"`, a search field and a category list, plus "Leave for later" (46, 57) |
@@ -1036,7 +1038,18 @@ The file to delete is `ImportStatementForm.tsx`.
   - `StatementPreviewRow` declares `matchedCategoryId: string | null` and does not declare `issue`. The
     client reads `status` only, so the backend can remove `issue`.
 
-**Reused unchanged:** `Button`, `Surface`, `Badge`, `Banner`, `MetricCard`, `ErrorState` (for an
+**Promoted in the 2026-12 design pass:**
+
+- `components/molecules/SegmentedControl.tsx` (new): a `role="group"` row of `aria-pressed` buttons with the
+  ledger's active style. Used by the review filter and `LedgerFilterBar`.
+- `components/molecules/Banner.tsx`: an opt-in decorative `icon` in the tone's ink colour.
+- `components/atoms/NativeDialog.tsx`: an opt-in `closeLabel` that adds a 44 px × button beside the title.
+- `components/icons/AppIcon.tsx`: `file`, `fileError`, `alert`, `warning`, `check` and `close`.
+- `lib/format.ts`: `formatMoney(value, { signed: true })` puts `+` on income, the mask uses a
+  non-breaking space, and `formatCount` is generic so it can pick whole sentences.
+- `app/globals.css`: the `--animate-indeterminate` motion token (transform only).
+
+**Reused unchanged:** `Button`, `Surface`, `Badge`, `MetricCard`, `ErrorState` (for an
 `UNKNOWN` failure), `EmptyState` (47, no accounts), `PageHeader`, `NativeDialog`, `formatMoney`,
 `formatDate` and `t.household.accountPicker.typeLabels`.
 
@@ -1086,8 +1099,11 @@ The file to delete is `ImportStatementForm.tsx`.
   - During committing, the footer line is `role="status"` (48).
   - On `done`, focus moves to the step 3 heading.
   - When the flow moves to `review`, focus moves to the step 2 heading (`tabIndex={-1}`).
-- **Focus order.** Step indicator, then the account, the drop zone actions, the aside, and the footer
-  actions (Cancel, then the primary action).
+- **Focus order.** Step indicator, then the account, the drop zone actions, the footer actions (Cancel,
+  then the primary action), and the aside. The footer comes before the aside so the primary action is
+  reached before the reference panels.
+  - After any step 1 preview failure, focus moves to the banner's first action ("Use CSV", "Try again",
+    "Replace file").
   - The category picker moves focus to its search field. `NativeDialog` returns focus to the trigger
     on Escape or on close.
 - **Targets.**
@@ -1107,8 +1123,12 @@ The file to delete is `ImportStatementForm.tsx`.
     (`hidden sm:block`) from the same derived data.
   - Rendering both doubles the DOM, at most 2 × 1000 rows. This is accepted. Upgrade path: virtualise
     the rows if the review profiles slow.
-  - The footer is `sticky bottom-0` on the phone.
-  - The aside (formats and recent imports) moves below the main column below `lg`.
+  - Every step has a `StatementImportFooter`, `sticky bottom-0` inside `#household-content`. The
+    scroller has no bottom padding, so the bar sits flush with its bottom edge.
+  - On phone the review footer stays within 128 px at 390 × 844: one hint line (`line-clamp-2`), the
+    "cannot import" and "unticked" lines hidden, and one row of actions.
+  - The aside (formats and recent imports) shows on step 1 only. It moves below the footer below `lg`.
+  - Amounts are signed (`+` on income) and coloured with `text-success-ink` or `text-error-ink`.
   - There is no horizontal scroll at 320 px.
 - **Theme.** Only Aurora token utilities are used (`bg-surface-panel`, `text-foreground-secondary`,
   `border-outline`, the `Badge` and `Banner` tones). Light and dark both come from `data-theme`, with
@@ -1167,6 +1187,14 @@ The text below is the proposed Polish. The key names keep the existing camelCase
 `amount`, `payee`, `description`, `currency`, `currencyAuto`, `skip`, `columnPlaceholder`,
 `preview` ("Pokaż podgląd") and `genericError`. Also reuse `t.household.transactionForm.cancel`
 ("Anuluj") and `t.household.accountPicker.typeLabels`.
+
+**Count sentences.** Sentences with a count are `{ one, few, many }` objects of functions, picked with
+`formatCount(count, forms)(count, …)`, so the noun and the verb agree: `footer.willBeAdded`,
+`footer.unticked`, `review.noNewBody`, `review.everythingInLedgerBody`, `done.linked` and
+`done.needCategoryTitle`. `footer.cannotImport` and `review.cannotImportMeta` always use the genitive
+"pozycji". Added keys: `columnMapping.separatorDetected`, `parsing.button`, `parsing.progress`,
+`review.fileMeta`, `footer.tryAgain` and `footer.replaceFile`. The bank line names BNP Paribas only,
+because it is the only dedicated PDF parser.
 
 **Change:**
 
@@ -1288,7 +1316,7 @@ was saved.
 | `STATEMENT_SESSION_LIMIT` | warning | Try again | Masz zbyt wiele otwartych podglądów | Dokończ jeden z rozpoczętych importów albo spróbuj ponownie za 30 minut. |
 | `RATE_LIMITED` | warning | Try again | Zbyt wiele prób | Odczekaj minutę i spróbuj ponownie. |
 | `IMPORT_EXPIRED` | error (blocking) | Read the file again | Ten podgląd wygasł | Odczytaj plik ponownie, aby zobaczyć aktualny podgląd. Zaznaczenia i wybrane kategorie trzeba będzie ustawić od nowa. |
-| `NEW_DUPLICATES` | error (blocking) | Back to step 1 | Część płatności trafiła do rejestru w trakcie przeglądu | Pasują do pozycji z tego pliku, więc import teraz by je zdublował. Wróć do kroku 1 i odczytaj plik ponownie. |
+| `NEW_DUPLICATES` | warning (blocking) | Back to step 1 | Część płatności trafiła do rejestru w trakcie przeglądu | Pasują do pozycji z tego pliku, więc import teraz by je zdublował. Wróć do kroku 1 i odczytaj plik ponownie. |
 | `COMMITMENT_MATCH_STALE` | error (blocking) | Back to step 1 | Zaplanowana płatność zmieniła się w trakcie przeglądu | Płatność z zobowiązania, z którą łączyliśmy pozycję, została zmieniona lub już połączona. Odczytaj plik ponownie. |
 | `IMPORT_CONFLICT` | error (blocking) | Read the file again | Ten import został już zapisany z innym wyborem | Prawdopodobnie zatwierdzono go w innej karcie. Odczytaj plik ponownie – zapisane pozycje będą oznaczone jako „W rejestrze”. |
 | `IMPORT_TIMEOUT` | warning | Try again (sends the same confirm again, safe after the rollback) | Zapis trwał zbyt długo | Nic nie zostało zapisane. Możesz bezpiecznie spróbować ponownie z tym samym wyborem. |
@@ -1450,6 +1478,10 @@ Recorded on 2026-11-26. None of them is fixed in this change.
 - **Payee case folding.** The history query uses `lower()`, so non-ASCII case folding depends on the
   database collation (section 2, "Payee comparison").
 - **Category picker.** The implementation is a `NativeDialog`. The design draws a popover on desktop.
+- **DashboardShell padding.** The business `DashboardShell` scroller has the same bottom padding that made
+  the household sticky footer float. Apply the household fix there when a sticky bar is added.
+- **Short steps.** On a short step (done, or a review with few rows) the footer follows the content instead
+  of sitting at the bottom of the viewport, as the design draws it.
 - **Match window.** The 5-day commitment match window is pending QA against real statements.
 - **Verification not run.** The full end-to-end suite and the real-API statement import run
   (`STATEMENT_IMPORT_E2E=true`) have not been run.

@@ -704,6 +704,25 @@ Tick each checkbox as its step finishes. Record the gate output and the PR link 
 - The real-API variant (10.4) is written but was not run here: the worktree has no PostgreSQL or Poppler.
 
 
+### Design pass (2026-12)
+
+A UX review against Claude Design artboards 38 to 58 found the review footer floating above the bottom of the
+scroller, step 1 problems shown outside the drop zone, a dead end after a rate limit during manual CSV mapping,
+Polish count sentences that did not agree, and small touch targets. Fixed in seven commits:
+
+1. The household scroller lost its bottom padding (an `::after` spacer replaces it), so sticky bars sit flush.
+2. Shared pieces: `SegmentedControl`, `Banner` `icon`, `NativeDialog` `closeLabel`, six `AppIcon` icons, the
+   indeterminate motion token, signed `formatMoney` and a generic `formatCount`.
+3. Step 1 grid with `StatementImportFooter` before the aside, which shows on step 1 only.
+4. All file states inside the drop zone, with the CSV columns as a slot, so a failed retry keeps the mapping.
+5. Review and category sheet layout, plural sentences, 44 px targets, `NEW_DUPLICATES` as a warning.
+6. Done hero and footer, and these documents.
+7. Plain-language copy in investing and reports.
+
+Deviations: the bank line names BNP Paribas only; the "Przegląd" heading stays visible as the focus target;
+the status filter keeps "(n)" counts and the ledger's active style; on short steps the footer follows the
+content instead of sitting at the bottom of the viewport.
+
 ### CI fixes on pull request 24
 
 - Unit Tests: application tests that came from `main` injected only a fake `prismaClient`. `buildApp` also registers the household database plugin, which builds a real client unless one is injected, so 44 tests failed without `HOUSEHOLD_DATABASE_URL`. They now inject a fake `householdDatabaseClient`. Run the unit tests without database variables to match the CI job.

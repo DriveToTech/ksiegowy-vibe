@@ -373,6 +373,7 @@ Both load through `next/font` with the **latin-ext** subset, which Polish diacri
   - **wobble**: a horizontal shake on a failed submit or sign-in
   - **pop**: a scale pulse on a successful save
 - Under `prefers-reduced-motion`, both become an instant state change. This is wired in `globals.css`.
+- **indeterminate**: `--animate-indeterminate` (1.4s ease-in-out, infinite) slides a 40% `--brand-gradient` fill across a `bg-skeleton` track. It animates `transform` only and is applied with `motion-safe:`, so the fill stays still under reduced motion. Used by the statement import while it reads a file.
 - Durations, easings and distances for wobble, pop, the sheet and the drawer: **unknown**. Neither the design nor the repository defines them (gap G4).
 
 ---
@@ -428,6 +429,7 @@ flowchart TB
 | List and detail | Stacked below 1024px. Drawers become full pages or bottom sheets |
 | Forms | One column below 640px. Use `inputMode="decimal"` for amounts |
 | Primary call to action | Bottom 30% of the screen: the sticky footer or the navigation center slot |
+| Sticky action bar | `sticky bottom-0 z-10 bg-background border-t` inside the household scroller (`#household-content`). The scroller has **no bottom padding**: the gap after the content is an `::after` spacer, so a sticky bar sits flush with the scroller's bottom edge instead of floating above it. On phone a bar keeps one hint line and one row of actions, at most 128px at 390 × 844 |
 
 **Business mobile navigation**
 
@@ -565,6 +567,13 @@ Design chip vocabulary, by domain:
 - Choosing a mode writes the `active_mode` cookie and routes to `/dashboard` or `/household`. It is a navigation, not a live toggle.
 - Design: the Personal segment is active with `rgba(88,207,154,0.18)` and a 0.34 border.
 
+**Segmented control (`molecules/SegmentedControl.tsx`)**
+
+- A `role="group"` row of `aria-pressed` buttons for a filter or a view switch, not a form field.
+- Track: `rounded-control border-outline bg-surface-raised p-0.5`, scrolls horizontally when it overflows.
+- Segment: `min-h-11` (32px from `lg`), `rounded-[7px] px-3.5`. Active uses `--nav-active` with `--nav-active-border`, like the rail.
+- Used by `LedgerFilterBar` and the statement import review. `TransactionForm` keeps its own control because it colours each value differently.
+
 **Pickers**
 
 - `CompanySwitcher` and `HouseholdSwitcher` ("Household · Maciej & Anna ▾" in the design).
@@ -586,6 +595,8 @@ Design chip vocabulary, by domain:
 | Advisor tip | 3px `#A78BFA` rail | `accent` with the `info` tone (`border-l-primary`) |
 
 ARIA: `error` and `warning` banners default to `role="alert"`; `success` and `info` default to `role="status"`. `ErrorState` adds `aria-live="assertive"`.
+
+**Icon.** `Banner` takes an opt-in `icon` (an `AppIcon`). It renders `aria-hidden` at 20px in the tone's ink colour (`info` uses `text-primary`), before the content in a `flex gap-3` row. The banner text must still say everything the icon does.
 
 ### 7.6 Data display
 
@@ -609,7 +620,7 @@ ARIA: `error` and `warning` banners default to `role="alert"`; `success` and `in
 
 | Overlay | Spec |
 | --- | --- |
-| Dialog | `atoms/NativeDialog.tsx`: native `<dialog>` with a `--scrim` backdrop and no shadow. Focus is trapped and returns to the trigger. Used for destructive confirmations such as goal archive and investment void |
+| Dialog | `atoms/NativeDialog.tsx`: native `<dialog>` with a `--scrim` backdrop and no shadow. Focus is trapped and returns to the trigger. Used for destructive confirmations such as goal archive and investment void. An opt-in `closeLabel` adds a 44px secondary × button beside the title, named by that label; the statement import category sheet uses it instead of a "Close" button |
 | Detail drawer (desktop) | 372px, right side, inside the frame. Becomes a full page below 1024px. Not a shared component (gap G8) |
 | Bottom sheet (mobile) | Radius `26px 26px 0 0`, `#0D1024` (maps to `--surface-muted`), top border `rgba(167,139,250,0.34)` (`--primary-border`), 40×4 handle, background content at opacity 0.35. Swipe down to dismiss is suggested; a visible close button is still required. Shipped as the business "Więcej" sheet |
 | Advisor panel | `advisor/AdvisorWorkspace.tsx`: summoned with ⌘J. Docked at 400px on desktop at 1280px and up; a sheet on mobile |

@@ -55,12 +55,19 @@ local state: a reload starts over, and nothing is written to browser storage or 
 
 1. **Account and file.** Account cards show only the last four digits of the number. One PDF or CSV up to
    5 MiB, by button or drag and drop; other types, larger files and multiple files are refused in the
-   browser without a request. "Cancel reading" aborts the preview request and keeps the file. Recent
-   imports and the supported formats are shown beside the flow.
-2. **Review.** Four counters, the balance reconciliation (not available for CSV), tabs, and a table on
-   wide screens or a list grouped by need on a phone. Nothing is saved before the import button.
+   browser without a request. "Cancel reading" aborts the preview request and keeps the file. Every file
+   state (refused, reading, CSV columns, failed preview) is shown inside the drop zone, and focus moves to
+   the first action of a problem. Recent imports and the supported formats are shown beside the flow on
+   this step only.
+2. **Review.** A refused save on top, the file card with "Replace file", four counters, the balance
+   reconciliation (not available for CSV), a segmented status filter, and a table on wide screens or a list
+   grouped by need on a phone. Amounts are signed and coloured. Nothing is saved before the import button.
 3. **Done.** Added (created plus linked), linked and skipped counts and the new balance. "Categorise now"
    appears when `uncategorizedCount > 0`.
+
+Every step ends with `StatementImportFooter`, a bar pinned to the bottom of the household scroller. On a
+phone it keeps one hint line and one row of actions. Count sentences come from `{ one, few, many }`
+translation objects picked with `formatCount`, so the noun and the verb agree with the count.
 
 Default ticks: `MATCHES_COMMITMENT`, `RULE`, `NEW` and `NEEDS_CATEGORY` are ticked, `ALREADY_IN_LEDGER` is
 unticked but selectable, and `INVALID` cannot be selected. Suggested categories can be changed in a
@@ -227,6 +234,9 @@ mock state.
 ## Regression coverage
 
 - `apps/e2e/tests/household-statement-import.spec.ts` covers the statement import flow against the mock API.
+  `household-statement-import-layout.spec.ts` covers the pinned footers, the phone footer height, tap
+  targets, reduced motion, the signed amounts and the rate limit after a manual CSV mapping. Shared
+  builders and mocks live in `apps/e2e/tests/fixtures/statement-import.ts`.
   Its real-API tests run only with `STATEMENT_IMPORT_E2E=true` and have not been run for this redesign.
 - `apps/e2e/tests/household-phase1-ux.spec.ts` permanently covers the Phase 1
   UX blockers and accessibility paths. The temporary UX audit capture spec and

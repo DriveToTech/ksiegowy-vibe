@@ -1193,13 +1193,21 @@ export const t = {
         done: {
           title: (count: number, payment: string) => `Dodano ${count} ${payment}`,
           balance: (account: string, balance: string) => `Saldo rachunku ${account} wynosi teraz ${balance}.`,
-          linked: (count: number) => `W tym ${count} połączono z zaplanowanymi zobowiązaniami.`,
+          linked: {
+            one: (count: number) => `Połączono z zaplanowanym zobowiązaniem: ${count}.`,
+            few: (count: number) => `Połączono z zaplanowanymi zobowiązaniami: ${count}.`,
+            many: (count: number) => `Połączono z zaplanowanymi zobowiązaniami: ${count}.`,
+          },
           skipped: (count: number, item: string) => `Pominięto ${count} ${item} (odznaczone lub już w rejestrze).`,
           added: "Dodane",
           skippedLabel: "Pominięte",
           closingBalance: "Saldo końcowe",
           matchesStatement: "Zgadza się z wyciągiem",
-          needCategoryTitle: (count: number, payment: string) => `${count} ${payment} nadal wymaga kategorii`,
+          needCategoryTitle: {
+            one: (count: number) => `${count} płatność nadal wymaga kategorii`,
+            few: (count: number) => `${count} płatności nadal wymagają kategorii`,
+            many: (count: number) => `${count} płatności nadal wymaga kategorii`,
+          },
           needCategoryBody: "Przypisz kategorie teraz, a koperty budżetowe od razu się zaktualizują.",
           categoriseNow: "Przypisz kategorie",
           allCategorised: "Każda płatność ma kategorię, więc budżet jest już aktualny.",
