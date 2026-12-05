@@ -28,6 +28,8 @@ export function RecentStatementImports({ recentImports, accounts }: RecentStatem
             const account = accountsById.get(recentImport.accountId);
             const accountLabel = [account?.name, formatAccountNumberMask(account?.accountNumberMask ?? null)].filter(Boolean).join('\u00a0');
             const month = new Date(`${recentImport.periodStart}T00:00:00`).toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' });
+            // confirmedAt is an instant, so it becomes the household's Warsaw calendar day before formatting.
+            const confirmedDay = new Date(recentImport.confirmedAt).toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' });
             return (
               <li key={recentImport.importId} className="space-y-0.5 py-3 text-sm last:pb-0">
                 <p className="break-words text-foreground-secondary">{labels.period(month, accountLabel)}</p>
@@ -35,7 +37,7 @@ export function RecentStatementImports({ recentImports, accounts }: RecentStatem
                   {labels.summary(
                     recentImport.createdCount + recentImport.linkedCount,
                     recentImport.rowCount - recentImport.createdCount - recentImport.linkedCount,
-                    formatDate(recentImport.confirmedAt, { omitCurrentYear: true }),
+                    formatDate(confirmedDay, { omitCurrentYear: true }),
                   )}
                 </p>
               </li>
