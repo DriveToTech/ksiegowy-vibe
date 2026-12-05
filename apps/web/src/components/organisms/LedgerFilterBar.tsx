@@ -4,10 +4,10 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import type { HouseholdAccount, HouseholdCategory } from '../../lib/api-types';
 import { t } from '../../lib/translations';
-import { cn } from '../../lib/cn';
 import { Button } from '../atoms/Button';
 import { Select } from '../atoms/Select';
 import { Input } from '../atoms/Input';
+import { SegmentedControl } from '../molecules/SegmentedControl';
 
 interface LedgerFilterBarProps {
   accounts: HouseholdAccount[];
@@ -68,26 +68,16 @@ export function LedgerFilterBar({ accounts, categories }: LedgerFilterBarProps) 
           placeholder={t.household.ledger.searchPlaceholder}
           className="min-w-[220px] flex-1"
         />
-        <div role="group" aria-label={t.household.ledger.filterBar.directionLabel} className="flex gap-0.5 rounded-control border border-outline bg-surface-raised p-0.5">
-          {([
-            ['', t.household.ledger.filters.all],
-            ['in', t.household.ledger.filters.in],
-            ['out', t.household.ledger.filters.out],
-          ] as const).map(([value, label]) => (
-            <button
-              key={value || 'all'}
-              type="button"
-              aria-pressed={direction === value}
-              onClick={() => setDirection(value)}
-              className={cn(
-                'min-h-11 rounded-[7px] px-3.5 text-sm font-medium transition',
-                direction === value ? 'bg-[image:var(--nav-active)] border border-[var(--nav-active-border)] font-semibold text-foreground' : 'border border-transparent text-muted',
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          label={t.household.ledger.filterBar.directionLabel}
+          options={[
+            { value: '', label: t.household.ledger.filters.all },
+            { value: 'in', label: t.household.ledger.filters.in },
+            { value: 'out', label: t.household.ledger.filters.out },
+          ]}
+          value={direction}
+          onChange={setDirection}
+        />
       </div>
 
       <div className="flex flex-wrap items-end gap-3">

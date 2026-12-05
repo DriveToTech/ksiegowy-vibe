@@ -4,10 +4,11 @@ import { t } from './translations';
 /**
  * Format a numeric string or number as Polish currency: "1 234,56 zł"
  */
-export function formatMoney(value: string | number): string {
+/** `signed` adds a `+` to income, so colour is never the only signal of the direction. */
+export function formatMoney(value: string | number, { signed = false }: { signed?: boolean } = {}): string {
   const num = typeof value === 'string' ? parseDecimalValue(value) : value;
   if (num === null || !Number.isFinite(num)) return '—';
-  return num.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN', useGrouping: 'always' });
+  return num.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN', useGrouping: 'always', signDisplay: signed ? 'exceptZero' : 'auto' });
 }
 
 /**
@@ -94,7 +95,7 @@ export function formatSignedPercentagePoints(value: string | number): string {
 /** Show only the last four digits of an account number, never the full value: "•••• 1234". */
 export function formatAccountNumberMask(mask: string | null): string | null {
   const lastFourDigits = mask ? /(\d{4})\D*$/.exec(mask)?.[1] : undefined;
-  return lastFourDigits ? `•••• ${lastFourDigits}` : null;
+  return lastFourDigits ? `••••\u00a0${lastFourDigits}` : null;
 }
 
 /** Format a byte count as "412 KB" or "7,8 MB". */
@@ -104,8 +105,8 @@ export function formatFileSize(bytes: number): string {
   return `${(bytes / bytesPerMegabyte).toLocaleString('pl-PL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`;
 }
 
-/** Pick the Polish plural form (1, 2-4, 5+) of a noun for a count. */
-export function formatCount(count: number, forms: { one: string; few: string; many: string }): string {
+/** Pick the Polish plural form (1, 2-4, 5+) for a count: a noun, or a whole sentence builder. */
+export function formatCount<Form>(count: number, forms: { one: Form; few: Form; many: Form }): Form {
   const pluralCategory = new Intl.PluralRules('pl-PL').select(count);
   if (pluralCategory === 'one') return forms.one;
   if (pluralCategory === 'few') return forms.few;

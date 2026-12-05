@@ -51,7 +51,7 @@ test.describe('statement import with the mock API', () => {
       await page.goto(importPath);
 
       await expect(page.getByRole('heading', { name: 'Ostatnie importy' })).toBeVisible();
-      await expect(page.getByText(/październik 2026 · Konto wspólne •••• 4417/)).toBeVisible();
+      await expect(page.getByText(/październik 2026 · Konto wspólne ••••\s4417/)).toBeVisible();
       await expect(page.getByText(/dodano 44 · pominięto 2/)).toBeVisible();
     });
 

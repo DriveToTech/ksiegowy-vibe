@@ -156,6 +156,16 @@ html[data-theme='dark']:has([data-mode='personal']) {
   --nav-active-border: rgba(88, 207, 154, 0.32);
 }
 
+@theme {
+  /* Indeterminate progress: moves a 40% bar across its track. Animates transform only. */
+  --animate-indeterminate: indeterminate 1.4s ease-in-out infinite;
+}
+
+@keyframes indeterminate {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
 @theme inline {
   --font-sans: var(--font-sora);
   --font-mono: var(--font-ibm-plex-mono);

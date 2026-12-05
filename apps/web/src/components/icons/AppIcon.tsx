@@ -1,6 +1,6 @@
 import type { SVGProps } from 'react';
 
-type IconName = 'overview' | 'outgoing' | 'incoming' | 'contractors' | 'compliance' | 'settings' | 'more' | 'upload' | 'assistant' | 'householdHome' | 'householdLedger' | 'householdBudget' | 'householdCommitments' | 'householdGoals' | 'householdInvesting' | 'householdReports' | 'householdMore' | 'add';
+type IconName = 'overview' | 'outgoing' | 'incoming' | 'contractors' | 'compliance' | 'settings' | 'more' | 'upload' | 'assistant' | 'householdHome' | 'householdLedger' | 'householdBudget' | 'householdCommitments' | 'householdGoals' | 'householdInvesting' | 'householdReports' | 'householdMore' | 'add' | 'file' | 'fileError' | 'alert' | 'warning' | 'check' | 'close';
 
 interface AppIconProps extends SVGProps<SVGSVGElement> {
   name: IconName;
@@ -148,6 +148,48 @@ export function AppIcon({ name, ...props }: AppIconProps) {
       return (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" {...props}>
           <path d="M12 5v14M5 12h14" />
+        </svg>
+      );
+    case 'file':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" {...props}>
+          <path d="M6 3.5h8l4 4v13H6Z" />
+          <path d="M14 3.5v4h4M9 12.5h6M9 16h4" />
+        </svg>
+      );
+    case 'fileError':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" {...props}>
+          <path d="M6 3.5h8l4 4v13H6Z" />
+          <path d="M14 3.5v4h4M9.5 12l5 5M14.5 12l-5 5" />
+        </svg>
+      );
+    case 'alert':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" {...props}>
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M12 7.5v5.5" />
+          <circle cx="12" cy="16.5" r="0.6" fill="currentColor" />
+        </svg>
+      );
+    case 'warning':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" {...props}>
+          <path d="M10.3 4.5 2.9 17.5A2 2 0 0 0 4.6 20.5h14.8a2 2 0 0 0 1.7-3L13.7 4.5a2 2 0 0 0-3.4 0Z" />
+          <path d="M12 9.5v4" />
+          <circle cx="12" cy="17" r="0.6" fill="currentColor" />
+        </svg>
+      );
+    case 'check':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" {...props}>
+          <path d="m5 12.5 4.5 4.5L19 7.5" />
+        </svg>
+      );
+    case 'close':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" {...props}>
+          <path d="M6 6l12 12M18 6 6 18" />
         </svg>
       );
     default:
