@@ -147,8 +147,10 @@ sequenceDiagram
 The web handlers do not turn this into a CSRF bypass:
 
 - `POST /api/session/logout` repeats the guard: it answers `403` unless the browser's `Origin` equals `APP_URL`.
-- `GET /api/session/refresh` only re-issues the caller's own stateless JWTs and redirects to a `resolveRedirectDestination()` path; a cross-site navigation (which carries the `SameSite=Lax` cookies) gains the attacker nothing.
-- No other route handler or server action forwards a mutation; server components only read.
+- `GET /api/session/refresh` only re-issues the caller's own stateless JWTs and redirects to a `resolveRedirectDestination()` path. It also answers `403` to a navigation with `Sec-Fetch-Site: cross-site` (same-origin, same-site, `none` and a missing header are allowed). It clears the session cookies only when the API answers `401`; on an API outage (5xx or network error) it keeps them and sends the browser to `/login?next=...`.
+- No other route handler or server action forwards a mutation; server components only read. A new one that does must verify the incoming request's `Origin` against `webOrigin()` before calling the API.
+- All web redirects (`proxy.ts`, refresh, logout) are built from `webOrigin()`, never from `request.url`, which behind a reverse proxy or in a container holds an internal host.
+- `APP_URL` is required when the web runs with `NODE_ENV=production`: `src/instrumentation.ts` fails startup when it is missing or not an absolute http(s) URL. The API refuses to start when `APP_URL` is set and its origin differs from `CORS_ORIGIN`.
 
 ## First-Run Flow
 
@@ -394,7 +396,7 @@ pnpm dev
 | `NEXT_PUBLIC_API_URL` | API base URL for the web frontend (default: `http://localhost:3001`) |
 | `PUPPETEER_EXECUTABLE_PATH` | `/usr/bin/chromium` in the API image; use a local Chrome/Chromium path for local development |
 | `CORS_ORIGIN` | The one browser origin the API accepts for CORS and for cookie-authenticated mutations; must equal the web `APP_URL` origin |
-| `APP_URL` | Public web origin; the web server sends it as `Origin` on its own calls to the API (see [Web Route Protection](#web-route-protection)) |
+| `APP_URL` | Public web origin, set on both web and API and equal to `CORS_ORIGIN` (https in production). The web server sends it as `Origin` on its own calls to the API and builds every redirect from it (see [Web Route Protection](#web-route-protection)). Required in production: the web refuses to start without it, and the API refuses to start when it differs from `CORS_ORIGIN` |
 
 ## PostgreSQL Backup Job (first slice)
 

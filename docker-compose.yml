@@ -48,7 +48,9 @@ services:
       API_PORT: "3001"
       DATABASE_URL: postgresql://${POSTGRES_USER:-ksiegowy}:${POSTGRES_PASSWORD:-devpassword}@postgres:5432/${POSTGRES_DB:-ksiegowy_dev}
       HOUSEHOLD_DATABASE_URL: postgresql://${POSTGRES_USER:-ksiegowy}:${POSTGRES_PASSWORD:-devpassword}@postgres:5432/${HOUSEHOLD_POSTGRES_DB:-ksiegowy_household}?connection_limit=5
-      CORS_ORIGIN: http://localhost:${WEB_HOST_PORT:-3000}
+      # CORS_ORIGIN and APP_URL must be the same public web origin; the API refuses to start otherwise.
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:${WEB_HOST_PORT:-3000}}
+      APP_URL: ${APP_URL:-http://localhost:${WEB_HOST_PORT:-3000}}
       STORAGE_BASE_PATH: /app/storage
       POSTGRESQL_BACKUP_ARTIFACTS_PATH: /app/backups/postgresql
       BACKUP_DESTINATION_ROOT: ${BACKUP_DESTINATION_ROOT:-ksiegowy-vibe-backups}
@@ -71,7 +73,7 @@ services:
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:${API_HOST_PORT:-3001}
       API_URL: http://api:3001
-      APP_URL: http://localhost:${WEB_HOST_PORT:-3000}
+      APP_URL: ${APP_URL:-http://localhost:${WEB_HOST_PORT:-3000}}
 
   backup-postgres:
     build:

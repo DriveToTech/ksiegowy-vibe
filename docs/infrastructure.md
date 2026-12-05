@@ -473,6 +473,7 @@ Copy `.env.example` to `.env` and fill in the values before starting.
 | `NEXT_PUBLIC_API_URL` | `http://localhost:3001` | API base URL used by the Next.js frontend |
 | `PUPPETEER_EXECUTABLE_PATH` | `/usr/bin/chromium` in the API image | Chromium executable used by Puppeteer for PDF generation. |
 | `CORS_ORIGIN` | `http://localhost:3000` outside production (unset or empty) | Allowed CORS origin for the API. Required in production: one explicit HTTP(S) origin. Must equal the web `APP_URL` origin, which the web server sends as `Origin` on its own API calls |
+| `APP_URL` | `http://localhost:3000` outside production (unset or empty) | Public web origin, set on both web and API. Web: required in production (`next start` refuses to boot when it is unset or not an absolute http(s) URL); it is the only origin used for redirects and for the `Origin` the web server sends to the API. API: when set, its origin must equal `CORS_ORIGIN` or the API refuses to start. `docker-compose.yml` passes `APP_URL` and `CORS_ORIGIN` from `.env` to both containers, defaulting to `http://localhost:${WEB_HOST_PORT:-3000}` |
 
 For Google Drive backup OAuth setup, configure the `GDRIVE_*` variables using the dedicated [Google Drive Backup Setup](./google-drive-backup-setup.md) guide.
 
@@ -650,6 +651,7 @@ This slice keeps backup scheduling flows separate intentionally:
 | Company data isolation | API enforces `CompanyMembership` check on every company-scoped route |
 | Role-based access | `ADMIN` / `ACCOUNTANT` / `VIEWER` checked per route in `AuthPlugin` |
 | CORS | Configurable via `CORS_ORIGIN` env variable |
+| Server-side mutations | The web server sends `Origin: APP_URL` on calls it makes for the browser (`forwardedSessionHeaders()`), which satisfies the API's origin guard. A web route handler or server action that triggers a mutating API call must therefore verify the incoming request's origin first (as `POST /api/session/logout` does); otherwise it becomes a CSRF bypass |
 
 ---
 
@@ -671,7 +673,8 @@ This slice keeps backup scheduling flows separate intentionally:
 - [ ] Run `pnpm publish:harbor:images` and record the published API and web image references
 - [ ] Set all required environment variables in `.env`
 - [ ] Use a strong, randomly generated `JWT_SECRET`, `JWT_REFRESH_SECRET`, and `ENCRYPTION_KEY`
-- [ ] Set `CORS_ORIGIN` to your production domain
+- [ ] Set `CORS_ORIGIN` to your production web origin, e.g. `https://app.example.com` (scheme + host + optional port, no path, no trailing slash)
+- [ ] Set `APP_URL` on **both** web and API to the same public web origin as `CORS_ORIGIN`, over `https`. A missing or different `APP_URL` makes the API reject the web server's session refresh and logout calls: logout would leave `refresh_token` alive and every user would be signed out when the 15-minute access token expires. Both services refuse to start when the values are missing (web, production) or disagree (API)
 - [ ] Set `NEXT_PUBLIC_API_URL` to your production browser-facing API URL, for example `https://app.example.com/backend`
 - [ ] Run `prisma migrate deploy` after every release
 - [ ] Keep the [Production Migration Recovery](./production-migration-recovery.md) procedure available to the release operator; never use `migrate reset` or in-place database cleanup in production
