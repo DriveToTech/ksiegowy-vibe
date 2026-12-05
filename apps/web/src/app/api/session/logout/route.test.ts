@@ -23,7 +23,7 @@ describe('POST()', () => {
 
     expect(fetchMock).toHaveBeenCalledWith('http://localhost:3001/auth/logout', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: appOrigin, Cookie: 'auth_token=access; refresh_token=refresh' },
+      headers: { Origin: appOrigin, Cookie: 'auth_token=access; refresh_token=refresh' },
       cache: 'no-store',
     });
     expect(response.headers.get('location')).toBe(`${appOrigin}/login`);

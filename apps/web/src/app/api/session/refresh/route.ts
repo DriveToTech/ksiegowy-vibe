@@ -18,7 +18,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   // validated same-origin path.
   const response = await fetch(`${API_BASE}/auth/refresh`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...forwardedSessionHeaders(request.cookies) },
+    // No Content-Type: the request has no body, and Fastify rejects an empty JSON body with 400.
+    headers: forwardedSessionHeaders(request.cookies),
     cache: 'no-store',
     redirect: 'manual',
   });

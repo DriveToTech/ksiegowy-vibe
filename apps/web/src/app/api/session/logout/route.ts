@@ -11,7 +11,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   await fetch(`${API_BASE}/auth/logout`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...forwardedSessionHeaders(request.cookies) },
+    // No Content-Type: the request has no body, and Fastify rejects an empty JSON body with 400.
+    headers: forwardedSessionHeaders(request.cookies),
     cache: 'no-store',
   }).catch(() => undefined);
 

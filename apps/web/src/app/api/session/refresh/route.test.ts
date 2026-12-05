@@ -51,11 +51,7 @@ describe('GET()', () => {
 
     expect(fetchMock).toHaveBeenCalledWith('http://localhost:3001/auth/refresh', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Origin: appOrigin,
-        Cookie: 'auth_token=expired-access; refresh_token=valid-refresh',
-      },
+      headers: { Origin: appOrigin, Cookie: 'auth_token=expired-access; refresh_token=valid-refresh' },
       cache: 'no-store',
       redirect: 'manual',
     });
