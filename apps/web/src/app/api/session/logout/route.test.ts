@@ -30,6 +30,16 @@ describe('POST()', () => {
     expect(response.headers.getSetCookie()).toEqual(expect.arrayContaining([expect.stringMatching(/^auth_token=;/), expect.stringMatching(/^refresh_token=;/)]));
   });
 
+  it('redirects to login on the configured web origin, not the host the request arrived on', async () => {
+    vi.stubEnv('APP_URL', appOrigin);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 200 })));
+    const request = new NextRequest('http://0.0.0.0:3000/api/session/logout', { method: 'POST', headers: { origin: appOrigin } });
+
+    const response = await POST(request);
+
+    expect(response.headers.get('location')).toBe(`${appOrigin}/login`);
+  });
+
   it.each([
     ['a foreign Origin', { origin: 'https://attacker.example' }],
     ['no Origin', {}],

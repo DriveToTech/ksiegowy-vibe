@@ -1,8 +1,18 @@
 import { NextRequest } from 'next/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { proxy } from './proxy';
 
 describe('proxy()', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('redirects to login on the configured web origin, not the host the request arrived on', () => {
+    vi.stubEnv('APP_URL', 'https://app.example');
+
+    const response = proxy(new NextRequest('http://0.0.0.0:3000/dashboard'));
+
+    expect(response.headers.get('location')).toBe('https://app.example/login?next=%2Fdashboard');
+  });
+
   it('redirects a dashboard request without session cookies to login, keeping the requested path', () => {
     const response = proxy(new NextRequest('http://localhost:3000/dashboard/invoices?page=2'));
 

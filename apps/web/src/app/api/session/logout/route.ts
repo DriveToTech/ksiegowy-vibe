@@ -16,7 +16,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     cache: 'no-store',
   }).catch(() => undefined);
 
-  const response = NextResponse.redirect(new URL('/login', request.url));
+  const response = NextResponse.redirect(new URL('/login', webOrigin()));
   response.cookies.delete('auth_token');
   response.cookies.delete('refresh_token');
   response.cookies.delete('active_company');

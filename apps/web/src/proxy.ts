@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { webOrigin } from './lib/api-base';
 import { ACTIVE_MODE_COOKIE_NAME, MODE_COOKIE_MAX_AGE } from './lib/mode';
 
 /**
@@ -22,7 +23,8 @@ export function proxy(request: NextRequest) {
 
   // A refresh token alone is enough: the layout renews the session with it.
   if (isBusinessRoute && !request.cookies.has('auth_token') && !request.cookies.has('refresh_token')) {
-    const loginUrl = new URL('/login', request.url);
+    // The configured web origin, not request.url: behind a proxy the request host is internal.
+    const loginUrl = new URL('/login', webOrigin());
     loginUrl.searchParams.set('next', pathname);
     return NextResponse.redirect(loginUrl);
   }

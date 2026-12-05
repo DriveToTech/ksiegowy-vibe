@@ -57,9 +57,55 @@ describe('GET()', () => {
     });
   });
 
-  it('does not forward an external next to login when the refresh fails', async () => {
+  it('does not forward an external next to login and clears the session cookies when the API rejects the refresh token', async () => {
     const response = await requestRefresh('%2F%2Fevil.example', 401);
 
     expect(response.headers.get('location')).toBe(`${appOrigin}/login?next=%2F`);
+    expect(response.headers.getSetCookie().map((cookie) => cookie.split('=')[0])).toEqual(['auth_token', 'refresh_token', 'active_company', 'active_mode', 'active_household']);
+  });
+
+  it('keeps the session cookies and sends the browser to login when the API fails without rejecting the token', async () => {
+    const response = await requestRefresh(encodeURIComponent('/dashboard'), 503);
+
+    expect(response.headers.get('location')).toBe(`${appOrigin}/login?next=%2Fdashboard`);
+    expect(response.headers.getSetCookie()).toEqual([]);
+  });
+
+  it('keeps the session cookies and sends the browser to login when the API is unreachable', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')));
+
+    const response = await GET(new NextRequest(`${appOrigin}/api/session/refresh?next=%2Fdashboard`));
+
+    expect(response.headers.get('location')).toBe(`${appOrigin}/login?next=%2Fdashboard`);
+    expect(response.headers.getSetCookie()).toEqual([]);
+  });
+
+  it('falls back to the same web origin as the rest of the app, not the host the request arrived on', async () => {
+    vi.stubEnv('APP_URL', undefined);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 200 })));
+
+    const response = await GET(new NextRequest('http://web:3000/api/session/refresh?next=%2Fdashboard'));
+
+    expect(response.headers.get('location')).toBe(`${appOrigin}/dashboard`);
+  });
+
+  it('rejects a cross-site refresh navigation before calling the API', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const request = new NextRequest(`${appOrigin}/api/session/refresh`, { headers: { 'sec-fetch-site': 'cross-site', cookie: 'refresh_token=valid-refresh' } });
+
+    const response = await GET(request);
+
+    expect(response.status).toBe(403);
+    expect(response.headers.getSetCookie()).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each(['same-origin', 'same-site', 'none'])('accepts a refresh navigation with sec-fetch-site %s', async (fetchSite) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 200 })));
+
+    const response = await GET(new NextRequest(`${appOrigin}/api/session/refresh`, { headers: { 'sec-fetch-site': fetchSite } }));
+
+    expect(response.headers.get('location')).toBe(`${appOrigin}/`);
   });
 });
