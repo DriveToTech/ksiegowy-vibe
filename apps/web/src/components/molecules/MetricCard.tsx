@@ -31,12 +31,12 @@ export function MetricCard({
   return (
     <Surface tone="inset" className={cn(compact ? 'p-4 max-sm:p-3' : 'p-5', className)}>
       <div className="flex items-start justify-between gap-4">
-        <div className="space-y-2">
+        <div className={compact ? 'space-y-1.5' : 'space-y-2'}>
           <p className={cn('text-xs font-medium uppercase text-muted', compact ? 'tracking-[0.12em] max-sm:text-[10px]' : 'tracking-[0.18em]')}>{label}</p>
-          <p className={cn('text-[27px] font-semibold tracking-[-0.03em]', compact && 'max-sm:text-xl', accentClasses[accent])}>
+          <p className={cn('font-semibold tracking-[-0.03em]', compact ? 'text-2xl leading-8 max-sm:text-xl max-sm:leading-7' : 'text-[27px]', accentClasses[accent])}>
             {value}
           </p>
-          {hint ? <p className={cn('text-sm text-muted', compact && 'line-clamp-2 max-sm:hidden')}>{hint}</p> : null}
+          {hint ? <p className={cn('text-muted', compact ? 'line-clamp-2 text-xs leading-4 max-sm:hidden' : 'text-sm')}>{hint}</p> : null}
         </div>
         {icon ? (
           <div className="flex h-11 w-11 items-center justify-center rounded-chip bg-surface-panel text-primary-strong">
