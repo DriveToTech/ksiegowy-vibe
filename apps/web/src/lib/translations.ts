@@ -1069,6 +1069,8 @@ export const t = {
           chooseFile: "Wybierz plik, aby kontynuować.",
           chooseValidFile: "Wybierz plik PDF lub CSV do 5 MB, aby kontynuować.",
           fixFile: "Użyj CSV albo zamień plik, aby kontynuować.",
+          tryAgain: "Spróbuj ponownie za chwilę albo zamień plik.",
+          replaceFile: "Zamień plik, aby kontynuować.",
           chooseColumn: (column: string) => `Wybierz kolumnę „${column}”, aby kontynuować.`,
           locked: "Rachunek i plik są zablokowane podczas odczytu.",
           willBeAdded: (count: number, payment: string, account: string) => `${count} ${payment} zostanie dodanych do: ${account}.`,
@@ -1118,6 +1120,7 @@ export const t = {
           heading: "Dopasuj kolumny",
           usedOnce: "Dotyczy tylko tego pliku.",
           matchedByName: "Dopasowano po nazwie kolumny",
+          separatorDetected: "Wykryto w pliku",
           required: "Wymagane – wybierz kolumnę",
         },
         review: {

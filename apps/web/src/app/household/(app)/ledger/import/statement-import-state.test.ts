@@ -66,10 +66,25 @@ describe('statementImportReducer()', () => {
   });
 
   it('keeps the columns matched by name when the preview arrives', () => {
-    const columns = { separator: ';' as const, headers: ['Data'], mapping: { date: 0 }, suggestedFields: ['date' as const] };
+    const columns = { separator: ';' as const, separatorDetected: true, headers: ['Data'], mapping: { date: 0 }, suggestedFields: ['date' as const] };
     const state = statementImportReducer(parsingState(), { type: 'previewReceived', preview: sixStatusPreview(), columns });
 
     expect(state).toMatchObject({ phase: 'review', columns });
+  });
+
+  it('marks the separator as detected when the server asks for the columns, and as chosen after the user picks one', () => {
+    const columnsState = statementImportReducer(parsingState(), {
+      type: 'columnsRequired',
+      separator: ';',
+      headers: ['Data', 'Kwota'],
+      suggestedMapping: { date: 0 },
+    });
+
+    expect(columnsState).toMatchObject({ phase: 'choose', columns: { separator: ';', separatorDetected: true, suggestedFields: ['date'] } });
+    expect(statementImportReducer(columnsState, { type: 'separatorChosen', separator: ',' })).toMatchObject({
+      phase: 'choose',
+      columns: { separator: ',', separatorDetected: false, headers: [], mapping: {}, suggestedFields: [] },
+    });
   });
 
   it('ignores a late preview in the choose phase', () => {

@@ -88,11 +88,11 @@ export function StatementImportFlow({ householdId, accounts, categories, aside }
     let matchedColumns: StatementColumns | undefined;
     if ('headers' in result) {
       const { headers, suggestedMapping } = result;
-      if (completeMapping({ separator, headers, mapping: suggestedMapping, suggestedFields: [] }) === undefined) {
+      if (completeMapping({ separator, separatorDetected: true, headers, mapping: suggestedMapping, suggestedFields: [] }) === undefined) {
         dispatch({ type: 'columnsRequired', separator, headers, suggestedMapping });
         return;
       }
-      matchedColumns = { separator, headers, mapping: suggestedMapping, suggestedFields: Object.keys(suggestedMapping) as StatementColumnField[] };
+      matchedColumns = { separator, separatorDetected: columns?.separatorDetected ?? true, headers, mapping: suggestedMapping, suggestedFields: Object.keys(suggestedMapping) as StatementColumnField[] };
       result = await sendPreview(suggestedMapping);
       if ('headers' in result) {
         dispatch({ type: 'columnsRequired', separator, headers: result.headers, suggestedMapping: result.suggestedMapping });
@@ -145,9 +145,13 @@ export function StatementImportFlow({ householdId, accounts, categories, aside }
   if (state.phase === 'choose') {
     footerHint = labels.footer.chooseFile;
     if (state.file) footerHint = labels.nothingSavedUntilConfirm;
-    if (state.problem?.kind === 'clientRejection') footerHint = labels.footer.chooseValidFile;
-    if (state.problem?.kind === 'previewFailure') footerHint = labels.footer.fixFile;
     if (missingColumn) footerHint = labels.footer.chooseColumn(labels[missingColumn]);
+    if (state.problem?.kind === 'clientRejection') footerHint = labels.footer.chooseValidFile;
+    // The banner already says nothing was saved, so the footer names the way forward that the banner offers.
+    if (state.problem?.kind === 'previewFailure') {
+      const { actions } = statementImportProblem(state.problem.code);
+      footerHint = actions.includes('useCsv') ? labels.footer.fixFile : actions.includes('tryAgain') ? labels.footer.tryAgain : labels.footer.replaceFile;
+    }
   }
 
   return (
@@ -163,33 +167,34 @@ export function StatementImportFlow({ householdId, accounts, categories, aside }
               disabled={state.phase === 'parsing'}
               onChoose={(accountId) => dispatch({ type: 'accountChosen', accountId })}
             />
-            {state.phase === 'choose' && state.columns && state.file ? (
-              <StatementColumnMapping
-                columns={state.columns}
-                disabled={false}
-                onSeparatorChosen={(separator) => {
-                  const file = state.file;
-                  if (!file) return;
-                  dispatch({ type: 'separatorChosen', separator });
-                  startReading(file, { separator, headers: [], mapping: {}, suggestedFields: [] });
-                }}
-                onColumnChosen={(field, index) => dispatch({ type: 'columnChosen', field, index })}
-              />
-            ) : (
-              <StatementDropZone
-                file={state.file}
-                accountName={accountName}
-                isParsing={state.phase === 'parsing'}
-                problem={state.phase === 'choose' ? state.problem : null}
-                onFilesChosen={(files) => dispatch({ type: 'fileChosen', files })}
-                onReplaceRequested={() => dispatch({ type: 'replaceRequested' })}
-                onCancelReading={() => {
-                  abortControllerReference.current?.abort();
-                  dispatch({ type: 'previewCancelled' });
-                }}
-                onProblemAction={handleProblemAction}
-              />
-            )}
+            <StatementDropZone
+              file={state.file}
+              accountName={accountName}
+              isParsing={state.phase === 'parsing'}
+              problem={state.phase === 'choose' ? state.problem : null}
+              columnMapping={
+                state.phase === 'choose' && state.columns ? (
+                  <StatementColumnMapping
+                    columns={state.columns}
+                    disabled={false}
+                    onSeparatorChosen={(separator) => {
+                      const file = state.file;
+                      if (!file) return;
+                      dispatch({ type: 'separatorChosen', separator });
+                      startReading(file, { separator, separatorDetected: false, headers: [], mapping: {}, suggestedFields: [] });
+                    }}
+                    onColumnChosen={(field, index) => dispatch({ type: 'columnChosen', field, index })}
+                  />
+                ) : undefined
+              }
+              onFilesChosen={(files) => dispatch({ type: 'fileChosen', files })}
+              onReplaceRequested={() => dispatch({ type: 'replaceRequested' })}
+              onCancelReading={() => {
+                abortControllerReference.current?.abort();
+                dispatch({ type: 'previewCancelled' });
+              }}
+              onProblemAction={handleProblemAction}
+            />
           </div>
           <StatementImportFooter hint={footerHint}>
             <Button variant="ghost" href="/household/ledger">{t.household.transactionForm.cancel}</Button>

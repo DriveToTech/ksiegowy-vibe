@@ -3,6 +3,7 @@
 import { useId, type Ref } from 'react';
 import { Banner } from '../../../../../components/molecules/Banner';
 import { Button } from '../../../../../components/atoms/Button';
+import { AppIcon } from '../../../../../components/icons/AppIcon';
 import { t } from '../../../../../lib/translations';
 import type { StatementProblemAction } from './statement-import-state';
 
@@ -33,25 +34,25 @@ export function StatementProblemBanner({ tone, title, body, actions, onAction, b
 
   return (
     <div ref={bannerRef} tabIndex={-1} className="outline-none">
-    <Banner id={bannerId} tone={tone} className="space-y-3">
-      <p className="font-semibold text-foreground">{title}</p>
-      <p>{body}</p>
-      {actions.length > 0 ? (
-        <div className="flex flex-wrap gap-3">
-          {actions.map((action, position) => (
-            <Button
-              key={action}
-              variant={position === 0 ? 'secondary' : 'ghost'}
-              aria-describedby={position === 0 ? bannerId : undefined}
-              data-statement-problem-action={action}
-              onClick={() => onAction(action)}
-            >
-              {actionLabels[action]}
-            </Button>
-          ))}
-        </div>
-      ) : null}
-    </Banner>
+      <Banner id={bannerId} tone={tone} icon={<AppIcon name={tone === 'error' ? 'alert' : 'warning'} />}>
+        <p className="font-semibold text-foreground">{title}</p>
+        <p className="mt-1">{body}</p>
+        {actions.length > 0 ? (
+          <div className="mt-3 flex flex-wrap gap-3">
+            {actions.map((action, position) => (
+              <Button
+                key={action}
+                variant={position === 0 ? 'primary' : 'secondary'}
+                aria-describedby={position === 0 ? bannerId : undefined}
+                data-statement-problem-action={action}
+                onClick={() => onAction(action)}
+              >
+                {actionLabels[action]}
+              </Button>
+            ))}
+          </div>
+        ) : null}
+      </Banner>
     </div>
   );
 }

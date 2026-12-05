@@ -2,6 +2,7 @@
 
 import { Banner } from '../../../../../components/molecules/Banner';
 import { Select } from '../../../../../components/atoms/Select';
+import { AppIcon } from '../../../../../components/icons/AppIcon';
 import type { StatementColumnField } from '../../../../../lib/api-types';
 import { t } from '../../../../../lib/translations';
 import type { StatementColumns } from './statement-import-state';
@@ -24,9 +25,9 @@ export function StatementColumnMapping({ columns, disabled, onSeparatorChosen, o
   return (
     <fieldset disabled={disabled} className="space-y-4">
       {firstMissingField ? (
-        <Banner tone="info" className="space-y-1">
+        <Banner tone="warning" role="status" icon={<AppIcon name="alert" />}>
           <p className="font-semibold text-foreground">{labels.columnMapping.title}</p>
-          <p>{labels.columnMapping.body(labels[firstMissingField])}</p>
+          <p className="mt-1">{labels.columnMapping.body(labels[firstMissingField])}</p>
         </Banner>
       ) : null}
       <legend className="text-base font-semibold text-foreground">
@@ -39,21 +40,25 @@ export function StatementColumnMapping({ columns, disabled, onSeparatorChosen, o
             <option value=",">{labels.comma}</option>
             <option value=";">{labels.semicolon}</option>
           </Select>
+          {columns.separatorDetected ? (
+            <span className="flex items-center gap-1.5 text-xs font-normal text-success-ink">
+              <AppIcon name="check" aria-hidden="true" className="size-3.5 shrink-0" />
+              {labels.columnMapping.separatorDetected}
+            </span>
+          ) : null}
         </label>
         {columnFields.map((field) => {
           const isRequired = requiredFields.includes(field);
           const mappedIndex = columns.mapping[field];
-          const hint = columns.suggestedFields.includes(field)
-            ? labels.columnMapping.matchedByName
-            : isRequired && mappedIndex === undefined
-              ? labels.columnMapping.required
-              : null;
+          const isMissing = isRequired && mappedIndex === undefined;
           return (
             <label key={field} className="grid gap-1 text-sm font-medium text-foreground">
               {labels[field]}
               <Select
                 value={mappedIndex ?? ''}
-                aria-invalid={isRequired && mappedIndex === undefined ? true : undefined}
+                aria-required={isRequired || undefined}
+                data-missing={isMissing || undefined}
+                className="data-missing:border-warning-ink"
                 onChange={(event) => onColumnChosen(field, event.target.value === '' ? null : Number(event.target.value))}
               >
                 <option value="">{field === 'currency' ? labels.currencyAuto : field === 'description' ? labels.skip : labels.columnPlaceholder}</option>
@@ -61,7 +66,18 @@ export function StatementColumnMapping({ columns, disabled, onSeparatorChosen, o
                   <option key={index} value={index}>{header || index + 1}</option>
                 ))}
               </Select>
-              {hint ? <span className="text-xs font-normal text-muted">{hint}</span> : null}
+              {columns.suggestedFields.includes(field) ? (
+                <span className="flex items-center gap-1.5 text-xs font-normal text-success-ink">
+                  <AppIcon name="check" aria-hidden="true" className="size-3.5 shrink-0" />
+                  {labels.columnMapping.matchedByName}
+                </span>
+              ) : null}
+              {isMissing ? (
+                <span className="flex items-center gap-1.5 text-xs font-normal text-warning-ink">
+                  <AppIcon name="warning" aria-hidden="true" className="size-3.5 shrink-0" />
+                  {labels.columnMapping.required}
+                </span>
+              ) : null}
             </label>
           );
         })}

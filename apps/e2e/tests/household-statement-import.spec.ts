@@ -69,6 +69,7 @@ test.describe('statement import with the mock API', () => {
       await expect(alert).toContainText('Nie można użyć tego pliku');
       await expect(alert).toContainText('Plik duzy.pdf ma 5,0 MB. Limit to 5 MB.');
       await expect(page.getByRole('button', { name: 'Wybierz inny plik' })).toBeFocused();
+      await expect(page.getByRole('button', { name: /^Wybierz/ })).toHaveCount(1);
       await expect(page.getByRole('button', { name: 'Pokaż podgląd' })).toBeDisabled();
       expect(requestBodies).toHaveLength(0);
     });

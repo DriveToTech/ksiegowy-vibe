@@ -25,6 +25,8 @@ export type ReviewProblem = { kind: 'commitFailure'; code: StatementProblemCode 
 
 export interface StatementColumns {
   separator: ',' | ';';
+  /** True when the separator was read from the file, false once the user picked it. */
+  separatorDetected: boolean;
   headers: string[];
   mapping: Partial<Record<StatementColumnField, number>>;
   /** Columns that the server matched by header name, marked "Matched by column name". */
@@ -190,7 +192,7 @@ export function statementImportReducer(state: StatementImportState, action: Stat
       return { ...state, file, columns: null, problem: null };
     }
     if (action.type === 'separatorChosen') {
-      return { ...state, columns: { separator: action.separator, headers: [], mapping: {}, suggestedFields: [] }, problem: null };
+      return { ...state, columns: { separator: action.separator, separatorDetected: false, headers: [], mapping: {}, suggestedFields: [] }, problem: null };
     }
     if (action.type === 'columnChosen' && state.columns) {
       const mapping = { ...state.columns.mapping };
@@ -209,6 +211,8 @@ export function statementImportReducer(state: StatementImportState, action: Stat
     if (action.type === 'columnsRequired') {
       const columns: StatementColumns = {
         separator: action.separator,
+        // A separator the user picked stays picked when the server asks for the columns again.
+        separatorDetected: state.columns?.separatorDetected ?? true,
         headers: action.headers,
         mapping: action.suggestedMapping,
         suggestedFields: Object.keys(action.suggestedMapping) as StatementColumnField[],
