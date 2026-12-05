@@ -239,7 +239,7 @@ Light-theme values for these do not exist. They are unknown.
 In personal mode the accent is green, and green also means success, income and "on track". The rules below keep those two meanings apart.
 
 1. **Green is never the only signal for positive, income or success.**
-   - Every income amount carries a `+` sign. Every expense carries a minus sign (`−`).
+   - Every income amount carries a `+` sign. Every expense carries a minus sign (the `-` that `Intl` `pl-PL` outputs).
    - Every success state carries a text label (chip text such as "Przyjęta" or "Na dobrej drodze") or an icon with an accessible name.
    - Charts label their series in a legend and in text, not only by bar color.
 2. **The success tone must stay distinguishable from the accent.** A success chip must never look like an accent chip or a primary button.

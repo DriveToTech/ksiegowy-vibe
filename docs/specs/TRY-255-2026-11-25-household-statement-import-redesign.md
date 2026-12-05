@@ -976,7 +976,7 @@ files.
 |---|---|---|
 | `page.tsx` | Server | Fetches the data (F2) and renders `PageHeader` with "Back to ledger". With no accounts, it shows `EmptyState` with `noAccounts` and `accountsLink`. |
 | `statement-import-state.ts` | Pure TS | Types, the reducer, `defaultSelection`, `statementReviewTotals`, `statementConfirmRequest`, `statementFileProblem`, `detectStatementSeparator` and `statementImportProblem` (code to tone, copy key and actions). About 250 lines. |
-| `StatementImportFlow.tsx` | Client | `useReducer`, `readStatement()`, `commitStatement()`, the `AbortController` ref, focus moves, the step indicator, and the step 1 grid: main column, footer, then the aside. The aside renders on step 1 only. |
+| `StatementImportFlow.tsx` | Client | `useReducer`, `readStatement()`, `commitStatement()`, the `AbortController` ref, focus moves, the step indicator, and the step 1 layout: main column, aside, then the footer (a flex column on phone, a grid from `lg`). The aside renders on step 1 only. |
 | `StatementImportFooter.tsx` | Client | The action bar of every step, `sticky bottom-0` in the household scroller. One hint line and one row of actions on phone, with the primary action filling the row. |
 | `StatementFileCard.tsx` | Client | The chosen file: a file tile, the name, a meta line (size, type, account or period) and an optional action. Used by the drop zone and the review. |
 | `StatementAccountChoice.tsx` | Client | The account cards as a native radio group (`fieldset` and `legend`). Each card shows the name, the type label, the masked number and `formatMoney(balance)`. |
@@ -1099,11 +1099,18 @@ The file to delete is `ImportStatementForm.tsx`.
   - During committing, the footer line is `role="status"` (48).
   - On `done`, focus moves to the step 3 heading.
   - When the flow moves to `review`, focus moves to the step 2 heading (`tabIndex={-1}`).
-- **Focus order.** Step indicator, then the account, the drop zone actions, the footer actions (Cancel,
-  then the primary action), and the aside. The footer comes before the aside so the primary action is
-  reached before the reference panels.
+- **Focus order.** Step indicator, then the account, the drop zone actions and the footer actions (Cancel,
+  then the primary action). In the DOM the aside comes before the footer, so the footer can pin to the
+  bottom on phone. The aside has no focusable elements, so it adds no tab stop and does not change the order.
+- **Focus targets.**
   - After any step 1 preview failure, focus moves to the banner's first action ("Use CSV", "Try again",
     "Replace file").
+  - Reading: focus moves to "Przerwij odczyt", the only action left.
+  - CSV columns: the first missing column select takes focus and scrolls into view.
+  - `INVALID_COLUMN_MAPPING` (no banner actions): the first required column select, otherwise "Replace file".
+  - Saving: the step 2 heading (`preventScroll`), because `fieldset disabled` disables every button. The
+    footer `role="status"` line announces the save. A failed save returns to `review`, and the banner
+    takes focus.
   - The category picker moves focus to its search field. `NativeDialog` returns focus to the trigger
     on Escape or on close.
 - **Targets.**
@@ -1125,9 +1132,15 @@ The file to delete is `ImportStatementForm.tsx`.
     the rows if the review profiles slow.
   - Every step has a `StatementImportFooter`, `sticky bottom-0` inside `#household-content`. The
     scroller has no bottom padding, so the bar sits flush with its bottom edge.
+  - The footer also pins on a short step. The page root is `flex min-h-full flex-col` (the direct child
+    of the scroller, so `min-h-full` resolves), and the levels below it are `flex-1` flex columns. The
+    footer is `mt-auto` and carries `data-sticky-footer`; the shell's `::after` end spacer hides with
+    `has-[[data-sticky-footer]]`, so the bar is flush at the top and at the end of the scroll.
+  - The review `fieldset` is `display: contents` inside a flex `div`: Chromium does not flex a
+    fieldset's content. It still disables every control while saving.
   - On phone the review footer stays within 128 px at 390 × 844: one hint line (`line-clamp-2`), the
     "cannot import" and "unticked" lines hidden, and one row of actions.
-  - The aside (formats and recent imports) shows on step 1 only. It moves below the footer below `lg`.
+  - The aside (formats and recent imports) shows on step 1 only. Below `lg` it sits above the footer.
   - Amounts are signed (`+` on income) and coloured with `text-success-ink` or `text-error-ink`.
   - There is no horizontal scroll at 320 px.
 - **Theme.** Only Aurora token utilities are used (`bg-surface-panel`, `text-foreground-secondary`,
@@ -1235,9 +1248,13 @@ because it is the only dedicated PDF parser.
 | `parsing.body` | Szukamy pozycji, porównujemy je z rejestrem i sprawdzamy saldo. Nic jeszcze nie zapisano. |
 | `parsing.cancel` / `parsing.status` | Przerwij odczyt / Odczytywanie wyciągu… |
 | `clientRejection.title` | Nie można użyć tego pliku |
-| `clientRejection.FILE_TOO_LARGE(name, size)` | Plik {name} ma {size}. Limit to 5 MB. Wyeksportuj z banku krótszy okres albo użyj eksportu CSV – jest dużo mniejszy. |
-| `clientRejection.UNSUPPORTED_TYPE(name)` | Plik {name} nie jest plikiem PDF ani CSV. Wyeksportuj wyciąg z banku jako CSV lub PDF. |
+| `clientRejection.FILE_TOO_LARGE(name, size)` | Plik {name} ma {size}. Limit to 5 MB. |
+| `clientRejection.UNSUPPORTED_TYPE(name)` | Plik {name} nie jest plikiem PDF ani CSV. |
 | `clientRejection.MULTIPLE_FILES` | Upuść jeden plik naraz. |
+| `clientRejection.hints.FILE_TOO_LARGE` | Wyeksportuj z banku krótszy okres albo użyj eksportu CSV – jest dużo mniejszy. |
+| `clientRejection.hints.UNSUPPORTED_TYPE` | Wyeksportuj wyciąg z banku jako CSV lub PDF. |
+| `clientRejection.hints.MULTIPLE_FILES` | Wybierz jeden plik PDF lub CSV. |
+| `footer.fixColumns` | Wybierz oddzielne kolumny, aby kontynuować. |
 | `formats.title` / `formats.csv` | Co potrafimy odczytać / CSV – eksport z dowolnego banku. |
 | `formats.pdf` | PDF – musi mieć zaznaczalny tekst. Skanu ani zdjęcia papierowego wyciągu nie da się odczytać. |
 | `formats.banks` | Rozpoznajemy wyciągi PDF BNP Paribas oraz tabele z typowymi nazwami kolumn. W innych przypadkach użyj CSV. |
@@ -1255,7 +1272,7 @@ because it is the only dedicated PDF parser.
 | `review.moneyInOut(moneyIn, moneyOut)` | Wpływy {moneyIn} · wydatki {moneyOut} |
 | `review.alreadyInLedgerMeta` / `review.needCategoryMeta` / `review.nothingNewMeta` / `review.nothingToPickMeta` | Pozostawione odznaczone, bez duplikatów / Wybierz teraz albo później / Brak nowych pozycji w pliku / Nie ma czego wybierać |
 | `review.balancesAgree(opening, movements, closing)` | Salda się zgadzają: otwarcie {opening} + obroty {movements} = zamknięcie {closing}, tak jak na wyciągu. |
-| `review.balanceNotAvailable` | Kontrola salda niedostępna dla CSV. Eksport nie zawiera salda otwarcia ani zamknięcia – przed importem porównaj sumę z bankiem. |
+| `review.balanceNotAvailable` | Ten plik nie zawiera salda otwarcia ani zamknięcia, więc nie sprawdzimy salda. Przed importem porównaj sumę z bankiem. (an info `Banner`) |
 | `review.everythingInLedgerTitle` / `review.everythingInLedgerBody(count, account)` | Wszystko z tego pliku jest już w rejestrze / Wszystkie {count} płatności pasują do zapisanych na rachunku {account}. Nie ma czego dodać. |
 | `review.tabs.all` / `.new` / `.alreadyInLedger` / `.needCategory` | Wszystkie / Nowe / Już w rejestrze / Wymaga kategorii |
 | `review.categoriesSource` | Kategorie pochodzą z Twoich reguł i wcześniejszych poprawek. |
@@ -1269,6 +1286,7 @@ because it is the only dedicated PDF parser.
 | `review.invalidReason` | Nie udało się odczytać daty lub kwoty tej pozycji. |
 | `rowStatus.NEW` / `.NEEDS_CATEGORY` / `.RULE` / `.MATCHES_COMMITMENT` / `.ALREADY_IN_LEDGER` / `.INVALID` | Nowa / Nowa / Reguła / Zobowiązanie / W rejestrze / Nie do importu |
 | `categoryPicker.title` / `.search` / `.leaveForLater` / `.close` / `.empty` | Wybierz kategorię / Szukaj kategorii / Zostaw na później / Zamknij / Brak pasujących kategorii |
+| `categoryPicker.rowSummary(payee, date, amount)` | {payee} · {date} · {amount} (the picker description) |
 | `importPayments(count)` | Importuj {count} {płatność/płatności} |
 | `importing(count)` | Importujemy {count} {płatność/płatności}… |
 | `importNothing` | Nic do zaimportowania |
@@ -1278,6 +1296,7 @@ because it is the only dedicated PDF parser.
 | `done.linked(count)` | W tym {count} połączono z zaplanowanymi zobowiązaniami. |
 | `done.skipped(count)` | Pominięto {count} {pozycję/pozycje/pozycji} (odznaczone lub już w rejestrze). |
 | `done.added` / `done.skippedLabel` / `done.closingBalance` | Dodane / Pominięte / Saldo końcowe |
+| `done.skippedMeta` | Odznaczone lub już w rejestrze |
 | `done.matchesStatement` | Zgadza się z wyciągiem |
 | `done.needCategoryTitle(count)` | {count} {płatność/płatności} nadal wymaga kategorii |
 | `done.needCategoryBody` | Przypisz kategorie teraz, a koperty budżetowe od razu się zaktualizują. |
@@ -1480,8 +1499,7 @@ Recorded on 2026-11-26. None of them is fixed in this change.
 - **Category picker.** The implementation is a `NativeDialog`. The design draws a popover on desktop.
 - **DashboardShell padding.** The business `DashboardShell` scroller has the same bottom padding that made
   the household sticky footer float. Apply the household fix there when a sticky bar is added.
-- **Short steps.** On a short step (done, or a review with few rows) the footer follows the content instead
-  of sitting at the bottom of the viewport, as the design draws it.
+- **Phone review rows.** Phone review rows are about 88px (44px targets), not 60–66px.
 - **Match window.** The 5-day commitment match window is pending QA against real statements.
 - **Verification not run.** The full end-to-end suite and the real-API statement import run
   (`STATEMENT_IMPORT_E2E=true`) have not been run.

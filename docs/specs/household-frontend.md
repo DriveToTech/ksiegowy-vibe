@@ -65,8 +65,10 @@ local state: a reload starts over, and nothing is written to browser storage or 
 3. **Done.** Added (created plus linked), linked and skipped counts and the new balance. "Categorise now"
    appears when `uncategorizedCount > 0`.
 
-Every step ends with `StatementImportFooter`, a bar pinned to the bottom of the household scroller. On a
-phone it keeps one hint line and one row of actions. Count sentences come from `{ one, few, many }`
+Every step ends with `StatementImportFooter`, a bar pinned to the bottom of the household scroller, also on
+a short step (the page is a `min-h-full` flex column and the footer is `mt-auto`). Its `data-sticky-footer`
+attribute hides the shell's end spacer, so the bar is flush at the end of the scroll. On a phone it keeps
+one hint line and one row of actions, and the step 1 reference panels sit above it. Count sentences come from `{ one, few, many }`
 translation objects picked with `formatCount`, so the noun and the verb agree with the count.
 
 Default ticks: `MATCHES_COMMITMENT`, `RULE`, `NEW` and `NEEDS_CATEGORY` are ticked, `ALREADY_IN_LEDGER` is
@@ -235,7 +237,8 @@ mock state.
 
 - `apps/e2e/tests/household-statement-import.spec.ts` covers the statement import flow against the mock API.
   `household-statement-import-layout.spec.ts` covers the pinned footers, the phone footer height, tap
-  targets, reduced motion, the signed amounts and the rate limit after a manual CSV mapping. Shared
+  targets, reduced motion, the signed amounts, the status tabs at 1280px, the focus targets (reading,
+  missing CSV column, `INVALID_COLUMN_MAPPING`, saving) and the rate limit after a manual CSV mapping. Shared
   builders and mocks live in `apps/e2e/tests/fixtures/statement-import.ts`.
   Its real-API tests run only with `STATEMENT_IMPORT_E2E=true` and have not been run for this redesign.
 - `apps/e2e/tests/household-phase1-ux.spec.ts` permanently covers the Phase 1
