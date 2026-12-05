@@ -29,11 +29,11 @@ export function MetricCard({
   className,
 }: MetricCardProps) {
   return (
-    <Surface tone="inset" className={cn(compact ? 'p-4 max-sm:p-3' : 'p-5', className)}>
+    <Surface tone="inset" className={cn(compact ? 'px-4 py-3.5 max-sm:p-3' : 'p-5', className)}>
       <div className="flex items-start justify-between gap-4">
         <div className={compact ? 'space-y-1.5' : 'space-y-2'}>
           <p className={cn('text-xs font-medium uppercase text-muted', compact ? 'tracking-[0.12em] max-sm:text-[10px]' : 'tracking-[0.18em]')}>{label}</p>
-          <p className={cn('font-semibold tracking-[-0.03em]', compact ? 'text-2xl leading-8 max-sm:text-xl max-sm:leading-7' : 'text-[27px]', accentClasses[accent])}>
+          <p className={cn('font-semibold tracking-[-0.03em]', compact ? 'text-2xl leading-7 max-sm:text-xl' : 'text-[27px]', accentClasses[accent])}>
             {value}
           </p>
           {hint ? <p className={cn('text-muted', compact ? 'line-clamp-2 text-xs leading-4 max-sm:hidden' : 'text-sm')}>{hint}</p> : null}
