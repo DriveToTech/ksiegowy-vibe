@@ -104,10 +104,10 @@ export function InvestmentPositionForm({ householdId, position }: InvestmentPosi
               </button>
             ))}
           </div>
-          <p className="mt-2 text-sm text-muted">Pozycja wspólna jest widoczna domownikom, ale jej zmiany nadal może wykonać tylko właściciel.</p>
+          <p className="mt-2 text-sm text-muted">{t.household.investing.sharedVisibilityNote}</p>
         </div>
 
-        <FormField label={t.household.investing.fields.targetAllocation} htmlFor="investment-target-allocation" hint="Opcjonalne. Backend wylicza odchylenie dopiero dla kompletnej alokacji 100%. ">
+        <FormField label={t.household.investing.fields.targetAllocation} htmlFor="investment-target-allocation" hint={t.household.investing.targetAllocationHint}>
           <div className="relative max-w-xs">
             <Input id="investment-target-allocation" value={targetAllocationPercent} onChange={(event) => setTargetAllocationPercent(event.target.value)} inputMode="decimal" placeholder="0,00" className="pr-10" aria-describedby="investment-form-help investment-form-error" aria-invalid={Boolean(error)} />
             <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-muted">%</span>
@@ -117,12 +117,20 @@ export function InvestmentPositionForm({ householdId, position }: InvestmentPosi
         {error ? <p id="investment-form-error" className="sr-only">{error}</p> : null}
       </Surface>
 
-      <div data-sticky-footer className="sticky bottom-0 -mx-1 flex flex-wrap justify-end gap-3 border-t border-outline bg-background px-1 py-4 sm:static sm:border-0 sm:bg-transparent sm:px-0 sm:pt-0 sm:pb-6 lg:pb-[26px]">
-        {position && !position.archivedAt ? <Button type="button" variant="danger" onClick={archivePosition} disabled={submitting}>{t.household.investing.archive}</Button> : null}
+      {/* Archiving sits apart from the action bar, so the bar keeps one row of cancel and save on phone. */}
+      {position ? (
+        <div className="flex justify-start">
+          {position.archivedAt ? (
+            <Badge tone="warning">{t.household.investing.archived}</Badge>
+          ) : (
+            <Button type="button" variant="danger" onClick={archivePosition} disabled={submitting}>{t.household.investing.archive}</Button>
+          )}
+        </div>
+      ) : null}
+      <div data-sticky-footer className="sticky bottom-0 -mx-1 grid grid-cols-2 gap-3 border-t border-outline bg-background px-1 py-4 sm:static sm:flex sm:justify-end sm:border-0 sm:bg-transparent sm:px-0 sm:pt-0 sm:pb-6 lg:pb-[26px]">
         <Button type="button" variant="secondary" href={position ? `/household/investing/${position.id}` : '/household/investing'}>{t.household.investing.cancel}</Button>
         <Button type="submit" disabled={submitting}>{submitting ? t.household.investing.saving : t.household.investing.save}</Button>
       </div>
-      {position?.archivedAt ? <Badge tone="warning">{t.household.investing.archived}</Badge> : null}
     </form>
   );
 }

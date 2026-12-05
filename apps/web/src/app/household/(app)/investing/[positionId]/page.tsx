@@ -37,7 +37,7 @@ export default async function HouseholdInvestmentDetailPage({ params }: { params
     <div className="space-y-6">
       <PageHeader eyebrow={t.household.investing.pageTitle} eyebrowHref="/household/investing" title={position.instrument} actions={isOwner && !position.archivedAt ? <><Button href={`/household/investing/${position.id}/transactions/new`}>{t.household.investing.addTransaction}</Button><Button href={`/household/investing/${position.id}/edit`} variant="secondary">{t.household.investing.editPosition}</Button></> : null} />
       {position.archivedAt ? <div className="rounded-card border border-warning/40 bg-warning px-4 py-3 text-sm text-warning-ink">{t.household.investing.archived}</div> : null}
-      {!isOwner ? <div className="rounded-card border border-outline bg-surface-raised px-4 py-3 text-sm text-muted">Pozycja jest dostępna do podglądu. Backend wymaga właściciela dla zmian, także dla pozycji wspólnych.</div> : null}
+      {!isOwner ? <div className="rounded-card border border-outline bg-surface-raised px-4 py-3 text-sm text-muted">{t.household.investing.ownerOnlyNotice}</div> : null}
 
       <Surface className="space-y-5 p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">

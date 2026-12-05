@@ -1653,6 +1653,9 @@ export const t = {
        lastValuedAt: (date: string) => `Ostatnia wycena: ${date}`,
        positionNotFound: "Nie znaleziono pozycji inwestycyjnej lub nie masz do niej dostępu.",
        ownerOnlyEdit: "Tylko właściciel pozycji może ją zmieniać.",
+       ownerOnlyNotice: "Pozycja jest dostępna do podglądu. Zmieniać ją może tylko właściciel, także gdy jest wspólna.",
+       targetAllocationHint: "Opcjonalne. Odchylenie od celu pokażemy, gdy cele wszystkich pozycji dadzą razem 100%.",
+       sharedVisibilityNote: "Pozycja wspólna jest widoczna domownikom, ale zmieniać ją może tylko właściciel.",
        ownerOnlyTransaction: "Tylko właściciel pozycji może rejestrować jej operacje.",
      },
      reports: {
