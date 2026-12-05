@@ -485,18 +485,20 @@ test.describe('statement import with the mock API', () => {
 test.describe('statement import with the real API', () => {
   test.skip(!isRealApiRun, 'Requires the real API, PostgreSQL and Poppler (STATEMENT_IMPORT_E2E=true)');
 
-  test.beforeEach(async ({ page }) => {
+  const signToken = (claims: Record<string, unknown>, secret: string) => {
     const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
-    const claims = {
+    const unsigned = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({
       sub: 'statement-import-browser-user',
       email: 'statement-import-browser@example.test',
       name: 'Statement Import',
       companies: [],
-      exp: Math.floor(Date.now() / 1000) + 300,
-    };
-    const unsigned = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode(claims)}`;
-    const signature = createHmac('sha256', 'statement-import-browser-signing-secret').update(unsigned).digest('base64url');
-    const token = `${unsigned}.${signature}`;
+      ...claims,
+    })}`;
+    return `${unsigned}.${createHmac('sha256', secret).update(unsigned).digest('base64url')}`;
+  };
+
+  test.beforeEach(async ({ page }) => {
+    const token = signToken({ exp: Math.floor(Date.now() / 1000) + 300 }, 'statement-import-browser-signing-secret');
     const headers = { Authorization: `Bearer ${token}` };
     const householdResponse = await page.request.post(`${apiUrl}/households`, { headers, data: { name: 'Dom testowy importu' } });
     expect(householdResponse.status(), await householdResponse.text()).toBe(201);
@@ -560,6 +562,26 @@ test.describe('statement import with the real API', () => {
     await expect(page.getByRole('heading', { name: 'Dodano 2 płatności' })).toBeVisible();
     await expect(page.getByText('Saldo rachunku Rachunek do importu wynosi teraz 107,50 zł.')).toBeVisible();
     await expect(page.getByText('Zgadza się z wyciągiem')).toBeVisible();
+  });
+
+  test('renews an expired access token through the web refresh route against the origin-guarded API', async ({ page }) => {
+    const now = Math.floor(Date.now() / 1000);
+    const expiredAccessToken = signToken({ exp: now - 60 }, 'statement-import-browser-signing-secret');
+    await page.context().addCookies([
+      { name: 'auth_token', value: expiredAccessToken, domain: 'localhost', path: '/' },
+      { name: 'refresh_token', value: signToken({ tokenType: 'refresh', exp: now + 300 }, 'statement-import-browser-refresh-secret'), domain: 'localhost', path: '/' },
+    ]);
+    const refreshResponse = page.waitForResponse((response) => response.url().includes('/api/session/refresh'));
+
+    await page.goto(importPath);
+
+    expect((await refreshResponse).headers()['location']).toBe('http://localhost:3200/household');
+    await expect(page).toHaveURL('/household');
+    const accessCookie = (await page.context().cookies()).find((cookie) => cookie.name === 'auth_token');
+    expect(accessCookie?.value).toBeTruthy();
+    expect(accessCookie?.value).not.toBe(expiredAccessToken);
+    await page.goto(importPath);
+    await expect(page.getByRole('radio', { name: /Rachunek do importu/ })).toBeVisible();
   });
 
   test('lists the confirmed import after a reload', async ({ page }) => {

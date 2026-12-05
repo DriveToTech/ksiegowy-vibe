@@ -65,6 +65,8 @@ export default defineConfig({
       timeout: 300_000,
       env: {
         NEXT_DIST_DIR: isVisualRegression ? '.next-visual' : '.next',
+        // Equals the API's CORS_ORIGIN: the web server sends it as Origin on its own calls to the API.
+        APP_URL: `http://localhost:${e2eAppPort}`,
         API_URL: `http://localhost:${e2eApiPort}`,
         NEXT_PUBLIC_API_URL: `http://localhost:${e2eApiPort}`,
       },
