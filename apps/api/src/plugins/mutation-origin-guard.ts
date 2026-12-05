@@ -24,6 +24,14 @@ export const getConfiguredOrigin = (): string => {
     throw new Error('CORS_ORIGIN must be one explicit HTTP(S) origin');
   }
 
+  // The web server sends its APP_URL origin as Origin on session refresh and
+  // logout; a mismatch would make the guard reject them, silently breaking
+  // logout and logging everyone out when the access token expires.
+  const appUrl = process.env['APP_URL'];
+  if (appUrl && URL.parse(appUrl)?.origin !== configuredOrigin) {
+    throw new Error(`APP_URL origin must equal CORS_ORIGIN (${configuredOrigin}), got "${appUrl}"`);
+  }
+
   return configuredOrigin;
 };
 

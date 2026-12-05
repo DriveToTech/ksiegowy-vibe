@@ -17,6 +17,24 @@ describe('corsPlugin()', () => {
   });
 
   it.each([
+    ['a different origin', 'https://other.example'],
+    ['a different scheme', 'http://app.example'],
+    ['an unparsable value', 'not a url']
+  ])('refuses to start when APP_URL (%s) does not match CORS_ORIGIN',async (_case, appUrl) => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('CORS_ORIGIN', 'https://app.example');
+    vi.stubEnv('APP_URL', appUrl);
+    await expect(Fastify().register(corsPlugin).ready()).rejects.toThrow(`APP_URL origin must equal CORS_ORIGIN (https://app.example), got "${appUrl}"`);
+  });
+
+  it('starts when the APP_URL origin equals CORS_ORIGIN', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('CORS_ORIGIN', 'https://app.example');
+    vi.stubEnv('APP_URL', 'https://app.example/');
+    await expect(Fastify().register(corsPlugin).ready()).resolves.toBeDefined();
+  });
+
+  it.each([
     ['empty', ''],
     ['missing', undefined]
   ])('keeps the localhost fallback outside production with %s CORS_ORIGIN', async (_case, origin) => {
