@@ -1070,6 +1070,7 @@ export const t = {
           fixFile: "Użyj CSV albo zamień plik, aby kontynuować.",
           tryAgain: "Spróbuj ponownie za chwilę albo zamień plik.",
           replaceFile: "Zamień plik, aby kontynuować.",
+          fixColumns: "Wybierz oddzielne kolumny, aby kontynuować.",
           chooseColumn: (column: string) => `Wybierz kolumnę „${column}”, aby kontynuować.`,
           locked: "Rachunek i plik są zablokowane podczas odczytu.",
           willBeAdded: {
@@ -1103,10 +1104,14 @@ export const t = {
         },
         clientRejection: {
           title: "Nie można użyć tego pliku",
-          FILE_TOO_LARGE: (name: string, size: string) =>
-            `Plik ${name} ma ${size}. Limit to 5 MB. Wyeksportuj z banku krótszy okres albo użyj eksportu CSV – jest dużo mniejszy.`,
-          UNSUPPORTED_TYPE: (name: string) => `Plik ${name} nie jest plikiem PDF ani CSV. Wyeksportuj wyciąg z banku jako CSV lub PDF.`,
+          FILE_TOO_LARGE: (name: string, size: string) => `Plik ${name} ma ${size}. Limit to 5 MB.`,
+          UNSUPPORTED_TYPE: (name: string) => `Plik ${name} nie jest plikiem PDF ani CSV.`,
           MULTIPLE_FILES: "Upuść jeden plik naraz.",
+          hints: {
+            FILE_TOO_LARGE: "Wyeksportuj z banku krótszy okres albo użyj eksportu CSV – jest dużo mniejszy.",
+            UNSUPPORTED_TYPE: "Wyeksportuj wyciąg z banku jako CSV lub PDF.",
+            MULTIPLE_FILES: "Wybierz jeden plik PDF lub CSV.",
+          },
         },
         formats: {
           title: "Co potrafimy odczytać",

@@ -1,6 +1,6 @@
 import type { SVGProps } from 'react';
 
-type IconName = 'overview' | 'outgoing' | 'incoming' | 'contractors' | 'compliance' | 'settings' | 'more' | 'upload' | 'assistant' | 'householdHome' | 'householdLedger' | 'householdBudget' | 'householdCommitments' | 'householdGoals' | 'householdInvesting' | 'householdReports' | 'householdMore' | 'add' | 'file' | 'fileError' | 'alert' | 'warning' | 'check' | 'close';
+type IconName = 'overview' | 'outgoing' | 'incoming' | 'contractors' | 'compliance' | 'settings' | 'more' | 'upload' | 'assistant' | 'householdHome' | 'householdLedger' | 'householdBudget' | 'householdCommitments' | 'householdGoals' | 'householdInvesting' | 'householdReports' | 'householdMore' | 'add' | 'file' | 'fileError' | 'alert' | 'clock' | 'warning' | 'check' | 'close';
 
 interface AppIconProps extends SVGProps<SVGSVGElement> {
   name: IconName;
@@ -170,6 +170,13 @@ export function AppIcon({ name, ...props }: AppIconProps) {
           <circle cx="12" cy="12" r="8.5" />
           <path d="M12 7.5v5.5" />
           <circle cx="12" cy="16.5" r="0.6" fill="currentColor" />
+        </svg>
+      );
+    case 'clock':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" {...props}>
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M12 7.5V12l3 2" />
         </svg>
       );
     case 'warning':

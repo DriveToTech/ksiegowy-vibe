@@ -151,6 +151,7 @@ export function StatementImportFlow({ householdId, accounts, categories, aside }
     if (state.problem?.kind === 'previewFailure') {
       const { actions } = statementImportProblem(state.problem.code);
       footerHint = actions.includes('useCsv') ? labels.footer.fixFile : actions.includes('tryAgain') ? labels.footer.tryAgain : labels.footer.replaceFile;
+      if (state.problem.code === 'INVALID_COLUMN_MAPPING' && state.columns) footerHint = labels.footer.fixColumns;
     }
   }
 

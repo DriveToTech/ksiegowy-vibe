@@ -205,6 +205,7 @@ test.describe('statement import layout', () => {
 
     const progressBar = page.getByRole('progressbar', { name: 'Postęp odczytu' });
     await expect(progressBar).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Przerwij odczyt' })).toBeFocused();
     expect(await progressBar.locator('div').evaluate((fill) => getComputedStyle(fill).animationName)).toBe('none');
   });
 
@@ -223,6 +224,7 @@ test.describe('statement import layout', () => {
 
     await expect(problemBanner(page)).toContainText('Zbyt wiele prób');
     await expect(page.getByRole('button', { name: 'Spróbuj ponownie' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Zamień plik' })).toBeVisible();
     await expect(page.getByRole('combobox', { name: /^Kontrahent/ })).toHaveValue('2');
     await expect(page.locator('footer').filter({ hasText: 'Spróbuj ponownie za chwilę albo zamień plik.' })).toBeVisible();
     await expect(page.locator('footer').getByText(/CSV/)).toHaveCount(0);
@@ -232,5 +234,37 @@ test.describe('statement import layout', () => {
 
     await expect(page.getByRole('heading', { name: 'Przegląd' })).toBeFocused();
     expect(requestBodies[2]).toMatch(/name="payee"\r\n\r\n2\r\n/);
+  });
+
+  for (const viewport of viewports) {
+    test(`focuses the first missing CSV column on ${viewport.name}`, async ({ authenticatedHouseholdOwnerPage: page }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await mockPreview(page, [(route) => respondWithJson(route, 200, statementHeadersBuilder().suggestedMapping({ date: 0, amount: 1 }).build())]);
+      await page.goto(importPath);
+      await chooseStatementFile(page, csvFile());
+
+      await page.getByRole('button', { name: 'Pokaż podgląd' }).click();
+
+      const payeeColumn = page.getByRole('combobox', { name: /^Kontrahent/ });
+      await expect(payeeColumn).toBeFocused();
+      if (viewport.name === 'phone') await expect(payeeColumn).toBeInViewport();
+    });
+  }
+
+  test('focuses the first column and keeps "Zamień plik" after INVALID_COLUMN_MAPPING', async ({ authenticatedHouseholdOwnerPage: page }) => {
+    await mockPreview(page, [
+      (route) => respondWithJson(route, 200, statementHeadersBuilder().suggestedMapping({ date: 0, amount: 1 }).build()),
+      (route) => respondWithError(route, 400, 'INVALID_COLUMN_MAPPING'),
+    ]);
+    await page.goto(importPath);
+    await chooseStatementFile(page, csvFile());
+    await page.getByRole('button', { name: 'Pokaż podgląd' }).click();
+    await page.getByRole('combobox', { name: /^Kontrahent/ }).selectOption('0');
+
+    await page.getByRole('button', { name: 'Pokaż podgląd' }).click();
+
+    await expect(page.getByRole('combobox', { name: /^Data/ })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Zamień plik' })).toBeVisible();
+    await expect(page.locator(stickyFooter)).toContainText('Wybierz oddzielne kolumny, aby kontynuować.');
   });
 });

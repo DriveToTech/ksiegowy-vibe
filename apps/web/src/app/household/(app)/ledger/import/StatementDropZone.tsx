@@ -43,13 +43,27 @@ export function StatementDropZone({
 }: StatementDropZoneProps) {
   const zoneReference = useRef<HTMLDivElement>(null);
   const inputReference = useRef<HTMLInputElement>(null);
+  const cancelReadingReference = useRef<HTMLButtonElement>(null);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const rejectionMessageId = useId();
+  const rejectionHintId = useId();
 
-  // After any problem, focus moves to its first action: "Choose another file", "Use CSV" or "Try again".
+  // After any problem, focus moves to its first action ("Choose another file", "Use CSV" or "Try again"). A problem
+  // without actions is fixed in the columns, so the first required column takes focus, or else "Replace file".
+  // The column mapping's own effect runs first; when nothing is missing it does nothing, and this one wins.
   useEffect(() => {
-    if (problem) zoneReference.current?.querySelector<HTMLElement>('[data-statement-problem-action]')?.focus();
+    if (!problem) return;
+    const zone = zoneReference.current;
+    (
+      zone?.querySelector<HTMLElement>('[data-statement-problem-action]') ??
+      zone?.querySelector<HTMLElement>('select[aria-required]') ??
+      zone?.querySelector<HTMLElement>('[data-statement-replace-file]')
+    )?.focus();
   }, [problem]);
+  // While reading, cancelling is the only action left, so focus does not fall to the page.
+  useEffect(() => {
+    if (isParsing) cancelReadingReference.current?.focus();
+  }, [isParsing]);
 
   const openFilePicker = (accept: string) => {
     if (!inputReference.current) return;
@@ -81,8 +95,12 @@ export function StatementDropZone({
 
   const previewProblem = problem?.kind === 'previewFailure' ? statementImportProblem(problem.code) : null;
   const fileMeta = file ? labels.fileCard(formatFileSize(file.size), file.name.toLowerCase().endsWith('.pdf') ? 'PDF' : 'CSV', accountName) : '';
+  // The card offers "Replace file" unless the banner already offers a way to another file.
+  const problemOffersFile = previewProblem?.actions.some((action) => action === 'replaceFile' || action === 'chooseAnotherFile' || action === 'useCsv') ?? false;
   const replaceButton = (
-    <Button variant="secondary" size="sm" onClick={() => handleProblemAction('replaceFile')}>{labels.replaceFile}</Button>
+    <Button variant="secondary" size="sm" data-statement-replace-file onClick={() => handleProblemAction('replaceFile')}>
+      {labels.replaceFile}
+    </Button>
   );
 
   let zoneTone = isDraggingOver ? 'border-dashed border-primary bg-primary-soft' : 'border-dashed border-outline-control';
@@ -98,7 +116,11 @@ export function StatementDropZone({
         <StatementFileCard
           fileName={file.name}
           meta={fileMeta}
-          action={<Button variant="secondary" size="sm" onClick={onCancelReading}>{labels.parsing.cancel}</Button>}
+          action={
+            <Button ref={cancelReadingReference} variant="secondary" size="sm" onClick={onCancelReading}>
+              {labels.parsing.cancel}
+            </Button>
+          }
         />
         <p role="status" className="sr-only">{labels.parsing.status}</p>
         <div className="flex items-center gap-2.5">
@@ -129,8 +151,9 @@ export function StatementDropZone({
             <AppIcon name="alert" aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             <span>{messages[problem.reason]}</span>
           </p>
+          <p id={rejectionHintId} className="text-sm text-foreground-secondary">{labels.clientRejection.hints[problem.reason]}</p>
         </div>
-        <Button aria-describedby={rejectionMessageId} data-statement-problem-action="chooseAnotherFile" onClick={() => handleProblemAction('chooseAnotherFile')}>
+        <Button aria-describedby={`${rejectionMessageId} ${rejectionHintId}`} data-statement-problem-action="chooseAnotherFile" onClick={() => handleProblemAction('chooseAnotherFile')}>
           {labels.chooseAnotherFile}
         </Button>
       </div>
@@ -140,6 +163,7 @@ export function StatementDropZone({
       <div className="space-y-4">
         {previewProblem ? (
           <StatementProblemBanner
+            code={previewProblem.code}
             tone={previewProblem.tone}
             title={previewProblem.title}
             body={`${previewProblem.body} ${labels.nothingSaved}`}
@@ -147,7 +171,7 @@ export function StatementDropZone({
             onAction={handleProblemAction}
           />
         ) : null}
-        <StatementFileCard fileName={file.name} meta={fileMeta} action={previewProblem ? undefined : replaceButton} />
+        <StatementFileCard fileName={file.name} meta={fileMeta} action={problemOffersFile ? undefined : replaceButton} />
         {columnMapping}
       </div>
     );

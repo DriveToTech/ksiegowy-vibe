@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { Banner } from '../../../../../components/molecules/Banner';
 import { Select } from '../../../../../components/atoms/Select';
 import { AppIcon } from '../../../../../components/icons/AppIcon';
@@ -20,10 +21,19 @@ interface StatementColumnMappingProps {
 
 /** The manual mapping fallback. Columns the server matched by name are pre-filled and marked. */
 export function StatementColumnMapping({ columns, disabled, onSeparatorChosen, onColumnChosen }: StatementColumnMappingProps) {
+  const fieldsetReference = useRef<HTMLFieldSetElement>(null);
   const firstMissingField = requiredFields.find((field) => columns.mapping[field] === undefined);
 
+  // The mapping mounts again after every read, so on mount the first missing column takes focus. Coming back from
+  // the review every column is mapped, so nothing is focused.
+  useEffect(() => {
+    const missingSelect = fieldsetReference.current?.querySelector<HTMLSelectElement>('select[data-missing]');
+    missingSelect?.focus({ preventScroll: true });
+    missingSelect?.scrollIntoView({ block: 'center' });
+  }, []);
+
   return (
-    <fieldset disabled={disabled} className="space-y-4">
+    <fieldset ref={fieldsetReference} disabled={disabled} className="space-y-4">
       {firstMissingField ? (
         <Banner tone="warning" role="status" icon={<AppIcon name="alert" />}>
           <p className="font-semibold text-foreground">{labels.columnMapping.title}</p>

@@ -85,6 +85,7 @@ export function StatementReview({
         {/* A refused save sits on top, so it is the first thing read after focus moves to it. */}
         {problem ? (
           <StatementProblemBanner
+            code={problem.code}
             tone={problem.tone}
             title={problem.title}
             body={problem.body}
