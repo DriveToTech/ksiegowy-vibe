@@ -51,14 +51,19 @@ export function StatementDropZone({
   // After any problem, focus moves to its first action ("Choose another file", "Use CSV" or "Try again"). A problem
   // without actions is fixed in the columns, so the first required column takes focus, or else "Replace file".
   // The column mapping's own effect runs first; when nothing is missing it does nothing, and this one wins.
+  // A required column sits below the banner, so on phone the banner is scrolled into view first and the column is
+  // focused without scrolling it away again.
   useEffect(() => {
     if (!problem) return;
     const zone = zoneReference.current;
-    (
-      zone?.querySelector<HTMLElement>('[data-statement-problem-action]') ??
-      zone?.querySelector<HTMLElement>('select[aria-required]') ??
-      zone?.querySelector<HTMLElement>('[data-statement-replace-file]')
-    )?.focus();
+    const problemAction = zone?.querySelector<HTMLElement>('[data-statement-problem-action]');
+    const requiredColumn = zone?.querySelector<HTMLElement>('select[aria-required]');
+    if (problemAction || !requiredColumn) {
+      (problemAction ?? zone?.querySelector<HTMLElement>('[data-statement-replace-file]'))?.focus();
+      return;
+    }
+    zone?.querySelector('[data-statement-problem-banner]')?.scrollIntoView({ block: 'start' });
+    requiredColumn.focus({ preventScroll: true });
   }, [problem]);
   // While reading, cancelling is the only action left, so focus does not fall to the page.
   useEffect(() => {

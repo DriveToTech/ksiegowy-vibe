@@ -34,7 +34,7 @@ export function StatementProblemBanner({ code, tone, title, body, actions, onAct
   const bannerId = useId();
 
   return (
-    <div ref={bannerRef} tabIndex={-1} className="outline-none">
+    <div ref={bannerRef} tabIndex={-1} data-statement-problem-banner className="outline-none">
       <Banner id={bannerId} tone={tone} icon={<AppIcon name={code === 'IMPORT_EXPIRED' ? 'clock' : tone === 'error' ? 'alert' : 'warning'} />}>
         <p className="font-semibold text-foreground">{title}</p>
         <p className="mt-1">{body}</p>
