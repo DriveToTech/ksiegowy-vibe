@@ -20,7 +20,7 @@ export default async function ImportStatementPage() {
   ]);
 
   return (
-    <div className="space-y-6">
+    <div className="flex min-h-full flex-col gap-6">
       <PageHeader
         eyebrow={t.household.ledger.pageEyebrow}
         title={t.household.ledger.importStatement}

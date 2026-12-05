@@ -30,7 +30,7 @@ export function StatementImportDone({ state, accountName, headingRef }: Statemen
   const categoriseNowHref = `/household/ledger?accountId=${encodeURIComponent(accountId)}&importBatchId=${encodeURIComponent(receipt.importBatchId)}&uncategorized=true`;
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-1 flex-col gap-6">
       <div className="mx-auto max-w-3xl space-y-5">
         <div className="flex flex-col items-center gap-1 text-center">
           <span aria-hidden="true" className="mb-3 flex size-16 items-center justify-center rounded-full border border-success-border bg-success text-success-ink">
@@ -76,7 +76,7 @@ export function StatementImportDone({ state, accountName, headingRef }: Statemen
         )}
       </div>
 
-      <StatementImportFooter hint={labels.done.importedFrom(state.fileName, accountName)}>
+      <StatementImportFooter hint={<span className="max-sm:hidden">{labels.done.importedFrom(state.fileName, accountName)}</span>}>
         <Button href={`/household/ledger?accountId=${encodeURIComponent(accountId)}`}>{labels.backToLedger}</Button>
       </StatementImportFooter>
     </div>

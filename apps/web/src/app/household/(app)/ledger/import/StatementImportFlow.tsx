@@ -155,11 +155,12 @@ export function StatementImportFlow({ householdId, accounts, categories, aside }
   }
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-1 flex-col gap-6">
       <ClearanceStepper steps={steps} doneSuffix={labels.steps.doneSuffix} phoneProgress={labels.steps.phoneProgress(currentStep, steps[currentStep - 1].label)} />
       {isChoosing ? (
-        // Source order is main column, footer, aside: on phone the primary action comes before the reference panels.
-        <div className="grid gap-4.5 lg:grid-cols-[minmax(0,1fr)_340px]">
+        // Source order is main column, aside, footer. The aside has no focusable elements, so the order changes nothing
+        // for the keyboard. The footer comes last so it can pin to the bottom on phone.
+        <div className="flex flex-1 flex-col gap-4.5 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[1fr_auto]">
           <div className="min-w-0 space-y-4.5 lg:col-start-1 lg:row-start-1">
             <StatementAccountChoice
               accounts={accounts}
@@ -196,6 +197,7 @@ export function StatementImportFlow({ householdId, accounts, categories, aside }
               onProblemAction={handleProblemAction}
             />
           </div>
+          <aside className="min-w-0 space-y-4.5 lg:col-start-2 lg:row-start-1 lg:self-start">{aside}</aside>
           <StatementImportFooter hint={footerHint}>
             <Button variant="ghost" href="/household/ledger">{t.household.transactionForm.cancel}</Button>
             <Button
@@ -207,7 +209,6 @@ export function StatementImportFlow({ householdId, accounts, categories, aside }
               {state.phase === 'parsing' ? labels.parsing.button : labels.preview}
             </Button>
           </StatementImportFooter>
-          <aside className="min-w-0 space-y-4.5 lg:col-start-2 lg:row-start-1 lg:self-start">{aside}</aside>
         </div>
       ) : null}
       {state.phase === 'review' || state.phase === 'committing' ? (

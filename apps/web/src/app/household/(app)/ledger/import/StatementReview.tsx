@@ -77,147 +77,150 @@ export function StatementReview({
   else if (totals.willBeAdded === 0) footerText = labels.footer.nothingToImport;
 
   return (
-    <fieldset disabled={isCommitting} className="min-w-0 space-y-5">
-      <h2 ref={headingRef} tabIndex={-1} className="text-xl font-semibold tracking-tight text-foreground outline-none">{labels.steps.review}</h2>
+    <div className="flex flex-1 flex-col gap-5">
+      {/* Chromium does not flex a fieldset's content, so the fieldset is `contents` and only disables. */}
+      <fieldset disabled={isCommitting} className="contents">
+        <h2 ref={headingRef} tabIndex={-1} className="text-xl font-semibold tracking-tight text-foreground outline-none">{labels.steps.review}</h2>
 
-      {/* A refused save sits on top, so it is the first thing read after focus moves to it. */}
-      {problem ? (
-        <StatementProblemBanner
-          tone={problem.tone}
-          title={problem.title}
-          body={problem.body}
-          actions={problem.actions}
-          bannerRef={bannerRef}
-          onAction={onProblemAction}
-        />
-      ) : null}
-
-      <div className="rounded-card border border-outline bg-surface-panel p-4">
-        <StatementFileCard
-          fileName={state.file.name}
-          meta={`${labels.review.fileMeta(formatFileSize(state.file.size), accountName, period)}${
-            state.columns && state.columns.suggestedFields.length > 0 ? ` · ${labels.review.matchedByName}` : ''
-          }`}
-          action={<Button variant="secondary" size="sm" onClick={onReplace}>{labels.replaceFile}</Button>}
-        />
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <MetricCard
-          label={labels.review.rowsRead}
-          value={String(totals.rowsRead)}
-          hint={totals.cannotImport > 0 ? labels.review.cannotImportMeta(totals.cannotImport) : undefined}
-        />
-        <MetricCard
-          label={labels.review.willBeAdded}
-          value={String(totals.willBeAdded)}
-          hint={labels.review.moneyInOut(formatMoney(totals.moneyIn / 100), formatMoney(totals.moneyOut / 100))}
-          accent="primary"
-        />
-        <MetricCard
-          label={labels.review.alreadyInLedger}
-          value={String(totals.alreadyInLedger)}
-          hint={labels.review.alreadyInLedgerMeta}
-        />
-        <MetricCard
-          label={labels.review.needCategory}
-          value={String(totals.needCategory)}
-          hint={totals.willBeAdded === 0 ? labels.review.nothingToPickMeta : labels.review.needCategoryMeta}
-          accent={totals.needCategory > 0 ? 'warning' : 'default'}
-        />
-      </div>
-
-      {reconciliation ? (
-        <Banner tone="success" icon={<AppIcon name="check" />}>
-          {labels.review.balancesAgree(
-            formatMoney(reconciliation.openingBalance),
-            formatMoney(Math.round((Number(reconciliation.closingBalance) - Number(reconciliation.openingBalance)) * 100) / 100),
-            formatMoney(reconciliation.closingBalance),
-          )}
-        </Banner>
-      ) : (
-        <p className="text-sm text-foreground-secondary">{labels.review.balanceNotAvailable}</p>
-      )}
-
-      {allAlreadyInLedger ? (
-        <Banner tone="info" icon={<AppIcon name="alert" />}>
-          <p className="font-semibold text-foreground">{labels.review.everythingInLedgerTitle}</p>
-          <p className="mt-1">{formatCount(totals.alreadyInLedger, labels.review.everythingInLedgerBody)(totals.alreadyInLedger, accountName)}</p>
-          <Button variant="secondary" className="mt-3" onClick={onReplace}>{labels.replaceFile}</Button>
-        </Banner>
-      ) : null}
-
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <SegmentedControl
-          label={labels.review.columns.status}
-          options={tabs.map((tabName) => ({ value: tabName, label: `${labels.review.tabs[tabName]} (${totals.tabs[tabName]})` }))}
-          value={tab}
-          onChange={setTab}
-          className="self-start"
-        />
-        <p className="text-sm text-foreground-secondary">{labels.review.categoriesSource}</p>
-      </div>
-
-      {tabRows.length === 0 ? (
-        <EmptyState
-          title={labels.review.noNewTitle}
-          description={formatCount(totals.rowsRead, labels.review.noNewBody)(totals.rowsRead, accountName)}
-          action={<Button variant="secondary" onClick={() => setTab('all')}>{labels.review.showAll(totals.rowsRead)}</Button>}
-        />
-      ) : (
-        <>
-          <StatementReviewTable
-            rows={tabRows}
-            selection={selection}
-            categoryPicks={categoryPicks}
-            categoryNames={categoryNames}
-            disabled={isCommitting}
-            onToggle={onToggle}
-            onOpenPicker={setPickerRowIndex}
+        {/* A refused save sits on top, so it is the first thing read after focus moves to it. */}
+        {problem ? (
+          <StatementProblemBanner
+            tone={problem.tone}
+            title={problem.title}
+            body={problem.body}
+            actions={problem.actions}
+            bannerRef={bannerRef}
+            onAction={onProblemAction}
           />
-          <StatementReviewList
-            rows={tabRows}
-            selection={selection}
-            categoryPicks={categoryPicks}
-            categoryNames={categoryNames}
-            disabled={isCommitting}
-            onToggle={onToggle}
-            onOpenPicker={setPickerRowIndex}
+        ) : null}
+
+        <div className="rounded-card border border-outline bg-surface-panel p-4">
+          <StatementFileCard
+            fileName={state.file.name}
+            meta={`${labels.review.fileMeta(formatFileSize(state.file.size), accountName, period)}${
+              state.columns && state.columns.suggestedFields.length > 0 ? ` · ${labels.review.matchedByName}` : ''
+            }`}
+            action={<Button variant="secondary" size="sm" onClick={onReplace}>{labels.replaceFile}</Button>}
           />
-          <p className="font-mono text-xs uppercase tracking-[0.08em] text-muted">{labels.review.shownCount(tabRows.length, totals.rowsRead)}</p>
-        </>
-      )}
+        </div>
 
-      <StatementImportFooter
-        hint={
-          <div className="space-y-1">
-            <p role={isCommitting ? 'status' : undefined} className="line-clamp-2">{footerText}</p>
-            {/* On phone the metrics and the list already say this, so the bar keeps one line. */}
-            {totals.cannotImport > 0 ? <p className="max-sm:hidden">{labels.footer.cannotImport(totals.cannotImport)}</p> : null}
-            {notImported > 0 ? <p className="max-sm:hidden">{formatCount(notImported, labels.footer.unticked)(notImported)}</p> : null}
-          </div>
-        }
-      >
-        <Button variant="ghost" onClick={onBack}>{labels.back}</Button>
-        <Button onClick={onCommit} disabled={totals.willBeAdded === 0 || problem?.blocking === true} loading={isCommitting}>
-          {isCommitting
-            ? labels.importing(totals.willBeAdded, payment(totals.willBeAdded))
-            : totals.willBeAdded === 0
-              ? labels.importNothing
-              : labels.importPayments(totals.willBeAdded, payment(totals.willBeAdded))}
-        </Button>
-      </StatementImportFooter>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <MetricCard
+            label={labels.review.rowsRead}
+            value={String(totals.rowsRead)}
+            hint={totals.cannotImport > 0 ? labels.review.cannotImportMeta(totals.cannotImport) : undefined}
+          />
+          <MetricCard
+            label={labels.review.willBeAdded}
+            value={String(totals.willBeAdded)}
+            hint={labels.review.moneyInOut(formatMoney(totals.moneyIn / 100), formatMoney(totals.moneyOut / 100))}
+            accent="primary"
+          />
+          <MetricCard
+            label={labels.review.alreadyInLedger}
+            value={String(totals.alreadyInLedger)}
+            hint={labels.review.alreadyInLedgerMeta}
+          />
+          <MetricCard
+            label={labels.review.needCategory}
+            value={String(totals.needCategory)}
+            hint={totals.willBeAdded === 0 ? labels.review.nothingToPickMeta : labels.review.needCategoryMeta}
+            accent={totals.needCategory > 0 ? 'warning' : 'default'}
+          />
+        </div>
 
-      <StatementCategoryPicker
-        payee={pickerRow?.payee ?? null}
-        categories={categories}
-        currentCategoryId={pickerCategoryId}
-        onPick={(categoryId) => {
-          if (pickerRowIndex !== null) onCategoryPicked(pickerRowIndex, categoryId);
-          setPickerRowIndex(null);
-        }}
-        onClose={() => setPickerRowIndex(null)}
-      />
-    </fieldset>
+        {reconciliation ? (
+          <Banner tone="success" icon={<AppIcon name="check" />}>
+            {labels.review.balancesAgree(
+              formatMoney(reconciliation.openingBalance),
+              formatMoney(Math.round((Number(reconciliation.closingBalance) - Number(reconciliation.openingBalance)) * 100) / 100),
+              formatMoney(reconciliation.closingBalance),
+            )}
+          </Banner>
+        ) : (
+          <p className="text-sm text-foreground-secondary">{labels.review.balanceNotAvailable}</p>
+        )}
+
+        {allAlreadyInLedger ? (
+          <Banner tone="info" icon={<AppIcon name="alert" />}>
+            <p className="font-semibold text-foreground">{labels.review.everythingInLedgerTitle}</p>
+            <p className="mt-1">{formatCount(totals.alreadyInLedger, labels.review.everythingInLedgerBody)(totals.alreadyInLedger, accountName)}</p>
+            <Button variant="secondary" className="mt-3" onClick={onReplace}>{labels.replaceFile}</Button>
+          </Banner>
+        ) : null}
+
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <SegmentedControl
+            label={labels.review.columns.status}
+            options={tabs.map((tabName) => ({ value: tabName, label: `${labels.review.tabs[tabName]} (${totals.tabs[tabName]})` }))}
+            value={tab}
+            onChange={setTab}
+            className="self-start"
+          />
+          <p className="text-sm text-foreground-secondary">{labels.review.categoriesSource}</p>
+        </div>
+
+        {tabRows.length === 0 ? (
+          <EmptyState
+            title={labels.review.noNewTitle}
+            description={formatCount(totals.rowsRead, labels.review.noNewBody)(totals.rowsRead, accountName)}
+            action={<Button variant="secondary" onClick={() => setTab('all')}>{labels.review.showAll(totals.rowsRead)}</Button>}
+          />
+        ) : (
+          <>
+            <StatementReviewTable
+              rows={tabRows}
+              selection={selection}
+              categoryPicks={categoryPicks}
+              categoryNames={categoryNames}
+              disabled={isCommitting}
+              onToggle={onToggle}
+              onOpenPicker={setPickerRowIndex}
+            />
+            <StatementReviewList
+              rows={tabRows}
+              selection={selection}
+              categoryPicks={categoryPicks}
+              categoryNames={categoryNames}
+              disabled={isCommitting}
+              onToggle={onToggle}
+              onOpenPicker={setPickerRowIndex}
+            />
+            <p className="font-mono text-xs uppercase tracking-[0.08em] text-muted">{labels.review.shownCount(tabRows.length, totals.rowsRead)}</p>
+          </>
+        )}
+
+        <StatementImportFooter
+          hint={
+            <div className="space-y-1">
+              <p role={isCommitting ? 'status' : undefined} className="line-clamp-2">{footerText}</p>
+              {/* On phone the metrics and the list already say this, so the bar keeps one line. */}
+              {totals.cannotImport > 0 ? <p className="max-sm:hidden">{labels.footer.cannotImport(totals.cannotImport)}</p> : null}
+              {notImported > 0 ? <p className="max-sm:hidden">{formatCount(notImported, labels.footer.unticked)(notImported)}</p> : null}
+            </div>
+          }
+        >
+          <Button variant="ghost" onClick={onBack}>{labels.back}</Button>
+          <Button onClick={onCommit} disabled={totals.willBeAdded === 0 || problem?.blocking === true} loading={isCommitting}>
+            {isCommitting
+              ? labels.importing(totals.willBeAdded, payment(totals.willBeAdded))
+              : totals.willBeAdded === 0
+                ? labels.importNothing
+                : labels.importPayments(totals.willBeAdded, payment(totals.willBeAdded))}
+          </Button>
+        </StatementImportFooter>
+
+        <StatementCategoryPicker
+          payee={pickerRow?.payee ?? null}
+          categories={categories}
+          currentCategoryId={pickerCategoryId}
+          onPick={(categoryId) => {
+            if (pickerRowIndex !== null) onCategoryPicked(pickerRowIndex, categoryId);
+            setPickerRowIndex(null);
+          }}
+          onClose={() => setPickerRowIndex(null)}
+        />
+      </fieldset>
+    </div>
   );
 }

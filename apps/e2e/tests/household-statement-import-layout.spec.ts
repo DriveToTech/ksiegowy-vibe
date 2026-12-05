@@ -23,18 +23,31 @@ const viewports = [
   { name: 'phone', width: 390, height: 844 },
 ];
 
-/** Scrolls the household scroller to the middle and measures where the sticky bar sits against the scroller's bottom edge. */
-async function measureStickyBar(page: Page, stickyBarSelector: string) {
-  return page.evaluate((selector) => {
-    const scroller = document.querySelector<HTMLElement>('#household-content');
-    const stickyBar = document.querySelector<HTMLElement>(selector);
-    if (!scroller || !stickyBar) return null;
-    scroller.scrollTop = (scroller.scrollHeight - scroller.clientHeight) / 2;
-    return {
-      scrollable: scroller.scrollHeight > scroller.clientHeight,
-      gap: scroller.getBoundingClientRect().bottom - stickyBar.getBoundingClientRect().bottom,
-    };
-  }, stickyBarSelector);
+const stickyFooter = 'main footer[data-sticky-footer]';
+
+/**
+ * Scrolls the household scroller to the given fraction of its scroll range (0 is the top, 1 the end)
+ * and measures where the sticky bar sits against the scroller's bottom edge.
+ */
+async function measureStickyBar(page: Page, stickyBarSelector: string, scrollFraction = 0.5) {
+  return page.evaluate(
+    ({ selector, fraction }) => {
+      const scroller = document.querySelector<HTMLElement>('#household-content');
+      const stickyBar = document.querySelector<HTMLElement>(selector);
+      if (!scroller || !stickyBar) return null;
+      scroller.scrollTop = (scroller.scrollHeight - scroller.clientHeight) * fraction;
+      return {
+        scrollable: scroller.scrollHeight > scroller.clientHeight,
+        gap: scroller.getBoundingClientRect().bottom - stickyBar.getBoundingClientRect().bottom,
+      };
+    },
+    { selector: stickyBarSelector, fraction: scrollFraction },
+  );
+}
+
+async function expectFooterAtBottom(page: Page, scrollFraction: number) {
+  const measurement = await measureStickyBar(page, stickyFooter, scrollFraction);
+  expect(Math.abs(measurement?.gap ?? Number.POSITIVE_INFINITY)).toBeLessThanOrEqual(1);
 }
 
 test.describe('statement import layout', () => {
@@ -45,13 +58,54 @@ test.describe('statement import layout', () => {
       const rows = Array.from({ length: 30 }, (_, index) => statementPreviewRowBuilder(index).build());
       await reachReview(page, rows);
 
-      const measurement = await measureStickyBar(page, 'fieldset footer');
+      const measurement = await measureStickyBar(page, stickyFooter);
 
       expect(measurement?.scrollable).toBe(true);
       expect(Math.abs(measurement?.gap ?? Number.POSITIVE_INFINITY)).toBeLessThanOrEqual(1);
       await expect(page.getByRole('button', { name: /Importuj/ })).toBeInViewport();
+      await expectFooterAtBottom(page, 1);
+    });
+
+    test(`keeps the done footer at the bottom of a short page on ${viewport.name}`, async ({ authenticatedHouseholdOwnerPage: page }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await page.goto(importPath);
+      await reachReview(page, sixStatusRows());
+      await mockConfirm(page, [(route) => respondWithJson(route, 200, statementReceiptBuilder().build())]);
+      await page.getByRole('button', { name: /^Importuj/ }).click();
+      await expect(page.getByRole('heading', { name: /^Dodano/ })).toBeFocused();
+
+      await expectFooterAtBottom(page, 0);
+      if (viewport.name === 'phone') expect((await page.locator(stickyFooter).boundingBox())?.height).toBeLessThanOrEqual(80);
     });
   }
+
+  test('keeps the step 1 footer at the bottom on desktop', async ({ authenticatedHouseholdOwnerPage: page }) => {
+    await page.setViewportSize({ width: 1280, height: 980 });
+    await page.goto(importPath);
+    await expect(page.locator(stickyFooter)).toBeVisible();
+
+    await expectFooterAtBottom(page, 0);
+  });
+
+  test('keeps the step 1 footer at the bottom and after the reference panels on phone', async ({ authenticatedHouseholdOwnerPage: page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(importPath);
+    await expect(page.locator(stickyFooter)).toBeVisible();
+
+    await expectFooterAtBottom(page, 0);
+    await expectFooterAtBottom(page, 1);
+    const formatsHeading = await page.getByRole('heading', { name: 'Co potrafimy odczytać' }).boundingBox();
+    const footerBox = await page.locator(stickyFooter).boundingBox();
+    expect(formatsHeading?.y ?? Number.POSITIVE_INFINITY).toBeLessThan(footerBox?.y ?? 0);
+  });
+
+  test('keeps the footer of a short review at the bottom on desktop', async ({ authenticatedHouseholdOwnerPage: page }) => {
+    await page.setViewportSize({ width: 1280, height: 980 });
+    await page.goto(importPath);
+    await reachReview(page, sixStatusRows());
+
+    await expectFooterAtBottom(page, 0);
+  });
 
   test('keeps the new payment action bar pinned to the bottom of the scroller on phone', async ({ authenticatedHouseholdOwnerPage: page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -107,7 +161,7 @@ test.describe('statement import layout', () => {
     await reachReview(page, sixStatusRows());
     await page.getByRole('checkbox', { name: /: Orlen$/ }).uncheck();
 
-    const footerBox = await page.locator('fieldset footer').boundingBox();
+    const footerBox = await page.locator(stickyFooter).boundingBox();
 
     expect(footerBox?.height).toBeLessThanOrEqual(128);
   });
@@ -138,7 +192,7 @@ test.describe('statement import layout', () => {
     await page.getByRole('button', { name: 'Importuj 4 płatności' }).click();
 
     await expect(problemBanner(page)).toBeVisible();
-    await expect(page.locator('fieldset footer')).toContainText('Nic nie zostało zapisane.');
+    await expect(page.locator(stickyFooter)).toContainText('Nic nie zostało zapisane.');
   });
 
   test('shows a still progress bar while reading when the user prefers reduced motion', async ({ authenticatedHouseholdOwnerPage: page }) => {

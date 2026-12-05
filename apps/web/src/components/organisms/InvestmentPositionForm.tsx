@@ -117,7 +117,7 @@ export function InvestmentPositionForm({ householdId, position }: InvestmentPosi
         {error ? <p id="investment-form-error" className="sr-only">{error}</p> : null}
       </Surface>
 
-      <div className="sticky bottom-0 -mx-1 flex flex-wrap justify-end gap-3 border-t border-outline bg-background px-1 py-4 sm:static sm:border-0 sm:bg-transparent sm:p-0">
+      <div data-sticky-footer className="sticky bottom-0 -mx-1 flex flex-wrap justify-end gap-3 border-t border-outline bg-background px-1 py-4 sm:static sm:border-0 sm:bg-transparent sm:px-0 sm:pt-0 sm:pb-6 lg:pb-[26px]">
         {position && !position.archivedAt ? <Button type="button" variant="danger" onClick={archivePosition} disabled={submitting}>{t.household.investing.archive}</Button> : null}
         <Button type="button" variant="secondary" href={position ? `/household/investing/${position.id}` : '/household/investing'}>{t.household.investing.cancel}</Button>
         <Button type="submit" disabled={submitting}>{submitting ? t.household.investing.saving : t.household.investing.save}</Button>

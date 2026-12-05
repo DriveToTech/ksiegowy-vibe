@@ -317,7 +317,7 @@ export function TransactionForm({ householdId, accounts, categories, members = [
 
       {/* Sticky, not just bottom-of-form: the form is taller than one viewport,
           so Save/Cancel stay reachable without scrolling all the way down. */}
-      <div className="sticky bottom-0 -mx-5 -mb-5 flex justify-end gap-3 rounded-b-card border-t border-outline bg-surface-panel px-5 py-4 sm:-mx-6 sm:-mb-6 sm:px-6">
+      <div data-sticky-footer className="sticky bottom-0 -mx-5 -mb-5 flex justify-end gap-3 rounded-b-card border-t border-outline bg-surface-panel px-5 py-4 sm:-mx-6 sm:-mb-6 sm:px-6">
         <Button type="button" variant="secondary" onClick={() => router.back()}>
           {t.household.transactionForm.cancel}
         </Button>
