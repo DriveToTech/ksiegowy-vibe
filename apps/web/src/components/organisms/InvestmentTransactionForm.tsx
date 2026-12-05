@@ -106,7 +106,7 @@ export function InvestmentTransactionForm({ householdId, position }: InvestmentT
         {error ? <p id="investment-transaction-error" className="sr-only">{error}</p> : null}
       </Surface>
 
-      <div data-sticky-footer className="sticky bottom-0 -mx-1 flex justify-end gap-3 border-t border-outline bg-background px-1 py-4 sm:static sm:border-0 sm:bg-transparent sm:px-0 sm:pt-0 sm:pb-6 lg:pb-[26px]">
+      <div data-sticky-footer className="sticky bottom-0 -mx-1 flex justify-end gap-3 border-t border-outline bg-background px-1 py-4 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:pt-0 sm:pb-6 lg:pb-[26px]">
         <Button type="button" variant="secondary" href={`/household/investing/${position.id}`}>{t.household.investing.transactionCancel}</Button>
         <Button type="submit" disabled={submitting}>{submitting ? t.household.investing.transactionSaving : t.household.investing.transactionSave}</Button>
       </div>
