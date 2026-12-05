@@ -44,7 +44,7 @@ function presetDates(preset: Exclude<HouseholdReportPeriodPreset, 'custom'>, now
   return { from: dateParts(oneYearAgo), to: dateParts(today) };
 }
 
-export function validateHouseholdReportDateRange(from: string, to: string): HouseholdReportPeriodResult['error'] {
+export function validateHouseholdReportDateRange(from: string, to: string): 'INVALID_DATE' | 'INVERTED_DATE_RANGE' | 'RANGE_TOO_LONG' | null {
   const fromDate = parseCalendarDate(from);
   const toDate = parseCalendarDate(to);
   if (!fromDate || !toDate) return 'INVALID_DATE';

@@ -13,10 +13,10 @@ export default async function NewHouseholdInvestmentTransactionPage({ params }: 
   const position = portfolio?.positions.find((item) => item.position.id === positionId)?.position;
 
   if (!position) {
-    return <div className="space-y-6"><PageHeader eyebrow={t.household.investing.pageTitle} title={t.household.investing.transactionPageTitle} /><ErrorState message="Nie znaleziono pozycji inwestycyjnej lub nie masz do niej dostępu." /></div>;
+    return <div className="space-y-6"><PageHeader eyebrow={t.household.investing.pageTitle} title={t.household.investing.transactionPageTitle} /><ErrorState message={t.household.investing.positionNotFound} /></div>;
   }
   if (position.ownerUserId !== session.user?.id) {
-    return <div className="space-y-6"><PageHeader eyebrow={position.instrument} eyebrowHref={`/household/investing/${position.id}`} title={t.household.investing.transactionPageTitle} /><ErrorState message="Tylko właściciel pozycji może rejestrować jej operacje. To ograniczenie jest egzekwowane przez backend." /></div>;
+    return <div className="space-y-6"><PageHeader eyebrow={position.instrument} eyebrowHref={`/household/investing/${position.id}`} title={t.household.investing.transactionPageTitle} /><ErrorState message={t.household.investing.ownerOnlyTransaction} /></div>;
   }
   if (position.archivedAt) {
     return <div className="space-y-6"><PageHeader eyebrow={position.instrument} eyebrowHref={`/household/investing/${position.id}`} title={t.household.investing.transactionPageTitle} /><ErrorState message={t.household.investing.archived} /></div>;

@@ -235,7 +235,7 @@ test('records contribution history and gates IKZE headroom on confirmed evidence
   await expect(page.getByText('Historia, nie harmonogram', { exact: true })).toBeVisible();
   await expect(page.getByText('IKZE historia', { exact: true })).toBeVisible();
   await expect(page.getByRole('table').getByRole('cell').last()).toContainText('80,00 zł');
-  await expect(page.getByText('Pozostały limit IKZE nie jest prezentowany bez limitu, źródła i potwierdzenia USER_CONFIRMED z backendu.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Pozostały limit IKZE pokażemy po potwierdzeniu rocznego limitu i jego źródła.', { exact: true })).toBeVisible();
   await expect(page.getByText('Limit roczny', { exact: true })).toHaveCount(0);
 });
 
@@ -253,13 +253,13 @@ test('keeps report preset and custom period state in the URL and rejects invalid
   await page.getByLabel('Data od').fill('2026-08-20');
   await page.getByLabel('Data do').fill('2026-08-10');
   await page.getByRole('button', { name: 'Zastosuj zakres', exact: true }).click();
-  await expect(page.getByRole('alert').getByText('Podaj prawidłowy, inkluzywny zakres dat krótszy niż rok.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('alert').getByText('Data „do” nie może być wcześniejsza niż data „od”.', { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/household\/reports\?preset=custom&from=2026-08-20&to=2026-08-28$/);
 
   await page.getByLabel('Data do').fill('2026-08-28');
   await page.getByRole('button', { name: 'Zastosuj zakres', exact: true }).click();
   await expect(page).toHaveURL(/\/household\/reports\?preset=custom&from=2026-08-20&to=2026-08-28$/);
-  await expect(page.getByText('Raport serwerowy: 20.08.2026–28.08.2026.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Raport za okres 20.08.2026–28.08.2026.', { exact: false })).toBeVisible();
 });
 
 test('shows partial net worth, report data quality, and informational IKZE evidence', async ({ isolatedHousehold }) => {

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { downloadHouseholdReport } from '../../lib/api-client';
+import { formatDate } from '../../lib/format';
 import { t } from '../../lib/phase3-translations';
 import { Button } from '../atoms/Button';
 import { Surface } from '../atoms/Surface';
@@ -39,7 +40,7 @@ export function HouseholdReportExportActions({ householdId, from, to }: Househol
     <Surface className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
       <div>
         <h2 className="text-base font-semibold text-foreground">{t.household.reports.exportTitle}</h2>
-        <p className="mt-1 text-sm text-muted">Eksport korzysta z aktualnego, zweryfikowanego zakresu: {from}–{to}.</p>
+        <p className="mt-1 text-sm text-muted">{t.household.reports.exportPeriod(formatDate(from), formatDate(to))}</p>
       </div>
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="secondary" onClick={() => download('csv')} disabled={formatBeingExported !== null}>

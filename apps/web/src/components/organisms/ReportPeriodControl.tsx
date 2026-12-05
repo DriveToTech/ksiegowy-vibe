@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import { buildHouseholdReportQuery, type HouseholdReportPeriod, validateHouseholdReportDateRange } from '../../lib/household-report-period';
+
+type PeriodError = keyof typeof t.household.reports.periodErrors;
 import { t } from '../../lib/phase3-translations';
 import { Button } from '../atoms/Button';
 import { Input } from '../atoms/Input';
@@ -15,7 +17,7 @@ export function ReportPeriodControl({ period }: ReportPeriodControlProps) {
   const [preset, setPreset] = useState(period.preset);
   const [from, setFrom] = useState(period.from);
   const [to, setTo] = useState(period.to);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<PeriodError | null>(null);
 
   const applyPeriod = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -23,7 +25,7 @@ export function ReportPeriodControl({ period }: ReportPeriodControlProps) {
     if (preset === 'custom') {
       const validationError = validateHouseholdReportDateRange(from, to);
       if (validationError) {
-        setError(t.household.reports.invalidPeriod);
+        setError(validationError);
         return;
       }
     }
@@ -42,15 +44,15 @@ export function ReportPeriodControl({ period }: ReportPeriodControlProps) {
         <div className="grid gap-4 sm:grid-cols-2 sm:col-span-1">
           <div className="space-y-2">
             <label htmlFor="report-period-from" className="block text-sm font-semibold text-foreground">{t.household.reports.from}</label>
-            <Input id="report-period-from" type="date" value={from} onChange={(event) => setFrom(event.target.value)} disabled={preset !== 'custom'} aria-describedby="report-period-error" aria-invalid={Boolean(error)} />
+            <Input id="report-period-from" type="date" value={from} onChange={(event) => setFrom(event.target.value)} disabled={preset !== 'custom'} aria-describedby={error ? 'report-period-error' : undefined} aria-invalid={Boolean(error)} />
           </div>
           <div className="space-y-2">
             <label htmlFor="report-period-to" className="block text-sm font-semibold text-foreground">{t.household.reports.to}</label>
-            <Input id="report-period-to" type="date" value={to} onChange={(event) => setTo(event.target.value)} disabled={preset !== 'custom'} aria-describedby="report-period-error" aria-invalid={Boolean(error)} />
+            <Input id="report-period-to" type="date" value={to} onChange={(event) => setTo(event.target.value)} disabled={preset !== 'custom'} aria-describedby={error ? 'report-period-error' : undefined} aria-invalid={Boolean(error)} />
           </div>
         </div>
         <Button type="submit">{t.household.reports.applyPeriod}</Button>
-        {error ? <p id="report-period-error" className="text-sm text-error-ink sm:col-span-3" role="alert">{error}</p> : null}
+        {error ? <p id="report-period-error" className="text-sm text-error-ink sm:col-start-2" role="alert">{t.household.reports.periodErrors[error]}</p> : null}
       </form>
     </Surface>
   );

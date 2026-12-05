@@ -35,14 +35,14 @@ export default async function HouseholdReportsPage({ searchParams }: { searchPar
     <div className="space-y-6">
       <PageHeader eyebrow={t.household.reports.pageEyebrow} title={t.household.reports.pageTitle} description={t.household.reports.pageDescription} />
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="rounded-card border border-primary/30 bg-primary-soft p-4 text-sm text-foreground"><strong className="block">Dane ręczne</strong><span>{t.household.reports.manualDisclosure}</span></div>
+        <div className="rounded-card border border-primary/30 bg-primary-soft p-4 text-sm text-foreground"><strong className="block">{t.household.investing.manualDataTitle}</strong><span>{t.household.reports.manualDisclosure}</span></div>
         <div className="rounded-card border border-outline bg-surface-raised p-4 text-sm text-foreground">{t.household.reports.visibleScope}</div>
       </div>
       <ReportPeriodControl period={period} />
 
       {!report ? <ErrorState message={t.household.reports.reportLoadFailure} /> : (
         <>
-          <p className="text-sm text-muted">Raport serwerowy: {formatDate(report.from)}–{formatDate(report.to)}. Wartości poniżej pochodzą z kanonicznego DTO backendu.</p>
+          <p className="text-sm text-muted">{t.household.reports.periodSummary(formatDate(report.from), formatDate(report.to))}</p>
           <HouseholdReportExportActions householdId={householdId} from={report.from} to={report.to} />
           <CashFlowSection report={report} />
           <CategoryComparisonSection report={report} />
