@@ -151,6 +151,9 @@ for (const viewport of viewports) {
     await page.goto('/dashboard');
     const trigger = advisorTrigger(page, viewport.width);
     const panel = advisorPanel(page, viewport.width);
+    // The shortcut listener is attached in a passive effect, so a hydrated trigger (`__reactProps$`, set while React
+    // still renders) does not prove it is wired. AppHeader's passive effect sets --app-header-height in the same commit.
+    await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--app-header-height'))).not.toBe('');
     await trigger.focus();
 
     await page.keyboard.press('Control+j');

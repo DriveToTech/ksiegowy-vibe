@@ -24,7 +24,7 @@ describe('advisorMcpRoutes()', () => {
       .advisorConnectorGrant({ findFirst: vi.fn().mockResolvedValue({ id: 'grant' }), updateMany: vi.fn().mockResolvedValue({ count: 1 }) } as never)
       .invoice({ groupBy: vi.fn().mockResolvedValue([]), findMany: vi.fn().mockResolvedValue([]) } as never)
       .incomingInvoice({ findMany: vi.fn().mockResolvedValue([]) } as never).build();
-    const application = await buildApp({ logger: false, prismaClient: database,
+    const application = await buildApp({ logger: false, prismaClient: database, householdDatabaseClient: {} as never,
       authConfig: loadAuthConfig({ NODE_ENV: 'test', JWT_SECRET: 'access-test-secret', JWT_REFRESH_SECRET: 'refresh-test-secret' }) });
     try {
       const metadata = await application.inject('/.well-known/oauth-protected-resource/advisor/mcp');

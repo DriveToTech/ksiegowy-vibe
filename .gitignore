@@ -16,6 +16,9 @@ dist/
 coverage/
 *.tsbuildinfo
 
+# Generated Prisma clients
+services/**/src/generated/
+
 # Environment
 .env
 .env.*
@@ -48,6 +51,7 @@ apps/e2e/test-results/
 apps/api/storage/**/outgoing/**
 
 # AI
-.claude/
+.claude/*
+!.claude/sdlc-bindings.md
 .opencode/
 .superpowers/

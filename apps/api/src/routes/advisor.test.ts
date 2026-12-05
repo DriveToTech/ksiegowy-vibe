@@ -30,7 +30,7 @@ describe('advisorRoutes()', () => {
       .advisorConnection({ findMany: vi.fn().mockResolvedValue([{ provider: 'OPENAI', model: 'configured-model', credentialEncrypted: 'secret', credentialNonce: 'nonce', testedAt: null }]) } as never)
       .advisorConversation({ findFirst: vi.fn().mockResolvedValue(null) } as never)
       .build();
-    application = await buildApp({ logger: false, prismaClient: database,
+    application = await buildApp({ logger: false, prismaClient: database, householdDatabaseClient: {} as never,
       authConfig: loadAuthConfig({ NODE_ENV: 'test', JWT_SECRET: 'access-test-secret', JWT_REFRESH_SECRET: 'refresh-test-secret' }) });
     await application.ready();
     token = (application.jwt as unknown as { access: { sign: (payload: object) => string } }).access.sign({ sub: 'user', email: 'user@example.com', companies: [] });
@@ -199,7 +199,7 @@ describe('advisorRoutes()', () => {
       stubUsage(1);
       const lines: string[] = [];
       const stream = { write: (line: string) => { lines.push(line); } };
-      const auditedApplication = await buildApp({ logger: { level: 'info', stream } as never, prismaClient: database,
+      const auditedApplication = await buildApp({ logger: { level: 'info', stream } as never, prismaClient: database, householdDatabaseClient: {} as never,
         authConfig: loadAuthConfig({ NODE_ENV: 'test', JWT_SECRET: 'access-test-secret', JWT_REFRESH_SECRET: 'refresh-test-secret' }) });
       await auditedApplication.ready();
       const auditedToken = (auditedApplication.jwt as unknown as { access: { sign: (payload: object) => string } }).access.sign({ sub: 'audit-user', email: 'user@example.com', companies: [] });

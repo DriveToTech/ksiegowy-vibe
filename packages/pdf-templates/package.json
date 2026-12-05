@@ -9,11 +9,15 @@
     "lint": "eslint .",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
     "clean": "rm -rf dist"
   },
   "dependencies": {
     "@ksiegowy/shared-utils": "workspace:*",
     "@ksiegowy/types": "workspace:*",
     "puppeteer": "^25.18.1"
+  },
+  "devDependencies": {
+    "vitest": "^3.2.6"
   }
 }

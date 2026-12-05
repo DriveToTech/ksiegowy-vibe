@@ -452,3 +452,631 @@ export interface Invite {
   expiresAt: string;
   createdAt: string;
 }
+
+// ── Household (personal mode) ────────────────────────────────────────────────
+// Shapes mirror services/household's Phase 1 API responses, per the personal-mode
+// implementation plan's Domain Model section. Backend routes are being built in
+// parallel — confirm these against the actual /households/* responses once live.
+
+export type HouseholdRole = 'OWNER' | 'MEMBER';
+
+export interface HouseholdSummary {
+  id: string;
+  role: HouseholdRole;
+  name: string;
+}
+
+export type HouseholdAccountType = 'CURRENT' | 'SAVINGS' | 'CREDIT_CARD' | 'CASH';
+export type HouseholdAccountVisibility = 'SHARED' | 'PRIVATE';
+
+export interface HouseholdAccount {
+  id: string;
+  householdId: string;
+  name: string;
+  type: HouseholdAccountType;
+  accountNumberMask: string | null;
+  visibility: HouseholdAccountVisibility;
+  ownerUserId: string | null;
+  openingBalance: string;
+  balance: string;
+  creditLimit: string | null;
+  statementDay: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface HouseholdCategory {
+  id: string;
+  householdId: string;
+  name: string;
+  parentCategoryId: string | null;
+}
+
+export type HouseholdTransactionCategorizationSource = 'MANUAL' | 'RULE' | 'IMPORT';
+
+export interface HouseholdTransaction {
+  id: string;
+  householdId: string;
+  accountId: string;
+  categoryId: string | null;
+  payee: string;
+  payerUserId: string | null;
+  bankDescription: string | null;
+  amount: string;
+  date: string;
+  tag: string | null;
+  note: string | null;
+  isRecurring: boolean;
+  commitmentId: string | null;
+  goalMovementId: string | null;
+  categorizationSource: HouseholdTransactionCategorizationSource;
+  importBatchId: string | null;
+  transferGroupId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type HouseholdGoalKind = 'ONE_OFF' | 'ONGOING' | 'NO_CEILING';
+export type HouseholdGoalStatus = 'ACTIVE' | 'PAUSED' | 'COMPLETED' | 'ARCHIVED';
+export type HouseholdGoalMovementSource = 'MANUAL' | 'AUTOMATION' | 'ROUND_UP';
+export type HouseholdGoalAutomationRuleType = 'FIXED_ON_DAY' | 'PERCENT_OF_INCOME_OVER_THRESHOLD' | 'ROUND_UP';
+
+export interface HouseholdGoalAutomationRule {
+  id: string;
+  householdId: string;
+  goalId: string;
+  ruleType: HouseholdGoalAutomationRuleType;
+  automationIdentity: string;
+  fundingAccountId: string;
+  triggerAccountId: string | null;
+  createdByUserId: string;
+  startsOn: string;
+  isActive: boolean;
+  fixedAmount: string | null;
+  dayOfMonth: number | null;
+  percentage: string | null;
+  incomeThreshold: string | null;
+  roundUpToAmount: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface HouseholdGoal {
+  id: string;
+  householdId: string;
+  accountId: string;
+  name: string;
+  description: string | null;
+  kind: HouseholdGoalKind;
+  status: HouseholdGoalStatus;
+  targetAmount: string | null;
+  currentAmount: string;
+  targetDate: string | null;
+  monthlyAmount: string | null;
+  accountBalance: string;
+  activeRules: HouseholdGoalAutomationRule[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface HouseholdGoalMovement {
+  id: string;
+  householdId: string;
+  goalId: string;
+  amount: string;
+  source: HouseholdGoalMovementSource;
+  effectiveDate: string;
+  note: string | null;
+  createdByUserId: string | null;
+  automationRuleId: string | null;
+  sourceTransactionId: string | null;
+  transferGroupId: string;
+  idempotencyKey: string;
+  calculationWindowStart: string | null;
+  calculationWindowEnd: string | null;
+  balanceAfter: string;
+  createdAt: string;
+}
+
+export interface HouseholdGoalDetail {
+  goal: HouseholdGoal;
+  movements: HouseholdGoalMovement[];
+  totals: { added: string; withdrawn: string };
+}
+
+export interface HouseholdGoalOverviewItem {
+  goal: HouseholdGoal;
+  monthlyDemand: string;
+  allocation: string;
+  shortfall: string;
+  forecastDate: string | null;
+  forecastBasis: 'FIXED_RULES_ONLY' | 'NONE';
+  hasVariableRules: boolean;
+}
+
+export interface HouseholdGoalsOverview {
+  goals: HouseholdGoalOverviewItem[];
+  averageMonthlySurplus: string;
+  availableForGoals: string;
+  scheduledMonthlyDemand: string;
+  fixedAutomationMonthlyDemand: string;
+  forecastBasis: 'FIXED_RULES_ONLY' | 'NONE';
+  hasVariableRules: boolean;
+  lookbackMonths: string[];
+}
+
+export interface CreateHouseholdGoalBody {
+  accountId: string;
+  name: string;
+  description?: string;
+  kind: HouseholdGoalKind;
+  targetAmount?: string;
+  targetDate?: string;
+  monthlyAmount?: string;
+}
+
+export interface UpdateHouseholdGoalBody {
+  accountId?: string;
+  name?: string;
+  description?: string | null;
+  kind?: HouseholdGoalKind;
+  targetAmount?: string | null;
+  targetDate?: string | null;
+  monthlyAmount?: string | null;
+  status?: HouseholdGoalStatus;
+}
+
+export interface CreateHouseholdGoalMovementBody {
+  accountId: string;
+  direction: 'ADD' | 'WITHDRAW';
+  amount: string;
+  effectiveDate: string;
+  operationId: string;
+  note?: string;
+}
+
+export interface HouseholdGoalMovementResult {
+  movement: HouseholdGoalMovement;
+  sourceTransaction: HouseholdTransaction;
+  goalTransaction: HouseholdTransaction;
+  replayed: boolean;
+}
+
+export interface CreateHouseholdGoalAutomationRuleBody {
+  ruleType: HouseholdGoalAutomationRuleType;
+  automationIdentity?: string;
+  fundingAccountId: string;
+  triggerAccountId?: string;
+  startsOn: string;
+  isActive?: boolean;
+  fixedAmount?: string;
+  dayOfMonth?: number;
+  percentage?: string;
+  incomeThreshold?: string;
+  roundUpToAmount?: string;
+}
+
+export interface UpdateHouseholdGoalAutomationRuleBody {
+  fundingAccountId?: string;
+  triggerAccountId?: string | null;
+  startsOn?: string;
+  isActive?: boolean;
+  fixedAmount?: string | null;
+  dayOfMonth?: number | null;
+  percentage?: string | null;
+  incomeThreshold?: string | null;
+  roundUpToAmount?: string | null;
+}
+
+export interface CreateHouseholdTransactionBody {
+  accountId: string;
+  categoryId?: string;
+  payee: string;
+  payerUserId?: string;
+  amount: string;
+  date: string;
+  tag?: string;
+  note?: string;
+  isRecurring?: boolean;
+}
+
+export interface UpdateHouseholdTransactionBody {
+  payee: string;
+  categoryId: string | null;
+  tag: string | null;
+  note: string | null;
+  date: string;
+}
+
+export interface CreateHouseholdTransferBody {
+  fromAccountId: string;
+  toAccountId: string;
+  amount: string;
+  date: string;
+  payee?: string;
+  note?: string;
+}
+
+export type CommitmentType = 'INSURANCE' | 'LOAN' | 'SUBSCRIPTION' | 'UTILITY' | 'OTHER';
+export type CommitmentBillingFrequency = 'WEEKLY' | 'MONTHLY' | 'QUARTERLY' | 'YEARLY';
+export type CommitmentStatus = 'ACTIVE' | 'PAUSED' | 'CANCELLED';
+
+export interface CommitmentCoverBreakdownEntry {
+  label: string;
+  amount: string;
+}
+
+export interface Commitment {
+  id: string;
+  householdId: string;
+  accountId: string;
+  type: CommitmentType;
+  name: string;
+  amount: string;
+  billingFrequency: CommitmentBillingFrequency;
+  nextDueDate: string;
+  status: CommitmentStatus;
+  provider: string | null;
+  policyNumber: string | null;
+  insuredObject: string | null;
+  sumInsured: string | null;
+  coverBreakdown: CommitmentCoverBreakdownEntry[] | null;
+  principal: string | null;
+  outstandingBalance: string | null;
+  interestRate: string | null;
+  termMonths: number | null;
+  isAutomatic: boolean;
+  lastUsedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateCommitmentBody {
+  accountId: string;
+  type: CommitmentType;
+  name: string;
+  amount: string;
+  billingFrequency: CommitmentBillingFrequency;
+  nextDueDate: string;
+  provider?: string;
+  policyNumber?: string;
+  insuredObject?: string;
+  sumInsured?: string;
+  principal?: string;
+  outstandingBalance?: string;
+  interestRate?: string;
+  termMonths?: number;
+  isAutomatic?: boolean;
+}
+
+export interface UpdateCommitmentBody {
+  name?: string;
+  amount?: string;
+  billingFrequency?: CommitmentBillingFrequency;
+  nextDueDate?: string;
+  status?: CommitmentStatus;
+  outstandingBalance?: string;
+  isAutomatic?: boolean;
+}
+
+export interface BudgetEnvelope {
+  id: string;
+  householdId: string;
+  categoryId: string;
+  categoryName: string;
+  monthlyLimit: string;
+  spent: string;
+  remaining: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface HouseholdDashboard {
+  safeToSpend: string;
+  moneyIn: string;
+  moneyOut: string;
+  netWorth: string;
+  netWorthChangePercent: string;
+  savingsRatePercent: string;
+  savingsAmountThisMonth: string;
+  accounts: HouseholdAccount[];
+  envelopes: BudgetEnvelope[];
+  upcomingCommitments: Array<{ id: string; name: string; type: string; amount: string; nextDueDate: string; daysUntilDue: number }>;
+  monthlyInOut: Array<{ month: string; income: string; expense: string }>;
+}
+
+export type HouseholdInvestmentWrapper = 'TAXABLE' | 'IKE' | 'IKZE';
+export type HouseholdInvestmentVisibility = 'SHARED' | 'PRIVATE';
+export type HouseholdInvestmentTransactionType = 'BUY' | 'SELL' | 'VALUATION_UPDATE' | 'CONTRIBUTION';
+
+export interface HouseholdInvestmentPosition {
+  id: string;
+  householdId: string;
+  ownerUserId: string;
+  wrapper: HouseholdInvestmentWrapper;
+  visibility: HouseholdInvestmentVisibility;
+  instrument: string;
+  units: string;
+  costBasis: string;
+  currentValue: string | null;
+  targetAllocationPercent: string | null;
+  lastValuedAt: string | null;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface HouseholdInvestmentPortfolioPosition {
+  position: HouseholdInvestmentPosition;
+  currentAllocationPercent: string | null;
+  driftPercent: string | null;
+}
+
+export interface HouseholdInvestmentPortfolio {
+  positions: HouseholdInvestmentPortfolioPosition[];
+  totalCurrentValue: string;
+  valuedCurrentValue: string;
+  missingValuationCount: number;
+  dataQuality: 'COMPLETE' | 'PARTIAL';
+  targetAllocation: {
+    status: 'COMPLETE' | 'INCOMPLETE' | 'NONE';
+    totalPercent: string;
+  };
+}
+
+export interface HouseholdInvestmentTransaction {
+  id: string;
+  householdId: string;
+  positionId: string;
+  type: HouseholdInvestmentTransactionType;
+  units: string | null;
+  amount: string;
+  date: string;
+  operationId: string;
+  voidedAt: string | null;
+  voidedByUserId: string | null;
+  createdAt: string;
+}
+
+export interface HouseholdInvestmentTransactionResult {
+  transaction: HouseholdInvestmentTransaction;
+  position: HouseholdInvestmentPosition;
+  replayed: boolean;
+}
+
+export interface HouseholdInvestmentValueHistoryPoint {
+  transactionId: string;
+  positionId: string;
+  instrument: string;
+  wrapper: HouseholdInvestmentWrapper;
+  date: string;
+  value: string;
+}
+
+export interface HouseholdInvestmentValueHistory {
+  data: HouseholdInvestmentValueHistoryPoint[];
+  from: string | null;
+  to: string | null;
+  missingValuationPositionIds: string[];
+}
+
+export interface HouseholdInvestmentContributionRecord {
+  transaction: HouseholdInvestmentTransaction;
+  positionId: string;
+  instrument: string;
+  wrapper: HouseholdInvestmentWrapper;
+}
+
+export interface HouseholdInvestmentContributions {
+  data: HouseholdInvestmentContributionRecord[];
+  totalContribution: string;
+  ikzeContribution: string;
+  year: number | null;
+  annualLimit: string | null;
+  annualLimitSource: string | null;
+  annualLimitConfirmation: 'USER_CONFIRMED' | null;
+  ikzeHeadroom: string | null;
+}
+
+export interface CreateHouseholdInvestmentPositionBody {
+  wrapper: HouseholdInvestmentWrapper;
+  instrument: string;
+  visibility?: HouseholdInvestmentVisibility;
+  targetAllocationPercent?: string | null;
+}
+
+export interface UpdateHouseholdInvestmentPositionBody {
+  wrapper?: HouseholdInvestmentWrapper;
+  instrument?: string;
+  visibility?: HouseholdInvestmentVisibility;
+  targetAllocationPercent?: string | null;
+  archive?: boolean;
+}
+
+export interface CreateHouseholdInvestmentTransactionBody {
+  type: HouseholdInvestmentTransactionType;
+  units?: string;
+  amount: string;
+  date: string;
+  operationId: string;
+}
+
+export type HouseholdReportExportFormat = 'csv' | 'pdf';
+
+export interface HouseholdReportSummary {
+  from: string;
+  to: string;
+  cashFlow: {
+    income: string;
+    spending: string;
+    surplus: string;
+    categories: Array<{
+      categoryId: string | null;
+      categoryName: string;
+      income: string;
+      spending: string;
+    }>;
+  };
+  categoryComparison: {
+    basis: 'EQUIVALENT_PRIOR_YEAR';
+    from: string;
+    to: string;
+    categories: Array<{
+      categoryName: string;
+      currentIncome: string;
+      priorIncome: string;
+      incomeDelta: string;
+      currentSpending: string;
+      priorSpending: string;
+      spendingDelta: string;
+    }>;
+  };
+  netWorth: {
+    total: string;
+    accounts: Array<{
+      accountId: string;
+      name: string;
+      value: string;
+      openingBalanceBoundary: string;
+      completeness: 'COMPLETE' | 'PARTIAL';
+    }>;
+    investments: Array<{
+      positionId: string;
+      instrument: string;
+      wrapper: string;
+      value: string | null;
+      valuationDate: string | null;
+      completeness: 'COMPLETE' | 'PARTIAL';
+    }>;
+    components: { accounts: string; investments: string };
+  };
+  dataQuality: {
+    status: 'COMPLETE' | 'PARTIAL';
+    visibleOnly: boolean;
+    missingInvestmentValuationCount: number;
+    accountOpeningBalanceBoundary: string | null;
+    notes: string[];
+  };
+}
+
+export interface HouseholdTaxReturnEvidence {
+  kind: 'IKZE_CONTRIBUTION';
+  positionId: string;
+  instrument: string;
+  date: string;
+  amount: string;
+}
+
+export interface HouseholdTaxReturnReport {
+  from: string;
+  to: string;
+  ikzeContributions: HouseholdTaxReturnEvidence[];
+  totalIkzeContributions: string;
+  calculations: { annualLimit: null; ikzeHeadroom: null; taxLiability: null };
+  informationalOnly: true;
+  notice: string;
+}
+
+export interface HouseholdMember {
+  userId: string;
+  role: HouseholdRole;
+  displayName: string | null;
+  userEmail: string;
+}
+
+export type StatementImportStatus =
+  | 'INVALID'
+  | 'ALREADY_IN_LEDGER'
+  | 'MATCHES_COMMITMENT'
+  | 'RULE'
+  | 'NEW'
+  | 'NEEDS_CATEGORY';
+
+export type StatementColumnField = 'date' | 'amount' | 'payee' | 'description' | 'currency';
+
+/** Every error code the statement import endpoints can return (spec section 3.5), plus the rate limit. */
+export const statementImportErrorCodes = [
+  'INVALID_STATEMENT_REQUEST',
+  'UNSUPPORTED_STATEMENT_TYPE',
+  'INVALID_CSV',
+  'INVALID_COLUMN_MAPPING',
+  'CURRENCY_MISMATCH',
+  'STATEMENT_ROW_COUNT',
+  'INVALID_PDF',
+  'PDF_ENCRYPTED',
+  'PDF_PAGE_LIMIT',
+  'PDF_NO_TEXT',
+  'PDF_UNSUPPORTED_LAYOUT',
+  'PDF_BALANCE_MISMATCH',
+  'PDF_PROCESSING_LIMIT',
+  'PDF_BUSY',
+  'PDF_UNAVAILABLE',
+  'FST_REQ_FILE_TOO_LARGE',
+  'ACCOUNT_NOT_FOUND',
+  'IMPORT_EXPIRED',
+  'IMPORT_CONFLICT',
+  'IMPORT_TIMEOUT',
+  'NEW_DUPLICATES',
+  'INVALID_SELECTION',
+  'COMMITMENT_MATCH_STALE',
+  'CATEGORY_NOT_FOUND',
+  'STATEMENT_SESSION_LIMIT',
+  'RATE_LIMITED',
+] as const;
+
+export type StatementImportErrorCode = (typeof statementImportErrorCodes)[number];
+
+export interface StatementPreviewRow {
+  index: number;
+  date: string;
+  amount: string;
+  payee: string;
+  bankDescription: string | null;
+  status: StatementImportStatus;
+  suggestedCategoryId: string | null;
+  matchedCommitmentName: string | null;
+  matchedCategoryId: string | null;
+}
+
+export interface StatementPreview {
+  importId: string;
+  currency: string;
+  accountBalance: string;
+  reconciliation: { openingBalance: string; closingBalance: string } | null;
+  rows: StatementPreviewRow[];
+}
+
+export interface StatementPreviewHeaders {
+  headers: string[];
+  suggestedMapping: Partial<Record<StatementColumnField, number>>;
+}
+
+export interface StatementImportReceipt {
+  importBatchId: string;
+  createdCount: number;
+  accountBalance: string;
+  /** The fields below are absent from the replay of a receipt confirmed before the redesign. */
+  linkedCount?: number;
+  skippedCount?: number;
+  uncategorizedCount?: number;
+  periodStart?: string;
+  periodEnd?: string;
+}
+
+export interface RecentStatementImport {
+  importId: string;
+  accountId: string;
+  confirmedAt: string;
+  periodStart: string;
+  periodEnd: string;
+  rowCount: number;
+  createdCount: number;
+  linkedCount: number;
+  uncategorizedCount: number;
+}
+
+export interface ConfirmStatementImportBody {
+  importId: string;
+  selection: number[];
+  assignments?: Array<{ index: number; categoryId: string | null }>;
+}

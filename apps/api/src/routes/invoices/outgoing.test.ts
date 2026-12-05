@@ -1,7 +1,12 @@
 import type { KsefEnvironment, PrismaClient } from '@prisma/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../../app.js';
+import type { BuildAppOptions } from '../../app.js';
 import type { AccessTokenPayload, AuthConfig } from '../../lib/auth-config.js';
+
+const householdDatabase = {
+  $disconnect: vi.fn(async () => undefined)
+} as unknown as NonNullable<BuildAppOptions['householdDatabaseClient']>;
 import {
   buildInvoiceKsefStateInclude,
   getCorrectionAmountPrefix,
@@ -321,6 +326,7 @@ describe('PUT /companies/:companyId/invoices/:id', () => {
     const app = await buildApp({
       logger: false,
       prismaClient: prisma,
+      householdDatabaseClient: householdDatabase,
       authConfig,
     });
 
@@ -334,7 +340,7 @@ describe('PUT /companies/:companyId/invoices/:id', () => {
     const response = await app.inject({
       method: 'PUT',
       url: '/companies/company-1/invoices/invoice-1',
-      headers: { 'x-ksef-environment': 'TEST' },
+      headers: { 'x-ksef-environment': 'TEST', origin: 'http://localhost:3000' },
       cookies: { auth_token: authToken },
       payload: {
         contractorId: 'contractor-1',
@@ -408,6 +414,7 @@ describe('PUT /companies/:companyId/invoices/:id', () => {
     const app = await buildApp({
       logger: false,
       prismaClient: prisma,
+      householdDatabaseClient: householdDatabase,
       authConfig,
     });
 
@@ -421,7 +428,7 @@ describe('PUT /companies/:companyId/invoices/:id', () => {
     const response = await app.inject({
       method: 'PUT',
       url: '/companies/company-1/invoices/invoice-1',
-      headers: { 'x-ksef-environment': 'TEST' },
+      headers: { 'x-ksef-environment': 'TEST', origin: 'http://localhost:3000' },
       cookies: { auth_token: authToken },
       payload: {
         contractorId: 'contractor-1',
@@ -479,7 +486,7 @@ describe('GET /companies/:companyId/invoices', () => {
       invoice: { count: invoiceCount, findMany: invoiceFindMany, aggregate: invoiceAggregate },
       company: { findUnique: vi.fn(async () => ({ ksefEnv: 'TEST' })) },
     } as unknown as PrismaClient;
-    const app = await buildApp({ logger: false, prismaClient: prisma, authConfig });
+    const app = await buildApp({ logger: false, prismaClient: prisma, householdDatabaseClient: householdDatabase, authConfig });
     const authToken = signAccessToken(app, {
       sub: 'user-1', email: 'test@example.com', name: 'Test User', companies: [{ id: 'company-1', role: 'ADMIN' }],
     });

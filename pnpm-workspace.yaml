@@ -1,6 +1,7 @@
 packages:
   - 'apps/*'
   - 'packages/*'
+  - 'services/*'
 allowBuilds:
   '@prisma/client': false
   '@prisma/engines': true

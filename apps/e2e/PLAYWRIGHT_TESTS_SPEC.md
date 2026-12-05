@@ -6,7 +6,7 @@ This specification documents the current mock-backed Playwright suite for authen
 
 ## Authentication Strategy
 
-The middleware (`apps/web/src/middleware.ts`) protects `/dashboard/*` by checking an `auth_token` cookie. Since Google OAuth cannot be automated in E2E, tests bypass auth by injecting deterministic fixture cookies via a shared Playwright fixture and the mock API supplies the corresponding session.
+The Next.js proxy (`apps/web/src/proxy.ts`) redirects `/dashboard/*` requests that carry neither an `auth_token` nor a `refresh_token` cookie to `/login?next=<path>`; the dashboard and household layouts remain authoritative for session validity. Since Google OAuth cannot be automated in E2E, tests bypass auth by injecting deterministic fixture cookies via a shared Playwright fixture and the mock API supplies the corresponding session.
 
 - The authenticated fixture uses `test-token`; no JWT signing or database is required.
 - The onboarding fixture uses a unique deterministic token so mutable mock-company state cannot collide between tests.
@@ -15,7 +15,7 @@ The middleware (`apps/web/src/middleware.ts`) protects `/dashboard/*` by checkin
 
 ```
 apps/e2e/tests/
-  smoke.spec.ts              ← existing (home + login page loads)
+  smoke.spec.ts                            ← existing (home + login page loads)
   fixtures/
     auth.ts                  ← shared auth fixture (inject deterministic auth cookie)
   dashboard.spec.ts          ← dashboard overview tests
@@ -25,6 +25,8 @@ apps/e2e/tests/
   mobile-regression.spec.ts  ← mobile width/theme, shell, route, and safety checks
   navigation.spec.ts         ← sidebar navigation tests
   onboarding.spec.ts         ← first-run company, KSeF, and team flow
+  household-onboarding-entrypoint.spec.ts  ← company-vs-household entrypoint choice
+  household-ledger.spec.ts                 ← household ledger/envelope/commitment journey
 ```
 
 ## Current Runtime
@@ -32,7 +34,7 @@ apps/e2e/tests/
 Playwright starts both servers from `apps/e2e/playwright.config.ts`:
 
 - Mock API: `http://localhost:3199`, from `mock-api/server.js`, with mutable synthetic fixture maps.
-- Next.js web: `http://localhost:3200`, started with webpack because the current Next.js Turbopack dev server cannot resolve the app's `next/font/google` imports reliably in CI. Both `API_URL` and `NEXT_PUBLIC_API_URL` are set to `http://localhost:3199`.
+- Next.js web: `http://localhost:3200`, a production build (`next build --webpack && next start`; webpack because Turbopack cannot resolve the app's `next/font/google` imports reliably in CI). Both `API_URL` and `NEXT_PUBLIC_API_URL` are set to `http://localhost:3199`. The 300 s `webServer.timeout` covers the build. Do not go back to `next dev`: on-demand compilation consumed the 30 s test budget on first route visits, and a hot update could force a full page reload that dropped an in-flight client navigation (seen in `household-ledger.spec.ts` and `household-phase3.spec.ts` as a URL that never changed). `next build` rewrites `apps/web/next-env.d.ts`; do not commit that change.
 - Server reuse: disabled for both servers, so a stale local process is not reused.
 - Workers: exactly `1` in local and CI runs so mutation tests share one mock process deterministically.
 - Retries: `0` locally and `2` in CI.
@@ -111,6 +113,56 @@ Playwright starts both servers from `apps/e2e/playwright.config.ts`:
 
 ---
 
+---
+
+### `household-onboarding-entrypoint.spec.ts`
+
+Covers the Phase 1 company-vs-household entrypoint at `/onboarding`: a signed-in user with
+neither a company nor a household picks a side, and the household path leads into the
+household onboarding wizard's first step.
+
+| Test | Setup | Assertion |
+| --- | --- | --- |
+| entrypoint choice screen renders | `onboardingPage` (no company, no household), navigate to `/onboarding` | heading "Co chcesz skonfigurować najpierw?"; links to `/onboarding/company` and `/household/onboarding/household` visible |
+| household path leads into the household wizard | click "Rozpocznij konfigurację domu" | URL becomes `/household/onboarding/household`; heading "Nazwij swoje gospodarstwo domowe" visible |
+
+The company path (`-> /onboarding/company`) and the "no company at all" auto-redirect from
+`/dashboard` are already covered by `onboarding.spec.ts` — intentionally not duplicated here.
+
+---
+
+### `household-ledger.spec.ts`
+
+Covers the Phase 1 household journey from create household through account, a categorized
+transaction, envelope progress, a commitment, and a transfer excluded from income/spend sums.
+
+| Test | Setup | Assertion |
+| --- | --- | --- |
+| create household -> account -> transaction -> envelope + commitment on dashboard, transfer excluded | `onboardingPage`, full flow: create household, add two accounts, add a categorized expense, add a commitment, seed one transfer between the two accounts via a direct API call | ledger shows the transaction and both transfer legs; dashboard "Wpływy"/"Wydatki" stat cards and the Groceries envelope's spent total are unaffected by the transfer; "Nadchodzące płatności" shows the new commitment |
+| a PRIVATE account is omitted from another member's view | `authenticatedHouseholdOwnerPage` + `authenticatedHouseholdMemberPage` (static `TEST_HOUSEHOLD` fixture, two separate browser contexts) | owner's `/household/settings/accounts` shows both the SHARED and their own PRIVATE account with a "Prywatne" badge; the other member's same page shows the SHARED account only — the PRIVATE account and badge are absent entirely, not shown redacted |
+
+**Known frontend gaps surfaced while building this spec** (not test bugs — flagged for
+frontend-engineer, worked around rather than silently assumed away):
+
+- No "add budget envelope" form exists anywhere in the Phase 1 frontend
+  (`app/household/(app)/envelopes/page.tsx` only ever reads `GET .../envelopes`). The mock API
+  pre-seeds one Groceries envelope per household so "a categorized transaction updates envelope
+  progress" is still exercised end to end — this is a mock-only accommodation, not a claim that
+  the real backend auto-seeds envelopes (it doesn't; see `household.service.ts`'s
+  `createHousehold`, which only seeds categories + the owner membership).
+- No UI exists to create a transfer between accounts (`createTransfer` / `POST
+  .../transfers` exists only in `apps/api`'s household routes, with no corresponding
+  `lib/api-client.ts` export or form). The transfer step is seeded with a direct
+  `page.request.post` call carrying the real request contract instead of a UI action; the
+  ledger and dashboard assertions that follow it are real UI checks.
+- `FormField` (`components/molecules/FormField.tsx`) renders a visible `<label>` but never
+  wires `htmlFor`/`id` to its control, so `getByLabel()` cannot resolve any household form
+  field except `AccountPicker` (which sets its own `aria-label`). The tests fall back to CSS
+  label-adjacency selectors (`label:has-text("...") + input`) and `getByPlaceholder()` where a
+  placeholder happens to exist — this is a real accessibility gap (these fields are not
+  associated with their labels for screen readers either), worth fixing in `FormField` itself
+  rather than only working around in tests.
+
 ## Implementation Notes
 
 - **Authentication**: Keep auth deterministic and mock-backed; do not add JWT dependencies for this suite.
@@ -119,6 +171,20 @@ Playwright starts both servers from `apps/e2e/playwright.config.ts`:
 - **Selector priority**: `getByRole` &gt; `getByLabel` &gt; `getByPlaceholder` &gt; `getByText`. Avoid CSS selectors.
 - **Navigation selectors**: Scope dashboard sidebar navigation clicks to the `Nawigacja dashboardu` landmark so tests only target primary navigation links, not similarly named quick actions.
 - **Test isolation**: Each test gets a fresh browser context; the single mock API process is intentionally shared, and onboarding uses a unique token because its company state is mutable.
+- **Household mock fixtures**: `mock-api/server.js` keeps household state in a `households` `Map`
+  keyed by household id, each entry holding its own accounts/categories/transactions/
+  commitments/envelopes and a `members` map from auth token to member record — mirroring the
+  real backend's live-membership-lookup model (no JWT `households` claim). `TEST_HOUSEHOLD` is a
+  static fixture pre-populated with one SHARED and one PRIVATE account plus two members (an
+  OWNER and "Anna", a second MEMBER), for tests that only read fixture state and want it stable
+  across parallel runs. Household-creation flows (`POST /households`) instead use the same
+  unique-per-test-id token pattern as `onboardingPage`, since each test mutates its own
+  household and a shared token would let parallel runs collide.
+- **Two simultaneous household actors**: `authenticatedHouseholdOwnerPage` and
+  `authenticatedHouseholdMemberPage` each open their own `browser.newContext()` rather than
+  reusing the test's shared `page` fixture — cookies live at the browser-context level, so two
+  fixtures both requesting `{ page }` would silently overwrite the same cookie jar when used
+  together in one test.
 
 ## Running Tests
 
@@ -128,6 +194,9 @@ pnpm test:e2e
 
 # Run a specific file
 pnpm --filter @ksiegowy/e2e exec playwright test tests/contractors.spec.ts
+
+# Run tests by file-name filter (passed through `test`'s script)
+pnpm --filter @ksiegowy/e2e test -- household-ledger household-onboarding-entrypoint
 
 # UI mode for debugging
 pnpm --filter @ksiegowy/e2e test:ui
@@ -145,7 +214,7 @@ pnpm --filter @ksiegowy/e2e visual                                              
 pnpm --filter @ksiegowy/e2e visual -- --update tests/advisor-visual.spec.ts     # regenerate one spec
 ```
 
-`apps/e2e/scripts/run-visual-regression.sh` runs three workers by default (`E2E_WORKERS` overrides it). In visual mode the web server is a production build (`next build` then `next start`, output in `apps/web/.next-visual`) instead of `next dev`, so no route is compiled during a test and the dev error badge never appears in screenshots. Linux `node_modules`, the pnpm store and the build live in named Docker volumes (`ksiegowy-visual-*`), so host macOS files are never overwritten and later runs skip the install. Remove them with `docker volume rm`, never `docker volume prune`. Timing for the full visual set (58 tests): about 8 minutes with the old rsync copy, reinstall and `next dev` flow; about 2 minutes now, stable across repeated runs with three workers.
+`apps/e2e/scripts/run-visual-regression.sh` runs three workers by default (`E2E_WORKERS` overrides it). As in every mode, the web server is a production build; visual mode writes it to `apps/web/.next-visual`. Linux `node_modules`, the pnpm store and the build live in named Docker volumes (`ksiegowy-visual-*`), so host macOS files are never overwritten and later runs skip the install. Remove them with `docker volume rm`, never `docker volume prune`. Timing for the full visual set (58 tests): about 8 minutes with the old rsync copy, reinstall and `next dev` flow; about 2 minutes now, stable across repeated runs with three workers.
 
 The command covers the dashboard, invoice and advisor baselines. Do not compare snapshots with a floating Playwright version or a different container image. Dashboard, invoice and advisor visuals pin the browser clock to 2026-10-15 because the rail JPK countdown ("Termin za 10 dni") is computed from the current date; the server renders it with the real date, so wait for hydration before capturing. If the run logs `Failed to download Sora from Google Fonts`, fallback fonts make every snapshot fail: rerun. The recorded API verification result is 130 tests passing with a clean typecheck; this E2E setup uses synthetic data and does not claim live KSeF or applied database migrations.
 
