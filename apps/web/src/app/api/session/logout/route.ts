@@ -1,21 +1,17 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
-import { API_BASE } from '../../../../lib/api-base';
+import { API_BASE, forwardedSessionHeaders, webOrigin } from '../../../../lib/api-base';
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const authToken = request.cookies.get('auth_token')?.value;
-  const refreshToken = request.cookies.get('refresh_token')?.value;
-  const cookieHeader = [
-    authToken ? `auth_token=${authToken}` : null,
-    refreshToken ? `refresh_token=${refreshToken}` : null,
-  ].filter((value): value is string => value !== null).join('; ');
+  // This handler forwards the session to the API under the web Origin, so it
+  // repeats the API's mutation origin guard for the browser's own form POST.
+  if (request.headers.get('origin') !== webOrigin()) {
+    return NextResponse.json({ message: 'Origin not allowed' }, { status: 403 });
+  }
 
   await fetch(`${API_BASE}/auth/logout`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(cookieHeader ? { Cookie: cookieHeader } : {}),
-    },
+    headers: { 'Content-Type': 'application/json', ...forwardedSessionHeaders(request.cookies) },
     cache: 'no-store',
   }).catch(() => undefined);
 

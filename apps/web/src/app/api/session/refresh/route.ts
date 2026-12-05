@@ -1,11 +1,9 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
-import { API_BASE } from '../../../../lib/api-base';
+import { API_BASE, forwardedSessionHeaders } from '../../../../lib/api-base';
 import { resolveRedirectDestination } from '../../../../lib/redirect-destination';
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
-  const authToken = request.cookies.get('auth_token')?.value;
-  const refreshToken = request.cookies.get('refresh_token')?.value;
   // '/' rather than a hardcoded protected route: the home page resolves the
   // mode-aware landing path via landingPathForSession() once a session exists.
   const next = resolveRedirectDestination(request.nextUrl.searchParams.get('next'), '/');
@@ -15,17 +13,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   // and redirecting to it breaks cookie delivery (cookies are bound to the hostname).
   const appOrigin = process.env.APP_URL ?? request.nextUrl.origin;
 
-  const cookieHeader = [
-    authToken ? `auth_token=${authToken}` : null,
-    refreshToken ? `refresh_token=${refreshToken}` : null,
-  ].filter((value): value is string => value !== null).join('; ');
-
+  // GET is safe here: a cross-site navigation can only make the browser renew
+  // its own session (stateless JWT re-issue, no revocation) and land on a
+  // validated same-origin path.
   const response = await fetch(`${API_BASE}/auth/refresh`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(cookieHeader ? { Cookie: cookieHeader } : {}),
-    },
+    headers: { 'Content-Type': 'application/json', ...forwardedSessionHeaders(request.cookies) },
     cache: 'no-store',
     redirect: 'manual',
   });

@@ -1,5 +1,5 @@
 import { cookies } from 'next/headers';
-import { API_BASE } from './api-base';
+import { API_BASE, forwardedSessionHeaders } from './api-base';
 import type { KsefEnvironment } from './ksef-environment';
 import { KSEF_ENVIRONMENT_HEADER_NAME } from './ksef-environment';
 import { householdGoalErrorMessage } from './household-goal-errors';
@@ -79,23 +79,11 @@ export type {
 // ─── Core fetch helper ───────────────────────────────────────────────────────
 
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
-  const cookieStore = await cookies();
-  const authToken = cookieStore.get('auth_token')?.value;
-  const refreshToken = cookieStore.get('refresh_token')?.value;
-
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options?.headers as Record<string, string> | undefined),
+    ...forwardedSessionHeaders(await cookies()),
   };
-
-  const cookieHeader = [
-    authToken ? `auth_token=${authToken}` : null,
-    refreshToken ? `refresh_token=${refreshToken}` : null,
-  ].filter((value): value is string => value !== null).join('; ');
-
-  if (cookieHeader) {
-    headers['Cookie'] = cookieHeader;
-  }
 
   const response = await fetch(`${API_BASE}${path}`, {
     ...options,

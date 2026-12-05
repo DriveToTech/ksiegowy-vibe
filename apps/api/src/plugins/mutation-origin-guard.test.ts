@@ -54,6 +54,17 @@ describe('mutation origin guard', () => {
     await app.close();
   });
 
+  it('lets a cookie-authenticated refresh reach its handler only with the configured Origin', async () => {
+    const app = await buildApp({ logger: false, prismaClient: prisma, householdDatabaseClient: householdDatabase, authConfig });
+
+    const withoutOrigin = await app.inject({ method: 'POST', url: '/auth/refresh', cookies: { refresh_token: 'not-a-jwt' } });
+    const withWebOrigin = await app.inject({ method: 'POST', url: '/auth/refresh', cookies: { refresh_token: 'not-a-jwt' }, headers: { origin: 'http://localhost:3000' } });
+
+    expect(withoutOrigin.statusCode).toBe(403);
+    expect(withWebOrigin.statusCode).toBe(401);
+    await app.close();
+  });
+
   it('rejects null, malformed, unsupported, comma-separated, and duplicate Origins', async () => {
     const app = await buildApp({ logger: false, prismaClient: prisma, householdDatabaseClient: householdDatabase, authConfig });
 

@@ -39,6 +39,28 @@ describe('GET()', () => {
     expect(response.headers.get('location')).toBe(`${appOrigin}/dashboard/invoices?page=2&status=DRAFT#top`);
   });
 
+  it('sends the configured web Origin with the session cookies so the API origin guard accepts the refresh', async () => {
+    vi.stubEnv('APP_URL', `${appOrigin}/ignored-path`);
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const request = new NextRequest(`${appOrigin}/api/session/refresh`, {
+      headers: { cookie: 'auth_token=expired-access; refresh_token=valid-refresh; active_mode=personal' },
+    });
+
+    await GET(request);
+
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:3001/auth/refresh', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: appOrigin,
+        Cookie: 'auth_token=expired-access; refresh_token=valid-refresh',
+      },
+      cache: 'no-store',
+      redirect: 'manual',
+    });
+  });
+
   it('does not forward an external next to login when the refresh fails', async () => {
     const response = await requestRefresh('%2F%2Fevil.example', 401);
 

@@ -472,7 +472,7 @@ Copy `.env.example` to `.env` and fill in the values before starting.
 | `BACKUP_FRESHNESS_ICLOUD_MAX_AGE_HOURS` | `30` | Max age for latest successful iCloud `BackupRun` |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:3001` | API base URL used by the Next.js frontend |
 | `PUPPETEER_EXECUTABLE_PATH` | `/usr/bin/chromium` in the API image | Chromium executable used by Puppeteer for PDF generation. |
-| `CORS_ORIGIN` | `http://localhost:3000` outside production (unset or empty) | Allowed CORS origin for the API. Required in production: one explicit HTTP(S) origin |
+| `CORS_ORIGIN` | `http://localhost:3000` outside production (unset or empty) | Allowed CORS origin for the API. Required in production: one explicit HTTP(S) origin. Must equal the web `APP_URL` origin, which the web server sends as `Origin` on its own API calls |
 
 For Google Drive backup OAuth setup, configure the `GDRIVE_*` variables using the dedicated [Google Drive Backup Setup](./google-drive-backup-setup.md) guide.
 

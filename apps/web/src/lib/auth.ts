@@ -2,7 +2,7 @@ import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { Company, HouseholdSummary } from './api-types';
-import { API_BASE } from './api-base';
+import { API_BASE, forwardedSessionHeaders } from './api-base';
 import {
   getActiveKsefEnvironmentCookieName,
   isKsefEnvironment,
@@ -36,11 +36,6 @@ export interface AuthSession {
   activeMode: AppMode;
 }
 
-interface SessionRequestResult {
-  response: Response;
-  headers: Headers;
-}
-
 interface AuthSessionOptions {
   onExpired?: 'passive' | 'refresh-redirect';
   refreshNext?: string;
@@ -56,35 +51,6 @@ export async function getActiveKsefEnvironment(companyId: string, companyDefault
   return companyDefaultEnvironment;
 }
 
-function buildCookieHeader(cookieStore: Awaited<ReturnType<typeof cookies>>): string | null {
-  const authToken = cookieStore.get('auth_token')?.value;
-  const refreshToken = cookieStore.get('refresh_token')?.value;
-
-  const parts = [
-    authToken ? `auth_token=${authToken}` : null,
-    refreshToken ? `refresh_token=${refreshToken}` : null,
-  ].filter((value): value is string => value !== null);
-
-  return parts.length > 0 ? parts.join('; ') : null;
-}
-
-async function requestSession(path: string, cookieHeader: string | null): Promise<SessionRequestResult> {
-  const headers = new Headers();
-
-  if (cookieHeader) {
-    headers.set('Cookie', cookieHeader);
-  }
-
-  const response = await fetch(`${API_BASE}${path}`, {
-    method: 'GET',
-    headers,
-    cache: 'no-store',
-    redirect: 'manual',
-  });
-
-  return { response, headers };
-}
-
 function hasRefreshCookie(cookieStore: Awaited<ReturnType<typeof cookies>>): boolean {
   return cookieStore.has('refresh_token');
 }
@@ -97,10 +63,10 @@ async function loadAuthSession({
   refreshNext = '/',
 }: AuthSessionOptions = {}): Promise<AuthSession> {
   const cookieStore = await cookies();
-  const cookieHeader = buildCookieHeader(cookieStore);
+  const sessionHeaders = forwardedSessionHeaders(cookieStore);
   const activeMode = normalizeAppMode(cookieStore.get(ACTIVE_MODE_COOKIE_NAME)?.value);
 
-  if (!cookieHeader) {
+  if (!sessionHeaders.Cookie) {
     return {
       authenticated: false,
       user: null,
@@ -114,9 +80,14 @@ async function loadAuthSession({
     };
   }
 
-  const sessionResponse = await requestSession('/auth/me', cookieHeader);
+  const sessionResponse = await fetch(`${API_BASE}/auth/me`, {
+    method: 'GET',
+    headers: sessionHeaders,
+    cache: 'no-store',
+    redirect: 'manual',
+  });
 
-  if (sessionResponse.response.status === 401) {
+  if (sessionResponse.status === 401) {
     if (onExpired === 'refresh-redirect' && hasRefreshCookie(cookieStore)) {
       redirect(`/api/session/refresh?next=${encodeURIComponent(refreshNext)}`);
     }
@@ -134,14 +105,14 @@ async function loadAuthSession({
     };
   }
 
-  if (!sessionResponse.response.ok) {
-    throw new Error(`Session lookup failed with status ${sessionResponse.response.status}`);
+  if (!sessionResponse.ok) {
+    throw new Error(`Session lookup failed with status ${sessionResponse.status}`);
   }
 
-  const session = (await sessionResponse.response.json()) as AuthSessionResponse;
+  const session = (await sessionResponse.json()) as AuthSessionResponse;
   const companiesResponse = await fetch(`${API_BASE}/companies`, {
     method: 'GET',
-    headers: sessionResponse.headers,
+    headers: sessionHeaders,
     cache: 'no-store',
   });
 

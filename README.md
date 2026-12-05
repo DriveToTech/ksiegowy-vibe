@@ -129,6 +129,27 @@ flowchart LR
 
 The `next` parameter is user-controlled. `/login` and `/api/session/refresh` must pass it through `resolveRedirectDestination()` (`apps/web/src/lib/redirect-destination.ts`), which accepts only same-origin paths starting with `/`; anything else falls back to the default landing path.
 
+### Origin guard and server-side API calls
+
+The API's mutation origin guard (`apps/api/src/plugins/mutation-origin-guard.ts`) rejects any cookie-authenticated `POST`/`PUT`/`PATCH`/`DELETE` whose `Origin` is not exactly `CORS_ORIGIN`, including a missing `Origin`. Browsers always send it; Node `fetch` on the web server does not. Every server-side call from `apps/web` that forwards the session therefore builds its headers with `forwardedSessionHeaders()` (`apps/web/src/lib/api-base.ts`), which adds `Origin: <APP_URL origin>` next to the session cookies. `APP_URL` must equal the API's `CORS_ORIGIN`.
+
+```mermaid
+sequenceDiagram
+  participant Browser
+  participant Web as Web route handler
+  participant API
+  Browser->>Web: GET /api/session/refresh (session cookies)
+  Web->>API: POST /auth/refresh, Cookie + Origin: APP_URL
+  API-->>Web: 200 + Set-Cookie (guard passes)
+  Web-->>Browser: 307 to validated next + Set-Cookie
+```
+
+The web handlers do not turn this into a CSRF bypass:
+
+- `POST /api/session/logout` repeats the guard: it answers `403` unless the browser's `Origin` equals `APP_URL`.
+- `GET /api/session/refresh` only re-issues the caller's own stateless JWTs and redirects to a `resolveRedirectDestination()` path; a cross-site navigation (which carries the `SameSite=Lax` cookies) gains the attacker nothing.
+- No other route handler or server action forwards a mutation; server components only read.
+
 ## First-Run Flow
 
 A signed-in user with no company is redirected from `/dashboard` into the onboarding wizard at `/onboarding`, rather than seeing an empty dashboard:
@@ -372,7 +393,8 @@ pnpm dev
 | `BACKUP_FRESHNESS_ICLOUD_MAX_AGE_HOURS` | Max allowed age for latest successful iCloud `BackupRun` |
 | `NEXT_PUBLIC_API_URL` | API base URL for the web frontend (default: `http://localhost:3001`) |
 | `PUPPETEER_EXECUTABLE_PATH` | `/usr/bin/chromium` in the API image; use a local Chrome/Chromium path for local development |
-| `CORS_ORIGIN` | Allowed CORS origin for the API |
+| `CORS_ORIGIN` | The one browser origin the API accepts for CORS and for cookie-authenticated mutations; must equal the web `APP_URL` origin |
+| `APP_URL` | Public web origin; the web server sends it as `Origin` on its own calls to the API (see [Web Route Protection](#web-route-protection)) |
 
 ## PostgreSQL Backup Job (first slice)
 
