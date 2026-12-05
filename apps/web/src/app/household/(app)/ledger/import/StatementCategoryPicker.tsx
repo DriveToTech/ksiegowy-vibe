@@ -4,30 +4,35 @@ import { useState } from 'react';
 import { Button } from '../../../../../components/atoms/Button';
 import { Input } from '../../../../../components/atoms/Input';
 import { NativeDialog } from '../../../../../components/atoms/NativeDialog';
-import type { HouseholdCategory } from '../../../../../lib/api-types';
+import type { HouseholdCategory, StatementPreviewRow } from '../../../../../lib/api-types';
+import { formatDate, formatMoney } from '../../../../../lib/format';
 import { t } from '../../../../../lib/translations';
 
 const labels = t.household.ledger.statementImport;
 
 interface StatementCategoryPickerProps {
-  /** The payee of the row being categorised. The dialog is closed when it is `null`. */
-  payee: string | null;
+  /** The row being categorised. The dialog is closed when it is `null`. */
+  row: StatementPreviewRow | null;
   categories: HouseholdCategory[];
   currentCategoryId: string | null;
   onPick: (categoryId: string | null) => void;
   onClose: () => void;
 }
 
-export function StatementCategoryPicker({ payee, categories, currentCategoryId, onPick, onClose }: StatementCategoryPickerProps) {
+export function StatementCategoryPicker({ row, categories, currentCategoryId, onPick, onClose }: StatementCategoryPickerProps) {
   const [search, setSearch] = useState('');
   const normalizedSearch = search.trim().toLocaleLowerCase('pl-PL');
   const matchingCategories = categories.filter((category) => category.name.toLocaleLowerCase('pl-PL').includes(normalizedSearch));
 
   return (
     <NativeDialog
-      open={payee !== null}
+      open={row !== null}
       title={labels.categoryPicker.title}
-      description={payee ? labels.review.pickCategoryFor(payee) : undefined}
+      description={
+        row
+          ? labels.categoryPicker.rowSummary(row.payee, formatDate(row.date, { omitCurrentYear: true }), formatMoney(row.amount, { signed: true }))
+          : undefined
+      }
       sheet="mobile"
       closeLabel={labels.categoryPicker.close}
       onClose={() => {

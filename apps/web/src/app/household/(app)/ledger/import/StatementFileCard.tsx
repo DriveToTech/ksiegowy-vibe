@@ -15,7 +15,7 @@ export function StatementFileCard({ fileName, meta, action }: StatementFileCardP
         <AppIcon name="file" className="size-5" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="break-words font-semibold text-foreground">{fileName}</p>
+        <p title={fileName} className="truncate font-semibold text-foreground">{fileName}</p>
         <p className="break-words text-sm text-foreground-secondary">{meta}</p>
       </div>
       {action ? <div className="shrink-0">{action}</div> : null}

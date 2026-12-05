@@ -55,6 +55,8 @@ export function StatementImportFlow({ householdId, accounts, categories, aside }
   useEffect(() => () => abortControllerReference.current?.abort(), []);
   useEffect(() => {
     if (state.phase === 'review') reviewHeadingReference.current?.focus();
+    // Saving disables every button, so focus moves to the heading instead of falling to the page.
+    if (state.phase === 'committing') reviewHeadingReference.current?.focus({ preventScroll: true });
     if (state.phase === 'done') doneHeadingReference.current?.focus();
   }, [state.phase]);
   // Only a valid file reaches the state, and the effect runs only when the file changes.

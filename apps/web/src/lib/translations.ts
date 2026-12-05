@@ -1151,7 +1151,7 @@ export const t = {
           balancesAgree: (opening: string, movements: string, closing: string) =>
             `Salda się zgadzają: otwarcie ${opening} + obroty ${movements} = zamknięcie ${closing}, tak jak na wyciągu.`,
           balanceNotAvailable:
-            "Kontrola salda niedostępna dla CSV. Eksport nie zawiera salda otwarcia ani zamknięcia – przed importem porównaj sumę z bankiem.",
+            "Ten plik nie zawiera salda otwarcia ani zamknięcia, więc nie sprawdzimy salda. Przed importem porównaj sumę z bankiem.",
           everythingInLedgerTitle: "Wszystko z tego pliku jest już w rejestrze",
           everythingInLedgerBody: {
             one: (count: number, account: string) => `Jedyna płatność z pliku pasuje do zapisanej na rachunku ${account}. Nie ma czego dodać.`,
@@ -1190,6 +1190,7 @@ export const t = {
           leaveForLater: "Zostaw na później",
           close: "Zamknij",
           empty: "Brak pasujących kategorii",
+          rowSummary: (payee: string, date: string, amount: string) => `${payee} · ${date} · ${amount}`,
         },
         importPayments: (count: number, payment: string) => `Importuj ${count} ${payment}`,
         importing: (count: number, payment: string) => `Importujemy ${count} ${payment}…`,

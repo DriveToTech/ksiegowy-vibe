@@ -101,28 +101,39 @@ export function StatementReview({
             meta={`${labels.review.fileMeta(formatFileSize(state.file.size), accountName, period)}${
               state.columns && state.columns.suggestedFields.length > 0 ? ` · ${labels.review.matchedByName}` : ''
             }`}
-            action={<Button variant="secondary" size="sm" onClick={onReplace}>{labels.replaceFile}</Button>}
+            // On phone "Wstecz" in the footer covers it.
+            action={<Button variant="secondary" size="sm" className="max-sm:hidden" onClick={onReplace}>{labels.replaceFile}</Button>}
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {/* On phone three tiles in one row; the rows read total is in the list count. */}
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-4">
           <MetricCard
+            compact
             label={labels.review.rowsRead}
             value={String(totals.rowsRead)}
             hint={totals.cannotImport > 0 ? labels.review.cannotImportMeta(totals.cannotImport) : undefined}
+            className="max-sm:hidden"
           />
           <MetricCard
+            compact
             label={labels.review.willBeAdded}
             value={String(totals.willBeAdded)}
-            hint={labels.review.moneyInOut(formatMoney(totals.moneyIn / 100), formatMoney(totals.moneyOut / 100))}
+            hint={
+              totals.tabs.new === 0
+                ? labels.review.nothingNewMeta
+                : labels.review.moneyInOut(formatMoney(totals.moneyIn / 100), formatMoney(totals.moneyOut / 100))
+            }
             accent="primary"
           />
           <MetricCard
+            compact
             label={labels.review.alreadyInLedger}
             value={String(totals.alreadyInLedger)}
             hint={labels.review.alreadyInLedgerMeta}
           />
           <MetricCard
+            compact
             label={labels.review.needCategory}
             value={String(totals.needCategory)}
             hint={totals.willBeAdded === 0 ? labels.review.nothingToPickMeta : labels.review.needCategoryMeta}
@@ -139,7 +150,7 @@ export function StatementReview({
             )}
           </Banner>
         ) : (
-          <p className="text-sm text-foreground-secondary">{labels.review.balanceNotAvailable}</p>
+          <Banner tone="info" icon={<AppIcon name="alert" />}>{labels.review.balanceNotAvailable}</Banner>
         )}
 
         {allAlreadyInLedger ? (
@@ -150,15 +161,16 @@ export function StatementReview({
           </Banner>
         ) : null}
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        {/* The tabs never shrink; the note wraps beside them or moves to its own line. */}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <SegmentedControl
             label={labels.review.columns.status}
             options={tabs.map((tabName) => ({ value: tabName, label: `${labels.review.tabs[tabName]} (${totals.tabs[tabName]})` }))}
             value={tab}
             onChange={setTab}
-            className="self-start"
+            className="max-w-full shrink-0"
           />
-          <p className="text-sm text-foreground-secondary">{labels.review.categoriesSource}</p>
+          <p className="min-w-0 flex-1 basis-64 text-sm text-foreground-secondary">{labels.review.categoriesSource}</p>
         </div>
 
         {tabRows.length === 0 ? (
@@ -212,7 +224,7 @@ export function StatementReview({
         </StatementImportFooter>
 
         <StatementCategoryPicker
-          payee={pickerRow?.payee ?? null}
+          row={pickerRow}
           categories={categories}
           currentCategoryId={pickerCategoryId}
           onPick={(categoryId) => {

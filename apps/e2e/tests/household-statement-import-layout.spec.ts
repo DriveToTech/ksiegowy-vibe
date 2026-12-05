@@ -177,6 +177,28 @@ test.describe('statement import layout', () => {
     expect(tapTarget?.height).toBeGreaterThanOrEqual(44);
   });
 
+  test('fits the status tabs without clipping at 1280px', async ({ authenticatedHouseholdOwnerPage: page }) => {
+    await page.setViewportSize({ width: 1280, height: 980 });
+    await page.goto(importPath);
+    await reachReview(page, sixStatusRows());
+
+    const statusTabs = page.getByRole('group', { name: 'Status' });
+
+    expect(await statusTabs.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  });
+
+  test('moves focus to the review heading while saving', async ({ authenticatedHouseholdOwnerPage: page }) => {
+    await page.goto(importPath);
+    await reachReview(page, sixStatusRows());
+    await mockConfirm(page, [() => new Promise<void>(() => undefined)]);
+    await page.getByRole('button', { name: 'Importuj 4 płatności' }).focus();
+
+    await page.keyboard.press('Enter');
+
+    await expect(page.getByRole('button', { name: /^Importujemy/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Przegląd' })).toBeFocused();
+  });
+
   test('signs income so colour is never the only signal', async ({ authenticatedHouseholdOwnerPage: page }) => {
     await page.goto(importPath);
     await reachReview(page, [statementPreviewRowBuilder(0).payee('Wypłata').amount('1250.00').status('NEW').build()]);

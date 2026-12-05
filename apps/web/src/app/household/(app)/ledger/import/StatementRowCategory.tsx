@@ -1,7 +1,6 @@
 'use client';
 
 import { Badge } from '../../../../../components/atoms/Badge';
-import { Button } from '../../../../../components/atoms/Button';
 import type { StatementPreviewRow } from '../../../../../lib/api-types';
 import { t } from '../../../../../lib/translations';
 
@@ -39,24 +38,25 @@ export function StatementRowCategory({ row, categoryNames, pick, disabled, onOpe
   return (
     <span className="flex flex-wrap items-center gap-2">
       {commitmentName ? <span className="text-sm text-foreground-secondary">{commitmentName}</span> : null}
-      {categoryName ? (
-        <Button variant="ghost" size="sm" disabled={disabled} aria-label={labels.review.pickCategoryFor(row.payee)} onClick={onOpenPicker}>
-          {categoryName}
-        </Button>
-      ) : (
-        // A 44px target on touch around the small "pick one" chip, 32px from `lg`.
-        <button
-          type="button"
-          disabled={disabled}
-          aria-label={labels.review.pickCategoryFor(row.payee)}
-          onClick={onOpenPicker}
-          className="inline-flex min-h-11 cursor-pointer items-center rounded-chip outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60 lg:min-h-8"
-        >
+      {/* A 44px target on touch around the category name or the small "pick one" chip, 32px from `lg`. */}
+      <button
+        type="button"
+        disabled={disabled}
+        aria-label={labels.review.pickCategoryFor(row.payee)}
+        onClick={onOpenPicker}
+        className="inline-flex min-h-11 cursor-pointer items-center rounded-chip outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60 lg:min-h-8"
+      >
+        {categoryName ? (
+          <>
+            <span className="text-sm text-foreground">{categoryName}</span>
+            <span aria-hidden="true" className="ml-1 text-muted">▾</span>
+          </>
+        ) : (
           <span className="rounded-chip bg-warning px-2 py-1 font-mono text-[10px] uppercase tracking-[0.08em] text-warning-ink">
             {labels.review.pickOne} <span aria-hidden="true">▾</span>
           </span>
-        </button>
-      )}
+        )}
+      </button>
     </span>
   );
 }

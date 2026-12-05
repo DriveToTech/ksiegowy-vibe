@@ -31,10 +31,12 @@ export function todayAsCalendarDate(): string {
 }
 
 /**
- * Format an ISO date string (YYYY-MM-DD or full ISO) as dd.MM.yyyy
+ * Format an ISO date string (YYYY-MM-DD or full ISO) as dd.MM.yyyy.
+ * With `omitCurrentYear`, a date in the current year is shown as dd.MM, which suits dense lists.
  */
-export function formatDate(value: string | undefined | null): string {
+export function formatDate(value: string | undefined | null, { omitCurrentYear = false }: { omitCurrentYear?: boolean } = {}): string {
   if (!value) return '—';
+  const yearSuffix = (year: number) => (omitCurrentYear && year === new Date().getFullYear() ? '' : `.${year}`);
   const calendarDate = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim());
   if (calendarDate) {
     const year = Number(calendarDate[1]);
@@ -42,12 +44,12 @@ export function formatDate(value: string | undefined | null): string {
     const day = Number(calendarDate[3]);
     const date = new Date(year, month - 1, day);
     if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return value;
-    return `${String(day).padStart(2, '0')}.${String(month).padStart(2, '0')}.${year}`;
+    return `${String(day).padStart(2, '0')}.${String(month).padStart(2, '0')}${yearSuffix(year)}`;
   }
 
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return `${String(date.getDate()).padStart(2, '0')}.${String(date.getMonth() + 1).padStart(2, '0')}.${date.getFullYear()}`;
+  return `${String(date.getDate()).padStart(2, '0')}.${String(date.getMonth() + 1).padStart(2, '0')}${yearSuffix(date.getFullYear())}`;
 }
 
 /**

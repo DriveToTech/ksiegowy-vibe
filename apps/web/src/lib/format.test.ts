@@ -81,3 +81,15 @@ it('formatters use Polish decimal separators and preserve calendar dates', () =>
   expect(formatPercentage('7.4')).toBe('7,4%');
   expect(formatDate('2026-08-01T00:00:00.000Z')).toBe('01.08.2026');
 });
+
+describe('formatDate()', () => {
+  it('leaves out the year of a date in the current year when asked', () => {
+    const currentYear = new Date().getFullYear();
+
+    expect(formatDate(`${currentYear}-11-03`, { omitCurrentYear: true })).toBe('03.11');
+  });
+
+  it('keeps the year of a date from another year', () => {
+    expect(formatDate('2024-11-03', { omitCurrentYear: true })).toBe('03.11.2024');
+  });
+});
