@@ -1207,6 +1207,7 @@ export const t = {
           skipped: (count: number, item: string) => `Pominięto ${count} ${item} (odznaczone lub już w rejestrze).`,
           added: "Dodane",
           skippedLabel: "Pominięte",
+          skippedMeta: "Odznaczone lub już w rejestrze",
           closingBalance: "Saldo końcowe",
           matchesStatement: "Zgadza się z wyciągiem",
           needCategoryTitle: {

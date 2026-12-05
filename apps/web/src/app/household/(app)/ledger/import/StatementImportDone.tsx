@@ -53,7 +53,7 @@ export function StatementImportDone({ state, accountName, headingRef }: Statemen
             hint={labels.review.moneyInOut(formatMoney(totals.moneyIn / 100), formatMoney(totals.moneyOut / 100))}
             accent="primary"
           />
-          <MetricCard label={labels.done.skippedLabel} value={String(skippedCount)} />
+          <MetricCard label={labels.done.skippedLabel} value={String(skippedCount)} hint={labels.done.skippedMeta} />
           <MetricCard
             label={labels.done.closingBalance}
             value={formatMoney(receipt.accountBalance)}
