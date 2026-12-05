@@ -49,7 +49,9 @@ export function StatementReviewList({ rows, selection, categoryPicks, categoryNa
                   <div className="min-w-0 flex-1 space-y-1 py-3 pr-2">
                     <div className="flex items-start justify-between gap-2">
                       <span className="min-w-0 break-words font-medium text-foreground">{row.payee}</span>
-                      <span className="shrink-0 tabular-nums text-foreground">{row.status === 'INVALID' ? '—' : formatMoney(row.amount)}</span>
+                      <span className={`shrink-0 tabular-nums ${Number(row.amount) < 0 ? 'text-error-ink' : 'text-success-ink'}`}>
+                        {row.status === 'INVALID' ? '—' : formatMoney(row.amount, { signed: true })}
+                      </span>
                     </div>
                     <p className="text-xs text-foreground-secondary tabular-nums">{formatDate(row.date)}</p>
                     {row.status === 'INVALID' ? <p className="text-xs text-error-ink">{labels.review.invalidReason}</p> : null}

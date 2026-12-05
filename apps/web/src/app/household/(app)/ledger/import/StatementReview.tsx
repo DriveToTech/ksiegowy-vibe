@@ -2,12 +2,17 @@
 
 import { useMemo, useState, type Ref } from 'react';
 import { Button } from '../../../../../components/atoms/Button';
+import { AppIcon } from '../../../../../components/icons/AppIcon';
+import { Banner } from '../../../../../components/molecules/Banner';
 import { EmptyState } from '../../../../../components/molecules/EmptyState';
 import { MetricCard } from '../../../../../components/molecules/MetricCard';
+import { SegmentedControl } from '../../../../../components/molecules/SegmentedControl';
 import type { HouseholdCategory } from '../../../../../lib/api-types';
 import { formatCount, formatDate, formatFileSize, formatMoney } from '../../../../../lib/format';
 import { t } from '../../../../../lib/translations';
 import { StatementCategoryPicker } from './StatementCategoryPicker';
+import { StatementFileCard } from './StatementFileCard';
+import { StatementImportFooter } from './StatementImportFooter';
 import { StatementProblemBanner } from './StatementProblemBanner';
 import { StatementReviewList } from './StatementReviewList';
 import { StatementReviewTable } from './StatementReviewTable';
@@ -66,18 +71,35 @@ export function StatementReview({
   const period = totals.periodStart && totals.periodEnd ? `${formatDate(totals.periodStart)} – ${formatDate(totals.periodEnd)}` : '';
   const reconciliation = preview.reconciliation;
 
-  let footerText: string = labels.footer.willBeAdded(totals.willBeAdded, payment(totals.willBeAdded), accountName);
+  let footerText: string = formatCount(totals.willBeAdded, labels.footer.willBeAdded)(totals.willBeAdded, accountName);
   if (isCommitting) footerText = labels.footer.saving(totals.willBeAdded, payment(totals.willBeAdded), accountName);
+  else if (problem?.blocking) footerText = labels.nothingSaved;
   else if (totals.willBeAdded === 0) footerText = labels.footer.nothingToImport;
 
   return (
     <fieldset disabled={isCommitting} className="min-w-0 space-y-5">
-      <div className="space-y-1">
-        <h2 ref={headingRef} tabIndex={-1} className="text-xl font-semibold tracking-tight text-foreground outline-none">{labels.steps.review}</h2>
-        <p className="break-words text-sm text-foreground-secondary">
-          {labels.review.fileSummary(state.file.name, formatFileSize(state.file.size), accountName, period)}
-          {state.columns && state.columns.suggestedFields.length > 0 ? ` · ${labels.review.matchedByName}` : ''}
-        </p>
+      <h2 ref={headingRef} tabIndex={-1} className="text-xl font-semibold tracking-tight text-foreground outline-none">{labels.steps.review}</h2>
+
+      {/* A refused save sits on top, so it is the first thing read after focus moves to it. */}
+      {problem ? (
+        <StatementProblemBanner
+          tone={problem.tone}
+          title={problem.title}
+          body={problem.body}
+          actions={problem.actions}
+          bannerRef={bannerRef}
+          onAction={onProblemAction}
+        />
+      ) : null}
+
+      <div className="rounded-card border border-outline bg-surface-panel p-4">
+        <StatementFileCard
+          fileName={state.file.name}
+          meta={`${labels.review.fileMeta(formatFileSize(state.file.size), accountName, period)}${
+            state.columns && state.columns.suggestedFields.length > 0 ? ` · ${labels.review.matchedByName}` : ''
+          }`}
+          action={<Button variant="secondary" size="sm" onClick={onReplace}>{labels.replaceFile}</Button>}
+        />
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -105,49 +127,41 @@ export function StatementReview({
         />
       </div>
 
-      <p className="text-sm text-foreground-secondary">
-        {reconciliation
-          ? labels.review.balancesAgree(
-              formatMoney(reconciliation.openingBalance),
-              formatMoney(Math.round((Number(reconciliation.closingBalance) - Number(reconciliation.openingBalance)) * 100) / 100),
-              formatMoney(reconciliation.closingBalance),
-            )
-          : labels.review.balanceNotAvailable}
-      </p>
+      {reconciliation ? (
+        <Banner tone="success" icon={<AppIcon name="check" />}>
+          {labels.review.balancesAgree(
+            formatMoney(reconciliation.openingBalance),
+            formatMoney(Math.round((Number(reconciliation.closingBalance) - Number(reconciliation.openingBalance)) * 100) / 100),
+            formatMoney(reconciliation.closingBalance),
+          )}
+        </Banner>
+      ) : (
+        <p className="text-sm text-foreground-secondary">{labels.review.balanceNotAvailable}</p>
+      )}
 
-      {problem ? (
-        <StatementProblemBanner
-          tone={problem.tone}
-          title={problem.title}
-          body={problem.body}
-          actions={problem.actions}
-          bannerRef={bannerRef}
-          onAction={onProblemAction}
-        />
+      {allAlreadyInLedger ? (
+        <Banner tone="info" icon={<AppIcon name="alert" />}>
+          <p className="font-semibold text-foreground">{labels.review.everythingInLedgerTitle}</p>
+          <p className="mt-1">{formatCount(totals.alreadyInLedger, labels.review.everythingInLedgerBody)(totals.alreadyInLedger, accountName)}</p>
+          <Button variant="secondary" className="mt-3" onClick={onReplace}>{labels.replaceFile}</Button>
+        </Banner>
       ) : null}
 
-      <div role="group" aria-label={labels.review.columns.status} className="flex flex-wrap gap-2">
-        {tabs.map((tabName) => (
-          <Button
-            key={tabName}
-            variant={tab === tabName ? 'primaryQuiet' : 'secondary'}
-            size="sm"
-            aria-pressed={tab === tabName}
-            onClick={() => setTab(tabName)}
-          >
-            {labels.review.tabs[tabName]} ({totals.tabs[tabName]})
-          </Button>
-        ))}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <SegmentedControl
+          label={labels.review.columns.status}
+          options={tabs.map((tabName) => ({ value: tabName, label: `${labels.review.tabs[tabName]} (${totals.tabs[tabName]})` }))}
+          value={tab}
+          onChange={setTab}
+          className="self-start"
+        />
+        <p className="text-sm text-foreground-secondary">{labels.review.categoriesSource}</p>
       </div>
 
       {tabRows.length === 0 ? (
         <EmptyState
-          title={allAlreadyInLedger ? labels.review.everythingInLedgerTitle : labels.review.noNewTitle}
-          description={
-            allAlreadyInLedger
-              ? labels.review.everythingInLedgerBody(totals.alreadyInLedger, accountName)
-              : labels.review.noNewBody(totals.rowsRead, accountName)
-          }
+          title={labels.review.noNewTitle}
+          description={formatCount(totals.rowsRead, labels.review.noNewBody)(totals.rowsRead, accountName)}
           action={<Button variant="secondary" onClick={() => setTab('all')}>{labels.review.showAll(totals.rowsRead)}</Button>}
         />
       ) : (
@@ -170,30 +184,29 @@ export function StatementReview({
             onToggle={onToggle}
             onOpenPicker={setPickerRowIndex}
           />
-          <p className="text-xs text-muted">
-            {labels.review.shownCount(tabRows.length, totals.rowsRead)} · {labels.review.categoriesSource}
-          </p>
+          <p className="font-mono text-xs uppercase tracking-[0.08em] text-muted">{labels.review.shownCount(tabRows.length, totals.rowsRead)}</p>
         </>
       )}
 
-      <footer className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t border-outline bg-background py-3">
-        <div className="space-y-1 text-sm text-foreground-secondary">
-          <p role={isCommitting ? 'status' : undefined}>{footerText}</p>
-          {totals.cannotImport > 0 ? <p>{labels.footer.cannotImport(totals.cannotImport, formatCount(totals.cannotImport, labels.nouns.item))}</p> : null}
-          {notImported > 0 ? <p>{labels.footer.unticked(notImported, payment(notImported))}</p> : null}
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <Button variant="secondary" onClick={onBack}>{labels.back}</Button>
-          <Button variant="ghost" onClick={onReplace}>{labels.replaceFile}</Button>
-          <Button onClick={onCommit} disabled={totals.willBeAdded === 0 || problem?.blocking === true} loading={isCommitting}>
-            {isCommitting
-              ? labels.importing(totals.willBeAdded, payment(totals.willBeAdded))
-              : totals.willBeAdded === 0
-                ? labels.importNothing
-                : labels.importPayments(totals.willBeAdded, payment(totals.willBeAdded))}
-          </Button>
-        </div>
-      </footer>
+      <StatementImportFooter
+        hint={
+          <div className="space-y-1">
+            <p role={isCommitting ? 'status' : undefined} className="line-clamp-2">{footerText}</p>
+            {/* On phone the metrics and the list already say this, so the bar keeps one line. */}
+            {totals.cannotImport > 0 ? <p className="max-sm:hidden">{labels.footer.cannotImport(totals.cannotImport)}</p> : null}
+            {notImported > 0 ? <p className="max-sm:hidden">{formatCount(notImported, labels.footer.unticked)(notImported)}</p> : null}
+          </div>
+        }
+      >
+        <Button variant="ghost" onClick={onBack}>{labels.back}</Button>
+        <Button onClick={onCommit} disabled={totals.willBeAdded === 0 || problem?.blocking === true} loading={isCommitting}>
+          {isCommitting
+            ? labels.importing(totals.willBeAdded, payment(totals.willBeAdded))
+            : totals.willBeAdded === 0
+              ? labels.importNothing
+              : labels.importPayments(totals.willBeAdded, payment(totals.willBeAdded))}
+        </Button>
+      </StatementImportFooter>
 
       <StatementCategoryPicker
         payee={pickerRow?.payee ?? null}

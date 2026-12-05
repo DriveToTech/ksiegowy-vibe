@@ -40,7 +40,7 @@ const statementProblemRules = {
   STATEMENT_SESSION_LIMIT: { tone: 'warning', actions: ['tryAgain'] },
   RATE_LIMITED: { tone: 'warning', actions: ['tryAgain'] },
   IMPORT_EXPIRED: { tone: 'error', actions: ['readAgain'], blocking: true },
-  NEW_DUPLICATES: { tone: 'error', actions: ['backToStepOne'], blocking: true },
+  NEW_DUPLICATES: { tone: 'warning', actions: ['backToStepOne'], blocking: true },
   COMMITMENT_MATCH_STALE: { tone: 'error', actions: ['backToStepOne'], blocking: true },
   IMPORT_CONFLICT: { tone: 'error', actions: ['readAgain'], blocking: true },
   // The server rolled the confirm back, so sending the same request again is safe.

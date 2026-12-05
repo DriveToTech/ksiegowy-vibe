@@ -198,7 +198,7 @@ test.describe('statement import with the mock API', () => {
       await page.getByRole('button', { name: 'Wybierz kategorię dla: Biedronka' }).click();
       await page.getByRole('dialog').getByRole('button', { name: 'Groceries', exact: true }).click();
       await page.getByRole('checkbox', { name: /: Orlen$/ }).uncheck();
-      await expect(page.getByText('1 płatność odznaczono – nie zostaną zaimportowane.')).toBeVisible();
+      await expect(page.getByText('1 płatność odznaczono – nie zostanie zaimportowana.')).toBeVisible();
       await page.getByRole('button', { name: 'Importuj 3 płatności' }).click();
 
       await expect(page.getByRole('heading', { name: 'Dodano 4 płatności' })).toBeFocused();
@@ -227,9 +227,10 @@ test.describe('statement import with the mock API', () => {
         statementPreviewRowBuilder(1).status('ALREADY_IN_LEDGER').build(),
       ]);
 
-      await expect(page.getByRole('button', { name: 'Wszystkie (2)' })).toBeVisible();
-      await page.getByRole('button', { name: /^Nowe \(0\)/ }).click();
-      await expect(page.getByText('Wszystko z tego pliku jest już w rejestrze')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Wszystkie (2)' })).toHaveAttribute('aria-pressed', 'true');
+      const everythingInLedger = page.getByRole('status').filter({ hasText: 'Wszystko z tego pliku jest już w rejestrze' });
+      await expect(everythingInLedger).toContainText('Wszystkie 2 płatności pasują do zapisanych na rachunku Konto wspólne.');
+      await expect(everythingInLedger.getByRole('button', { name: 'Zamień plik' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Nic do zaimportowania' })).toBeDisabled();
       await expect(page.getByText('Nie ma czego importować.')).toBeVisible();
     });
@@ -393,7 +394,8 @@ test.describe('statement import with the real API', () => {
     await page.getByRole('button', { name: 'Pokaż podgląd' }).click();
 
     await expect(page.getByRole('heading', { name: 'Przegląd' })).toBeVisible();
-    await expect(page.getByText('statement.csv ·', { exact: false })).toContainText('kolumny dopasowane po nazwie');
+    await expect(page.getByText('statement.csv', { exact: true })).toBeVisible();
+    await expect(page.getByText(/· kolumny dopasowane po nazwie$/)).toBeVisible();
     await expect(page.getByRole('checkbox', { name: /: Test Market$/ })).toBeChecked();
     await expect(page.getByRole('checkbox', { name: /: Invalid Market$/ })).toHaveCount(0);
     const confirmationResponse = page.waitForResponse((response) => response.url().endsWith('/statement-imports/confirm'));

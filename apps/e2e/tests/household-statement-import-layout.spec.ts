@@ -86,6 +86,61 @@ test.describe('statement import layout', () => {
     await expect(page.getByText(/dodano 44 · pominięto 2/)).toHaveText(`dodano 44 · pominięto 2 · ${expectedDate}`);
   });
 
+  test('closes the phone category sheet from the × and marks the picked category', async ({ authenticatedHouseholdOwnerPage: page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(importPath);
+    await reachReview(page, sixStatusRows());
+
+    await page.getByRole('button', { name: 'Wybierz kategorię dla: Biedronka' }).click();
+    const sheet = page.getByRole('dialog');
+    await sheet.getByRole('button', { name: 'Groceries', exact: true }).click();
+    await page.getByRole('button', { name: 'Wybierz kategorię dla: Biedronka' }).click();
+    await expect(sheet.getByRole('button', { name: 'Groceries', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await sheet.getByRole('button', { name: 'Zamknij' }).click();
+
+    await expect(sheet).toBeHidden();
+  });
+
+  test('keeps the phone review footer within 128px', async ({ authenticatedHouseholdOwnerPage: page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(importPath);
+    await reachReview(page, sixStatusRows());
+    await page.getByRole('checkbox', { name: /: Orlen$/ }).uncheck();
+
+    const footerBox = await page.locator('fieldset footer').boundingBox();
+
+    expect(footerBox?.height).toBeLessThanOrEqual(128);
+  });
+
+  test('gives the table checkboxes a 44px target on a tablet', async ({ authenticatedHouseholdOwnerPage: page }) => {
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.goto(importPath);
+    await reachReview(page, sixStatusRows());
+
+    const tapTarget = await page.getByRole('checkbox', { name: /: Biedronka$/ }).locator('xpath=ancestor::label').boundingBox();
+
+    expect(tapTarget?.width).toBeGreaterThanOrEqual(44);
+    expect(tapTarget?.height).toBeGreaterThanOrEqual(44);
+  });
+
+  test('signs income so colour is never the only signal', async ({ authenticatedHouseholdOwnerPage: page }) => {
+    await page.goto(importPath);
+    await reachReview(page, [statementPreviewRowBuilder(0).payee('Wypłata').amount('1250.00').status('NEW').build()]);
+
+    await expect(page.getByRole('row', { name: /Wypłata/ }).getByRole('cell', { name: '+1 250,00 zł' })).toBeVisible();
+  });
+
+  test('says nothing was saved in the footer after NEW_DUPLICATES', async ({ authenticatedHouseholdOwnerPage: page }) => {
+    await page.goto(importPath);
+    await reachReview(page, sixStatusRows());
+    await mockConfirm(page, [(route) => respondWithError(route, 409, 'NEW_DUPLICATES')]);
+
+    await page.getByRole('button', { name: 'Importuj 4 płatności' }).click();
+
+    await expect(problemBanner(page)).toBeVisible();
+    await expect(page.locator('fieldset footer')).toContainText('Nic nie zostało zapisane.');
+  });
+
   test('shows a still progress bar while reading when the user prefers reduced motion', async ({ authenticatedHouseholdOwnerPage: page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await mockPreview(page, [() => new Promise<void>(() => undefined)]);

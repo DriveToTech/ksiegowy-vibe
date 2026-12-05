@@ -38,14 +38,16 @@ export function StatementReviewTable({ rows, selection, categoryPicks, categoryN
             <tr key={row.index} className={`min-h-11 ${selection.has(row.index) ? '' : 'text-muted'}`}>
               <td className="py-2">
                 {row.status === 'INVALID' ? null : (
-                  <input
-                    type="checkbox"
-                    className="h-5 w-5"
-                    aria-label={labels.selectRow(row.index + 1, row.payee)}
-                    disabled={disabled}
-                    checked={selection.has(row.index)}
-                    onChange={() => onToggle(row.index)}
-                  />
+                  <label className="inline-flex size-11 cursor-pointer items-center justify-center lg:size-8">
+                    <input
+                      type="checkbox"
+                      className="h-5 w-5"
+                      aria-label={labels.selectRow(row.index + 1, row.payee)}
+                      disabled={disabled}
+                      checked={selection.has(row.index)}
+                      onChange={() => onToggle(row.index)}
+                    />
+                  </label>
                 )}
               </td>
               <td className="py-2 pr-4 tabular-nums">{formatDate(row.date)}</td>
@@ -66,7 +68,9 @@ export function StatementReviewTable({ rows, selection, categoryPicks, categoryN
                   onOpenPicker={() => onOpenPicker(row.index)}
                 />
               </td>
-              <td className="py-2 text-right tabular-nums">{row.status === 'INVALID' ? '—' : formatMoney(row.amount)}</td>
+              <td className={`py-2 text-right tabular-nums ${Number(row.amount) < 0 ? 'text-error-ink' : 'text-success-ink'}`}>
+                {row.status === 'INVALID' ? '—' : formatMoney(row.amount, { signed: true })}
+              </td>
               <td className="py-2 pl-3"><StatementRowStatusChip status={row.status} /></td>
             </tr>
           ))}

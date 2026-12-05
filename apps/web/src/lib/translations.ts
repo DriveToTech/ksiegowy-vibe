@@ -1041,7 +1041,6 @@ export const t = {
         // Plural forms (1, 2-4, 5+) for formatCount(); the callers pick the form and pass the noun into the copy functions.
         nouns: {
           payment: { one: "płatność", few: "płatności", many: "płatności" },
-          item: { one: "pozycja", few: "pozycje", many: "pozycji" },
           skippedItem: { one: "pozycję", few: "pozycje", many: "pozycji" },
         },
         backToLedger: "Wróć do rejestru",
@@ -1073,9 +1072,17 @@ export const t = {
           replaceFile: "Zamień plik, aby kontynuować.",
           chooseColumn: (column: string) => `Wybierz kolumnę „${column}”, aby kontynuować.`,
           locked: "Rachunek i plik są zablokowane podczas odczytu.",
-          willBeAdded: (count: number, payment: string, account: string) => `${count} ${payment} zostanie dodanych do: ${account}.`,
-          cannotImport: (count: number, item: string) => `${count} ${item} nie można zaimportować.`,
-          unticked: (count: number, payment: string) => `${count} ${payment} odznaczono – nie zostaną zaimportowane.`,
+          willBeAdded: {
+            one: (count: number, account: string) => `${count} płatność zostanie dodana do: ${account}.`,
+            few: (count: number, account: string) => `${count} płatności zostaną dodane do: ${account}.`,
+            many: (count: number, account: string) => `${count} płatności zostanie dodanych do: ${account}.`,
+          },
+          cannotImport: (count: number) => `${count} pozycji nie można zaimportować.`,
+          unticked: {
+            one: (count: number) => `${count} płatność odznaczono – nie zostanie zaimportowana.`,
+            few: (count: number) => `${count} płatności odznaczono – nie zostaną zaimportowane.`,
+            many: (count: number) => `${count} płatności odznaczono – nie zostaną zaimportowane.`,
+          },
           nothingToImport: "Nie ma czego importować. Zamień plik albo wróć do rejestru.",
           saving: (count: number, payment: string, account: string) =>
             `Zapisujemy ${count} ${payment} na rachunku ${account}. Nie zamykaj tej strony.`,
@@ -1124,13 +1131,13 @@ export const t = {
           required: "Wymagane – wybierz kolumnę",
         },
         review: {
-          fileSummary: (fileName: string, size: string, account: string, period: string) => `${fileName} · ${size} · ${account} · ${period}`,
+          fileMeta: (size: string, account: string, period: string) => [size, account, period].filter(Boolean).join(' · '),
           matchedByName: "kolumny dopasowane po nazwie",
           rowsRead: "Odczytane pozycje",
           willBeAdded: "Zostanie dodanych",
           alreadyInLedger: "Już w rejestrze",
           needCategory: "Wymaga kategorii",
-          cannotImportMeta: (count: number) => `${count} nie można zaimportować`,
+          cannotImportMeta: (count: number) => `${count} pozycji nie można zaimportować`,
           moneyInOut: (moneyIn: string, moneyOut: string) => `Wpływy ${moneyIn} · wydatki ${moneyOut}`,
           alreadyInLedgerMeta: "Pozostawione odznaczone, bez duplikatów",
           needCategoryMeta: "Wybierz teraz albo później",
@@ -1141,14 +1148,21 @@ export const t = {
           balanceNotAvailable:
             "Kontrola salda niedostępna dla CSV. Eksport nie zawiera salda otwarcia ani zamknięcia – przed importem porównaj sumę z bankiem.",
           everythingInLedgerTitle: "Wszystko z tego pliku jest już w rejestrze",
-          everythingInLedgerBody: (count: number, account: string) =>
-            `Wszystkie ${count} płatności pasują do zapisanych na rachunku ${account}. Nie ma czego dodać.`,
+          everythingInLedgerBody: {
+            one: (count: number, account: string) => `Jedyna płatność z pliku pasuje do zapisanej na rachunku ${account}. Nie ma czego dodać.`,
+            few: (count: number, account: string) => `Wszystkie ${count} płatności pasują do zapisanych na rachunku ${account}. Nie ma czego dodać.`,
+            many: (count: number, account: string) => `Wszystkie ${count} płatności pasują do zapisanych na rachunku ${account}. Nie ma czego dodać.`,
+          },
           tabs: { all: "Wszystkie", new: "Nowe", alreadyInLedger: "Już w rejestrze", needCategory: "Wymaga kategorii" },
           categoriesSource: "Kategorie pochodzą z Twoich reguł i wcześniejszych poprawek.",
           columns: { date: "Data", payee: "Kontrahent", category: "Kategoria", amount: "Kwota", status: "Status", select: "Zaznacz" },
           shownCount: (shown: number, total: number) => `Widoczne: ${shown} z ${total}`,
           noNewTitle: "Brak nowych płatności",
-          noNewBody: (count: number, account: string) => `Wszystkie ${count} pozycje z pliku są już na rachunku ${account}.`,
+          noNewBody: {
+            one: (count: number, account: string) => `Jedyna pozycja z pliku jest już na rachunku ${account}.`,
+            few: (count: number, account: string) => `Wszystkie ${count} pozycje z pliku są już na rachunku ${account}.`,
+            many: (count: number, account: string) => `Wszystkie ${count} pozycji z pliku jest już na rachunku ${account}.`,
+          },
           showAll: (count: number) => `Pokaż wszystkie (${count})`,
           pickOne: "Wybierz",
           pickCategoryFor: (payee: string) => `Wybierz kategorię dla: ${payee}`,

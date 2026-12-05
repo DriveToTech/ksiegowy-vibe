@@ -29,6 +29,7 @@ export function StatementCategoryPicker({ payee, categories, currentCategoryId, 
       title={labels.categoryPicker.title}
       description={payee ? labels.review.pickCategoryFor(payee) : undefined}
       sheet="mobile"
+      closeLabel={labels.categoryPicker.close}
       onClose={() => {
         setSearch('');
         onClose();
@@ -48,30 +49,30 @@ export function StatementCategoryPicker({ payee, categories, currentCategoryId, 
             <button
               type="button"
               aria-pressed={category.id === currentCategoryId}
-              className="flex min-h-11 w-full items-center px-2 text-left text-foreground hover:bg-surface-raised aria-pressed:font-semibold aria-pressed:text-primary"
+              className="group flex min-h-11 w-full items-center justify-between gap-3 px-2 text-left text-foreground hover:bg-surface-raised aria-pressed:font-semibold"
               onClick={() => {
                 setSearch('');
                 onPick(category.id);
               }}
             >
               {category.name}
+              {/* Drawn, not a native radio: arrow keys on radios would pick a category and close the sheet. */}
+              <span aria-hidden="true" className="size-5 shrink-0 rounded-full border-2 border-outline-control group-aria-pressed:border-[6px] group-aria-pressed:border-primary" />
             </button>
           </li>
         ))}
       </ul>
       {matchingCategories.length === 0 ? <p className="text-sm text-muted">{labels.categoryPicker.empty}</p> : null}
-      <div className="flex flex-wrap justify-end gap-3">
-        <Button
-          variant="secondary"
-          onClick={() => {
-            setSearch('');
-            onPick(null);
-          }}
-        >
-          {labels.categoryPicker.leaveForLater}
-        </Button>
-        <Button variant="ghost" onClick={onClose}>{labels.categoryPicker.close}</Button>
-      </div>
+      <Button
+        variant="secondary"
+        className="w-full"
+        onClick={() => {
+          setSearch('');
+          onPick(null);
+        }}
+      >
+        {labels.categoryPicker.leaveForLater}
+      </Button>
     </NativeDialog>
   );
 }

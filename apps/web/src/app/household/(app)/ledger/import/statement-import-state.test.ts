@@ -223,6 +223,10 @@ describe('statementImportProblem()', () => {
     expect(statementImportProblem('IMPORT_TIMEOUT')).toMatchObject({ code: 'IMPORT_TIMEOUT', tone: 'warning', actions: ['tryAgain'], blocking: false });
   });
 
+  it('warns about new duplicates and keeps the import blocked', () => {
+    expect(statementImportProblem('NEW_DUPLICATES')).toMatchObject({ tone: 'warning', actions: ['backToStepOne'], blocking: true });
+  });
+
   it('maps an unknown code to the generic error', () => {
     expect(statementImportProblem('SOMETHING_ELSE')).toMatchObject({ code: 'UNKNOWN', tone: 'error' });
   });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatAccountNumberMask, formatCount, formatDate, formatFileSize, formatMoney, formatPercentage, parseDecimalValue } from './format';
+import { t } from './translations';
 
 describe('formatAccountNumberMask()', () => {
   it('keeps an already masked number with a non-breaking space so it never wraps', () => {
@@ -35,16 +36,19 @@ describe('formatCount()', () => {
     expect(formatCount(5, forms)).toBe('płatności');
   });
 
-  it('returns a form of any type, such as a sentence builder', () => {
-    const sentenceForms = {
-      one: (count: number) => `${count} płatność zostanie dodana`,
-      few: (count: number) => `${count} płatności zostaną dodane`,
-      many: (count: number) => `${count} płatności zostanie dodanych`,
-    };
+  it('picks the whole statement import sentence so the noun and the verb agree with every count', () => {
+    const { willBeAdded, unticked } = t.household.ledger.statementImport.footer;
+    const sentences = (count: number) => [formatCount(count, willBeAdded)(count, 'BNP'), formatCount(count, unticked)(count)];
 
-    expect(formatCount(1, sentenceForms)(1)).toBe('1 płatność zostanie dodana');
-    expect(formatCount(22, sentenceForms)(22)).toBe('22 płatności zostaną dodane');
-    expect(formatCount(12, sentenceForms)(12)).toBe('12 płatności zostanie dodanych');
+    expect([1, 2, 5, 12, 14, 22, 0].map(sentences)).toEqual([
+      ['1 płatność zostanie dodana do: BNP.', '1 płatność odznaczono – nie zostanie zaimportowana.'],
+      ['2 płatności zostaną dodane do: BNP.', '2 płatności odznaczono – nie zostaną zaimportowane.'],
+      ['5 płatności zostanie dodanych do: BNP.', '5 płatności odznaczono – nie zostaną zaimportowane.'],
+      ['12 płatności zostanie dodanych do: BNP.', '12 płatności odznaczono – nie zostaną zaimportowane.'],
+      ['14 płatności zostanie dodanych do: BNP.', '14 płatności odznaczono – nie zostaną zaimportowane.'],
+      ['22 płatności zostaną dodane do: BNP.', '22 płatności odznaczono – nie zostaną zaimportowane.'],
+      ['0 płatności zostanie dodanych do: BNP.', '0 płatności odznaczono – nie zostaną zaimportowane.'],
+    ]);
   });
 });
 
