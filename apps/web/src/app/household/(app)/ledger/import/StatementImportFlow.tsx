@@ -11,6 +11,7 @@ import { StatementAccountChoice } from './StatementAccountChoice';
 import { StatementColumnMapping } from './StatementColumnMapping';
 import { StatementDropZone } from './StatementDropZone';
 import { StatementImportDone } from './StatementImportDone';
+import { StatementImportFooter } from './StatementImportFooter';
 import { StatementReview } from './StatementReview';
 import {
   detectStatementSeparator,
@@ -30,7 +31,7 @@ interface StatementImportFlowProps {
   householdId: string;
   accounts: HouseholdAccount[];
   categories: HouseholdCategory[];
-  /** The server-rendered recent imports and formats panels. */
+  /** The server-rendered formats and recent imports panels, shown on step 1 only. */
   aside: ReactNode;
 }
 
@@ -152,77 +153,74 @@ export function StatementImportFlow({ householdId, accounts, categories, aside }
   return (
     <div className="space-y-6">
       <ClearanceStepper steps={steps} doneSuffix={labels.steps.doneSuffix} phoneProgress={labels.steps.phoneProgress(currentStep, steps[currentStep - 1].label)} />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="min-w-0 space-y-6">
-          {isChoosing ? (
-            <>
-              <StatementAccountChoice
-                accounts={accounts}
-                accountId={state.accountId}
-                disabled={state.phase === 'parsing'}
-                onChoose={(accountId) => dispatch({ type: 'accountChosen', accountId })}
-              />
-              {state.phase === 'choose' && state.columns && state.file ? (
-                <StatementColumnMapping
-                  columns={state.columns}
-                  disabled={false}
-                  onSeparatorChosen={(separator) => {
-                    const file = state.file;
-                    if (!file) return;
-                    dispatch({ type: 'separatorChosen', separator });
-                    startReading(file, { separator, headers: [], mapping: {}, suggestedFields: [] });
-                  }}
-                  onColumnChosen={(field, index) => dispatch({ type: 'columnChosen', field, index })}
-                />
-              ) : (
-                <StatementDropZone
-                  file={state.file}
-                  accountName={accountName}
-                  isParsing={state.phase === 'parsing'}
-                  problem={state.phase === 'choose' ? state.problem : null}
-                  onFilesChosen={(files) => dispatch({ type: 'fileChosen', files })}
-                  onReplaceRequested={() => dispatch({ type: 'replaceRequested' })}
-                  onCancelReading={() => {
-                    abortControllerReference.current?.abort();
-                    dispatch({ type: 'previewCancelled' });
-                  }}
-                  onProblemAction={handleProblemAction}
-                />
-              )}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-outline pt-4">
-                <p className="text-sm text-foreground-secondary">{footerHint}</p>
-                <div className="flex gap-3">
-                  <Button variant="secondary" href="/household/ledger">{t.household.transactionForm.cancel}</Button>
-                  <Button
-                    ref={previewButtonReference}
-                    disabled={state.phase !== 'choose' || !state.file || state.problem !== null || missingColumn !== undefined}
-                    onClick={() => state.file && startReading(state.file, state.columns)}
-                  >
-                    {labels.preview}
-                  </Button>
-                </div>
-              </div>
-            </>
-          ) : null}
-          {state.phase === 'review' || state.phase === 'committing' ? (
-            <StatementReview
-              state={state}
-              accountName={accountName}
-              categories={categories}
-              headingRef={reviewHeadingReference}
-              bannerRef={bannerReference}
-              onToggle={(index) => dispatch({ type: 'rowToggled', index })}
-              onCategoryPicked={(index, categoryId) => dispatch({ type: 'categoryPicked', index, categoryId })}
-              onBack={() => dispatch({ type: 'backRequested' })}
-              onReplace={() => dispatch({ type: 'replaceRequested' })}
-              onCommit={commitStatement}
-              onProblemAction={handleProblemAction}
+      {isChoosing ? (
+        // Source order is main column, footer, aside: on phone the primary action comes before the reference panels.
+        <div className="grid gap-4.5 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="min-w-0 space-y-4.5 lg:col-start-1 lg:row-start-1">
+            <StatementAccountChoice
+              accounts={accounts}
+              accountId={state.accountId}
+              disabled={state.phase === 'parsing'}
+              onChoose={(accountId) => dispatch({ type: 'accountChosen', accountId })}
             />
-          ) : null}
-          {state.phase === 'done' ? <StatementImportDone state={state} accountName={accountName} headingRef={doneHeadingReference} /> : null}
+            {state.phase === 'choose' && state.columns && state.file ? (
+              <StatementColumnMapping
+                columns={state.columns}
+                disabled={false}
+                onSeparatorChosen={(separator) => {
+                  const file = state.file;
+                  if (!file) return;
+                  dispatch({ type: 'separatorChosen', separator });
+                  startReading(file, { separator, headers: [], mapping: {}, suggestedFields: [] });
+                }}
+                onColumnChosen={(field, index) => dispatch({ type: 'columnChosen', field, index })}
+              />
+            ) : (
+              <StatementDropZone
+                file={state.file}
+                accountName={accountName}
+                isParsing={state.phase === 'parsing'}
+                problem={state.phase === 'choose' ? state.problem : null}
+                onFilesChosen={(files) => dispatch({ type: 'fileChosen', files })}
+                onReplaceRequested={() => dispatch({ type: 'replaceRequested' })}
+                onCancelReading={() => {
+                  abortControllerReference.current?.abort();
+                  dispatch({ type: 'previewCancelled' });
+                }}
+                onProblemAction={handleProblemAction}
+              />
+            )}
+          </div>
+          <StatementImportFooter hint={footerHint}>
+            <Button variant="ghost" href="/household/ledger">{t.household.transactionForm.cancel}</Button>
+            <Button
+              ref={previewButtonReference}
+              disabled={state.phase !== 'choose' || !state.file || state.problem !== null || missingColumn !== undefined}
+              loading={state.phase === 'parsing'}
+              onClick={() => state.file && startReading(state.file, state.columns)}
+            >
+              {state.phase === 'parsing' ? labels.parsing.button : labels.preview}
+            </Button>
+          </StatementImportFooter>
+          <aside className="min-w-0 space-y-4.5 lg:col-start-2 lg:row-start-1 lg:self-start">{aside}</aside>
         </div>
-        <aside className="space-y-4">{aside}</aside>
-      </div>
+      ) : null}
+      {state.phase === 'review' || state.phase === 'committing' ? (
+        <StatementReview
+          state={state}
+          accountName={accountName}
+          categories={categories}
+          headingRef={reviewHeadingReference}
+          bannerRef={bannerReference}
+          onToggle={(index) => dispatch({ type: 'rowToggled', index })}
+          onCategoryPicked={(index, categoryId) => dispatch({ type: 'categoryPicked', index, categoryId })}
+          onBack={() => dispatch({ type: 'backRequested' })}
+          onReplace={() => dispatch({ type: 'replaceRequested' })}
+          onCommit={commitStatement}
+          onProblemAction={handleProblemAction}
+        />
+      ) : null}
+      {state.phase === 'done' ? <StatementImportDone state={state} accountName={accountName} headingRef={doneHeadingReference} /> : null}
     </div>
   );
 }

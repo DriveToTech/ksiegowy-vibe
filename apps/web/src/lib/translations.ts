@@ -1089,6 +1089,8 @@ export const t = {
           body: "Szukamy pozycji, porównujemy je z rejestrem i sprawdzamy saldo. Nic jeszcze nie zapisano.",
           cancel: "Przerwij odczyt",
           status: "Odczytywanie wyciągu…",
+          button: "Odczytuję wyciąg…",
+          progress: "Postęp odczytu",
         },
         clientRejection: {
           title: "Nie można użyć tego pliku",
@@ -1099,9 +1101,9 @@ export const t = {
         },
         formats: {
           title: "Co potrafimy odczytać",
-          csv: "CSV – eksport z dowolnego banku.",
-          pdf: "PDF – musi mieć zaznaczalny tekst. Skanu ani zdjęcia papierowego wyciągu nie da się odczytać.",
-          banks: "Rozpoznajemy wyciągi PDF BNP Paribas oraz tabele z typowymi nazwami kolumn. W innych przypadkach użyj CSV.",
+          csv: { label: "CSV", text: "eksport z dowolnego banku." },
+          pdf: { label: "PDF", text: "musi mieć zaznaczalny tekst. Skanu ani zdjęcia papierowego wyciągu nie da się odczytać." },
+          banks: "Wyciągi PDF BNP Paribas odczytujemy w pełni. Z innych banków odczytamy PDF z tabelą o typowych nazwach kolumn – jeśli się nie uda, użyj CSV.",
         },
         recentImports: {
           title: "Ostatnie importy",

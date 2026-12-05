@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures/auth';
-import { importPath, reachReview, statementPreviewRowBuilder } from './fixtures/statement-import';
+import { importPath, mockConfirm, reachReview, respondWithJson, sixStatusRows, statementPreviewRowBuilder, statementReceiptBuilder } from './fixtures/statement-import';
 import type { Page } from '@playwright/test';
 
 const viewports = [
@@ -46,5 +46,27 @@ test.describe('statement import layout', () => {
 
     expect(measurement?.scrollable).toBe(true);
     expect(Math.abs(measurement?.gap ?? Number.POSITIVE_INFINITY)).toBeLessThanOrEqual(1);
+  });
+
+  test('shows the reference panels on step 1 only', async ({ authenticatedHouseholdOwnerPage: page }) => {
+    await page.goto(importPath);
+    await expect(page.getByRole('heading', { name: 'Ostatnie importy' })).toBeVisible();
+
+    await reachReview(page, sixStatusRows());
+    await expect(page.getByRole('heading', { name: 'Ostatnie importy' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Co potrafimy odczytać' })).toHaveCount(0);
+
+    await mockConfirm(page, [(route) => respondWithJson(route, 200, statementReceiptBuilder().build())]);
+    await page.getByRole('button', { name: /^Importuj/ }).click();
+    await expect(page.getByRole('heading', { name: /^Dodano/ })).toBeFocused();
+    await expect(page.getByRole('heading', { name: 'Ostatnie importy' })).toHaveCount(0);
+  });
+
+  test('shows the recent import date without the year when it is from this year', async ({ authenticatedHouseholdOwnerPage: page }) => {
+    await page.goto(importPath);
+
+    // The mock import was confirmed on 25.11.2026.
+    const expectedDate = new Date().getFullYear() === 2026 ? '25.11' : '25.11.2026';
+    await expect(page.getByText(/dodano 44 · pominięto 2/)).toHaveText(`dodano 44 · pominięto 2 · ${expectedDate}`);
   });
 });

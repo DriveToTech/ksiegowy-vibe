@@ -39,8 +39,8 @@ export default async function ImportStatementPage() {
           categories={categories}
           aside={
             <>
-              <RecentStatementImports recentImports={recentImports ?? []} accounts={accounts} />
               <StatementFormatsPanel />
+              <RecentStatementImports recentImports={recentImports ?? []} accounts={accounts} />
             </>
           }
         />
