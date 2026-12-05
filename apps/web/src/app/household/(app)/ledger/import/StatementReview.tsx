@@ -176,7 +176,7 @@ export function StatementReview({
         </>
       )}
 
-      <footer className="sticky bottom-0 -mx-1 flex flex-wrap items-center justify-between gap-3 border-t border-outline bg-surface-panel px-1 py-3">
+      <footer className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t border-outline bg-background py-3">
         <div className="space-y-1 text-sm text-foreground-secondary">
           <p role={isCommitting ? 'status' : undefined}>{footerText}</p>
           {totals.cannotImport > 0 ? <p>{labels.footer.cannotImport(totals.cannotImport, formatCount(totals.cannotImport, labels.nouns.item))}</p> : null}

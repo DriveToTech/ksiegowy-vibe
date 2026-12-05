@@ -77,7 +77,13 @@ export async function HouseholdShell({ children, session, householdId }: Househo
             ) : null}
           </aside>
 
-          <main id="household-content" tabIndex={-1} className="min-h-0 min-w-0 flex-1 space-y-6 overflow-y-auto p-4 pb-24 sm:p-6 lg:p-[22px_26px_26px] lg:pb-[26px]">
+          {/* No bottom padding on the scroller: a `sticky bottom-0` footer is placed against the padding edge and would float.
+              The `::after` spacer keeps the breathing room at the end of the content instead. */}
+          <main
+            id="household-content"
+            tabIndex={-1}
+            className="min-h-0 min-w-0 flex-1 space-y-6 overflow-y-auto px-4 pt-4 after:block after:h-4 after:content-[''] sm:px-6 sm:pt-6 sm:after:h-6 lg:px-[26px] lg:pt-[22px] lg:after:h-[26px]"
+          >
             {children}
           </main>
         </div>
