@@ -24,6 +24,6 @@
     "builder-pattern": "2.2.0",
     "tailwindcss": "^4.2.2",
     "typescript": "^5.8.2",
-    "vitest": "^3.2.6"
+    "vitest": "^5.1.2"
   }
 }

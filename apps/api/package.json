@@ -49,6 +49,6 @@
     "@types/pdf-parse": "^1.1.5",
     "builder-pattern": "2.2.0",
     "unpdf": "^2.1.0",
-    "vitest": "^3.2.6"
+    "vitest": "^5.1.2"
   }
 }
