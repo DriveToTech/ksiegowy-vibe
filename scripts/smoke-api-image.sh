@@ -21,7 +21,7 @@ trap cleanup EXIT
 
 wait_for_postgres() {
   local container_name="$1"
-  for attempt in {1..30}; do
+  for _ in {1..30}; do
     if [ "$(docker inspect --format='{{.State.Health.Status}}' "$container_name")" = healthy ]; then
       return 0
     fi
@@ -77,7 +77,7 @@ application_address="http://$(docker port "$application_container" 3001/tcp)"
 
 wait_for_readiness() {
   local expected_status="$1"
-  for attempt in {1..30}; do
+  for _ in {1..30}; do
     if [ "$(curl --silent --max-time 5 --output /dev/null --write-out '%{http_code}' "$application_address/ready")" = "$expected_status" ]; then
       return 0
     fi
