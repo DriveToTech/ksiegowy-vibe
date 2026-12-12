@@ -16,8 +16,16 @@ const readyRouteSchema = {
 } as const;
 
 export const readyRoutes: FastifyPluginAsync = async (fastify): Promise<void> => {
-  fastify.get('/ready', { schema: readyRouteSchema }, async () => {
-    await fastify.prisma.$queryRaw`SELECT 1`;
+  fastify.get('/ready', { schema: readyRouteSchema }, async (request, reply) => {
+    const databaseError = await Promise.all([
+      fastify.prisma.$queryRaw`SELECT 1`,
+      fastify.householdDatabase.$queryRaw`SELECT 1`
+    ]).then(() => null).catch((error: unknown) => ({ error }));
+
+    if (databaseError) {
+      request.log.error(databaseError, 'Database readiness check failed');
+      return reply.serviceUnavailable('Database unavailable');
+    }
 
     return {
       status: 'ok',

@@ -326,7 +326,7 @@ closed if it finds an existing multi-node cycle.
 
 ## Deployment note
 
-`HOUSEHOLD_DATABASE_URL` must point at a reachable Postgres database before `apps/api` can start (the plugin eagerly `$connect()`s unless a client is injected, e.g. in tests). For local development, run `pnpm db:migrate:household`; for production or release deployment, run `pnpm --filter @ksiegowy/household-service exec prisma migrate deploy --schema prisma/schema.prisma` separately from the company migration. To inspect household data locally, run the separate long-running `pnpm db:studio:household` command. See the root README's database section for the two-database Docker Compose setup.
+`HOUSEHOLD_DATABASE_URL` must point at a reachable Postgres database before `apps/api` can start (the plugin eagerly `$connect()`s unless a client is injected, e.g. in tests). For local development, run `pnpm db:migrate:household`; for production, run the [migration command from the API image](production-database-migrations.md) with both database URLs. To inspect household data locally, run the separate long-running `pnpm db:studio:household` command. See the root README's database section for the two-database Docker Compose setup.
 
 The household database is the `household` PostgreSQL backup label. Run
 `pnpm backup:postgres:household` for a remote-capable household-only backup or
@@ -336,4 +336,4 @@ up the complete household database, not an individual household subset.
 `HouseholdFileRecord` receipt/document attachments remain separately deferred;
 they are not part of the Goals backend or route surface.
 
-The API container builds the Household Prisma client on Debian and runs it on Alpine. The Household schema includes the OpenSSL 3 musl query engines for x86-64 and ARM64. After changing Prisma engine targets, rebuild the API image before restarting the service.
+The production API image generates both Prisma clients on Alpine using OpenSSL 3. It packages the Household client beside the compiled Household service. After changing Prisma engine targets, rebuild the API image before restarting the service.

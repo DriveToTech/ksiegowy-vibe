@@ -22,19 +22,17 @@ const start = async (): Promise<void> => {
     void shutdown('SIGTERM');
   });
 
-  try {
-    await app.listen({
-      host: '0.0.0.0',
-      port
-    });
-  } catch (error: unknown) {
-    app.log.error({ error }, 'Failed to start API');
-    process.exit(1);
-  }
+  await app.listen({
+    host: '0.0.0.0',
+    port
+  });
 
   const storageBase = process.env['STORAGE_BASE_PATH'] ?? './storage';
   scheduleDailyBackup(app.prisma, app.log, storageBase);
   scheduleDailyHouseholdJobs(app.householdDatabase, app.log);
 };
 
-void start();
+void start().catch((error: unknown) => {
+  console.error('Failed to start API', error);
+  process.exit(1);
+});
