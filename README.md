@@ -205,6 +205,7 @@ generated client and musl query engine stay in the same dependency tree used
 by the runner. The runner also preserves the PDF-template workspace's
 production dependencies for Puppeteer-based PDF generation.
 The [November 2026 dependency remediation](docs/specs/security-vulnerability-remediation.md#november-2026-homelab-release-dependency-remediation) records patched versions and verification for the blocked Homelab revision.
+The [December 2026 audit remediation](docs/specs/security-vulnerability-remediation.md#december-2026-critical-audit-remediation) covers high and critical findings in production and development dependencies across the pnpm workspace.
 
 Promotion requires scanning both final images with a current Trivy database and
 recording their immutable image digests. Current scan evidence and any release
