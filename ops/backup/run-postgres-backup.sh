@@ -3,6 +3,21 @@
 set -euo pipefail
 umask 077
 
+backup_database_label="${DB_BACKUP_DATABASE_LABEL:-all}"
+
+case "${backup_database_label}" in
+  all)
+    backup_database_labels=(business household)
+    ;;
+  business|household)
+    backup_database_labels=("${backup_database_label}")
+    ;;
+  *)
+    echo "[backup-postgres] Invalid DB_BACKUP_DATABASE_LABEL '${backup_database_label}'. Use 'all', 'business', or 'household'."
+    exit 1
+    ;;
+esac
+
 backup_enabled="${DB_BACKUP_ENABLED:-false}"
 
 if [[ "${backup_enabled}" != "true" ]]; then
@@ -13,7 +28,19 @@ fi
 postgres_host="${POSTGRES_HOST:-postgres}"
 postgres_port="${POSTGRES_PORT:-5432}"
 postgres_user="${POSTGRES_USER:?POSTGRES_USER is required}"
-postgres_database="${POSTGRES_DB:?POSTGRES_DB is required}"
+
+case "${backup_database_label}" in
+  all)
+    backup_database_names=("${POSTGRES_DB:?POSTGRES_DB is required}" "${HOUSEHOLD_POSTGRES_DB:?HOUSEHOLD_POSTGRES_DB is required}")
+    ;;
+  business)
+    backup_database_names=("${POSTGRES_DB:?POSTGRES_DB is required}")
+    ;;
+  household)
+    backup_database_names=("${HOUSEHOLD_POSTGRES_DB:?HOUSEHOLD_POSTGRES_DB is required}")
+    ;;
+esac
+
 backup_environment_name="${DB_BACKUP_ENVIRONMENT_NAME:-local}"
 backup_retention_days="${DB_BACKUP_RETENTION_DAYS:-14}"
 backup_local_retention_days="${DB_BACKUP_LOCAL_RETENTION_DAYS:-14}"
@@ -87,15 +114,9 @@ if ! [[ "${postgres_ready_timeout_seconds}" =~ ^[0-9]+$ ]] || [[ "${postgres_rea
 fi
 
 timestamp_utc="$(date -u +%Y%m%dT%H%M%SZ)"
-backup_file_name="postgresql-${backup_environment_name}-${timestamp_utc}.sql.gz"
-checksum_file_name="${backup_file_name}.sha256"
-manifest_file_name="postgresql-${backup_environment_name}-${timestamp_utc}.manifest.json"
-
-backup_file_path="${backup_output_directory}/${backup_file_name}"
-checksum_file_path="${backup_output_directory}/${checksum_file_name}"
-manifest_file_path="${backup_output_directory}/${manifest_file_name}"
 
 echo "[backup-postgres] Starting PostgreSQL logical backup for environment ${backup_environment_name}."
+echo "[backup-postgres] Database selection: ${backup_database_label}."
 
 if [[ "${remote_upload_enabled}" == "true" ]]; then
   echo "[backup-postgres] Backup mode: remote upload enabled (primary='${backup_remote_primary_name:-none}', secondary='${backup_remote_secondary_name:-none}')."
@@ -105,44 +126,68 @@ fi
 
 mkdir -p "${backup_output_directory}"
 
-readiness_deadline=$((SECONDS + postgres_ready_timeout_seconds))
+for database_index in "${!backup_database_labels[@]}"; do
+  database_label="${backup_database_labels[$database_index]}"
+  database_name="${backup_database_names[$database_index]}"
+  readiness_deadline=$((SECONDS + postgres_ready_timeout_seconds))
 
-until pg_isready --host="${postgres_host}" --port="${postgres_port}" --username="${postgres_user}" --dbname="${postgres_database}" >/dev/null 2>&1; do
-  if [[ "${SECONDS}" -ge "${readiness_deadline}" ]]; then
-    echo "[backup-postgres] PostgreSQL is not ready after ${postgres_ready_timeout_seconds}s."
-    exit 1
-  fi
+  until pg_isready --host="${postgres_host}" --port="${postgres_port}" --username="${postgres_user}" --dbname="${database_name}" >/dev/null 2>&1; do
+    if [[ "${SECONDS}" -ge "${readiness_deadline}" ]]; then
+      echo "[backup-postgres] PostgreSQL database '${database_name}' (${database_label}) is not ready after ${postgres_ready_timeout_seconds}s."
+      exit 1
+    fi
 
-  echo "[backup-postgres] Waiting for PostgreSQL readiness..."
-  sleep 2
+    echo "[backup-postgres] Waiting for PostgreSQL readiness for '${database_label}'..."
+    sleep 2
+  done
 done
 
-echo "[backup-postgres] PostgreSQL is ready."
+echo "[backup-postgres] Selected PostgreSQL database(s) are ready: ${backup_database_labels[*]}."
 
-pg_dump \
-  --host="${postgres_host}" \
-  --port="${postgres_port}" \
-  --username="${postgres_user}" \
-  --dbname="${postgres_database}" \
-  --clean \
-  --if-exists \
-  --no-owner \
-  --no-privileges \
-  | gzip -9 > "${backup_file_path}"
+# Selected databases are dumped separately. The combined run shares one timestamp;
+# independent runs may have different timestamps — see run-postgres-restore.sh's
+# DB_RESTORE_DATABASE_LABEL.
+artifact_file_names=()
 
-backup_checksum="$(sha256sum "${backup_file_path}" | cut -d ' ' -f 1)"
-backup_size_bytes="$(wc -c < "${backup_file_path}" | tr -d ' ')"
+for database_index in "${!backup_database_labels[@]}"; do
+  database_label="${backup_database_labels[$database_index]}"
+  database_name="${backup_database_names[$database_index]}"
 
-printf '%s  %s\n' "${backup_checksum}" "${backup_file_name}" > "${checksum_file_path}"
+  backup_file_name="postgresql-${database_label}-${backup_environment_name}-${timestamp_utc}.sql.gz"
+  checksum_file_name="${backup_file_name}.sha256"
+  manifest_file_name="postgresql-${database_label}-${backup_environment_name}-${timestamp_utc}.manifest.json"
 
-cat <<EOF > "${manifest_file_path}"
+  backup_file_path="${backup_output_directory}/${backup_file_name}"
+  checksum_file_path="${backup_output_directory}/${checksum_file_name}"
+  manifest_file_path="${backup_output_directory}/${manifest_file_name}"
+
+  echo "[backup-postgres] Dumping database '${database_name}' (${database_label})."
+
+  pg_dump \
+    --host="${postgres_host}" \
+    --port="${postgres_port}" \
+    --username="${postgres_user}" \
+    --dbname="${database_name}" \
+    --clean \
+    --if-exists \
+    --no-owner \
+    --no-privileges \
+    | gzip -9 > "${backup_file_path}"
+
+  backup_checksum="$(sha256sum "${backup_file_path}" | cut -d ' ' -f 1)"
+  backup_size_bytes="$(wc -c < "${backup_file_path}" | tr -d ' ')"
+
+  printf '%s  %s\n' "${backup_checksum}" "${backup_file_name}" > "${checksum_file_path}"
+
+  cat <<EOF > "${manifest_file_path}"
 {
   "backupType": "postgresql-logical",
+  "databaseLabel": "${database_label}",
   "environmentName": "${backup_environment_name}",
   "createdAtUtc": "${timestamp_utc}",
   "postgresHost": "${postgres_host}",
   "postgresPort": "${postgres_port}",
-  "postgresDatabase": "${postgres_database}",
+  "postgresDatabase": "${database_name}",
   "artifact": {
     "fileName": "${backup_file_name}",
     "sizeBytes": ${backup_size_bytes},
@@ -150,6 +195,11 @@ cat <<EOF > "${manifest_file_path}"
   }
 }
 EOF
+
+  artifact_file_names+=("${backup_file_name}" "${checksum_file_name}" "${manifest_file_name}")
+
+  echo "[backup-postgres] Completed dump for '${database_label}': ${backup_file_path}"
+done
 
 backup_destination_path=""
 
@@ -166,8 +216,6 @@ if [[ "${remote_upload_enabled}" == "true" && -z "${backup_destination_path}" ]]
   echo "[backup-postgres] Remote upload requires BACKUP_DESTINATION_ROOT for the canonical destination layout, or legacy DB_BACKUP_REMOTE_BASE_PATH for backward-compatible PostgreSQL destinations."
   exit 1
 fi
-
-artifact_file_names=("${backup_file_name}" "${checksum_file_name}" "${manifest_file_name}")
 
 verify_remote_artifact_set() {
   local remote_directory="$1"
@@ -260,7 +308,12 @@ else
 fi
 
 echo "[backup-postgres] Applying local retention (${backup_local_retention_days} days) in ${backup_output_directory}."
-find "${backup_output_directory}" -maxdepth 1 -type f -name "postgresql-${backup_environment_name}-*" -mtime +$((backup_local_retention_days - 1)) -delete
+if [[ "${backup_database_label}" == "all" ]]; then
+  local_retention_file_pattern="postgresql-*-${backup_environment_name}-*"
+else
+  local_retention_file_pattern="postgresql-${backup_database_label}-${backup_environment_name}-*"
+fi
+find "${backup_output_directory}" -maxdepth 1 -type f -name "${local_retention_file_pattern}" -mtime +$((backup_local_retention_days - 1)) -delete
 
 echo "[backup-postgres] Backup finished successfully."
-echo "[backup-postgres] Local artifacts: ${backup_file_path}, ${checksum_file_path}, ${manifest_file_path}."
+echo "[backup-postgres] Local artifacts (${#artifact_file_names[@]} files) in ${backup_output_directory}: ${artifact_file_names[*]}."

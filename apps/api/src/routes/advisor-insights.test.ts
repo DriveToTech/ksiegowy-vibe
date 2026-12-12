@@ -19,7 +19,7 @@ describe('advisorInsightRoutes()', () => {
       .invoice({ findFirst: vi.fn().mockResolvedValue({ id: 'issued', invoiceNumber: 'FV/1' }) } as never)
       .incomingInvoice({ findFirst: vi.fn().mockResolvedValue(null) } as never)
       .build();
-    application = await buildApp({ logger: false, prismaClient: database,
+    application = await buildApp({ logger: false, prismaClient: database, householdDatabaseClient: {} as never,
       authConfig: loadAuthConfig({ NODE_ENV: 'test', JWT_SECRET: 'access-test-secret', JWT_REFRESH_SECRET: 'refresh-test-secret' }) });
     await application.ready();
     // The decorated Fastify JWT namespace contains the access signer at runtime.

@@ -1,7 +1,8 @@
 import type { FastifyRequest } from 'fastify';
 import { decrypt } from '@ksiegowy/shared-utils';
 import type { AdvisorProvider } from '@ksiegowy/types';
-import { AdvisorError, advisorModelPreviewDailyLimitPerCompany, advisorModelPreviewDailyLimitPerUser } from './advisor-contract.js';
+import { getConfiguredOrigin } from '../../plugins/mutation-origin-guard.js';
+import { AdvisorError,advisorModelPreviewDailyLimitPerCompany, advisorModelPreviewDailyLimitPerUser } from './advisor-contract.js';
 
 export async function requireAdvisorMembership(request: FastifyRequest, companyId: string) {
   const membership = await request.server.prisma.companyMembership.findUnique({
@@ -22,8 +23,7 @@ export function requireAdvisorEnabled() {
 
 export function requireAdvisorOrigin(request: FastifyRequest) {
   if (request.method === 'GET') return;
-  const allowedOrigin = process.env['CORS_ORIGIN'] ?? 'http://localhost:3000';
-  if (request.headers.origin !== allowedOrigin) throw new AdvisorError(403, 'INVALID_ORIGIN', 'Request origin is not allowed');
+  if (request.headers.origin !== getConfiguredOrigin()) throw new AdvisorError(403, 'INVALID_ORIGIN', 'Request origin is not allowed');
 }
 
 export function requireAdvisorPolicy(membership: Awaited<ReturnType<typeof requireAdvisorMembership>>, provider: AdvisorProvider) {

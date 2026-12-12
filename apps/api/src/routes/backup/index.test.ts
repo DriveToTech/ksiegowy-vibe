@@ -79,6 +79,7 @@ describe('Google Drive backup routes', () => {
       const app = await buildApp({
         logger: false,
         prismaClient: prisma,
+        householdDatabaseClient: {} as never,
         authConfig: baseAuthConfig,
       });
 

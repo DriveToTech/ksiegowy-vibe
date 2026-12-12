@@ -31,8 +31,8 @@ Create a dedicated `apps/e2e/` package (not co-located with `apps/web`) to keep 
 ### 2. `playwright.config.ts` Configuration
 
 Key settings:
-- `baseURL`: `http://localhost:3200` (Next.js dev server)
-- `webServer`: auto-start the mock API on `3199` and Next.js dev server on `3200`; both `API_URL` and `NEXT_PUBLIC_API_URL` point to the mock API
+- `baseURL`: `http://localhost:3200` (Next.js production server)
+- `webServer`: auto-start the mock API on `3199` and a Next.js production build on `3200`; both `API_URL` and `NEXT_PUBLIC_API_URL` point to the mock API
 - Use the configured `chromium` project by default; `chromium-linux` is added only when `VISUAL_REGRESSION=true`
 - `testDir`: `./tests`
 - `workers`: `1` in local and CI runs because the mock API keeps mutable fixture maps in one process

@@ -112,6 +112,60 @@ html[data-theme='dark'] {
   --shadow-frame: 0 30px 90px rgba(0, 0, 0, 0.6);
 }
 
+/*
+ * Personal mode (household budgeting) accent tokens — green, everywhere, so
+ * the subject of the money on screen is never ambiguous. Structural tokens
+ * (surfaces, borders, text) are untouched; only the primary/nav-active family
+ * is overridden. The data-mode marker comes from app/household/layout.tsx, so
+ * it follows client-side navigation. Two blocks, light then dark, because
+ * html[data-theme='dark'] and html:has([data-mode='personal']) are both
+ * (0,1,1)-specificity selectors on <html> — without the combined dark+personal
+ * block below, source order alone would decide the cascade and dark mode would
+ * silently lose its green accents to the light-green values.
+ */
+html:has([data-mode='personal']) {
+  --primary: #0F6B45;
+  --primary-strong: #0B5636;
+  --primary-gradient: linear-gradient(140deg, #1B7F57, #2A70B0);
+  --brand-gradient: linear-gradient(140deg, #1B7F57, #2A70B0);
+  --primary-ink: #FFFFFF;
+  --primary-soft: rgba(15, 107, 69, 0.14);
+  --primary-soft-ink: #0F6B45;
+  --primary-border: #BCE0CF;
+  /* Success is lime-green in personal mode so it never matches the emerald accent. */
+  --success: #E4EADD;
+  --success-ink: #3D6B0A;
+  --success-border: #C5D3B6;
+  --nav-active: linear-gradient(100deg, rgba(15, 107, 69, 0.16), rgba(46, 134, 200, 0.09));
+  --nav-active-border: rgba(15, 107, 69, 0.30);
+}
+
+html[data-theme='dark']:has([data-mode='personal']) {
+  --primary: #58CF9A;
+  --primary-strong: #7FE0B5;
+  --primary-gradient: linear-gradient(140deg, #58CF9A, #5EB8F0);
+  --brand-gradient: linear-gradient(140deg, #58CF9A, #5EB8F0);
+  --primary-ink: #0C0D1C;
+  --primary-soft: rgba(88, 207, 154, 0.14);
+  --primary-soft-ink: #58CF9A;
+  --primary-border: rgba(88, 207, 154, 0.34);
+  --success: #252F35;
+  --success-ink: #A3D977;
+  --success-border: #3C4E41;
+  --nav-active: linear-gradient(100deg, rgba(88, 207, 154, 0.2), rgba(94, 184, 240, 0.1));
+  --nav-active-border: rgba(88, 207, 154, 0.32);
+}
+
+@theme {
+  /* Indeterminate progress: moves a 40% bar across its track. Animates transform only. */
+  --animate-indeterminate: indeterminate 1.4s ease-in-out infinite;
+}
+
+@keyframes indeterminate {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
 @theme inline {
   --font-sans: var(--font-sora);
   --font-mono: var(--font-ibm-plex-mono);
@@ -212,6 +266,19 @@ html[data-theme='dark'] {
   grid-row: 1;
 }
 
+/*
+ * Fifth slot, added for the business/household mode switch (ModeSwitch).
+ * It applies to both modes, so it can't reuse the KSeF-badge slot (business
+ * only). Simplest fit in the existing 2-column mobile grid: its own full-width
+ * row underneath the switcher/badge row, rather than reshaping the grid to
+ * fit five slots into two columns cleanly — ux-ui-architect should confirm
+ * this placement or propose a tighter one.
+ */
+[data-app-header-mode] {
+  grid-column: 1 / -1;
+  grid-row: 3;
+}
+
 @media (min-width: 1024px) {
   .app-header-content {
     display: flex;
@@ -222,6 +289,7 @@ html[data-theme='dark'] {
   [data-app-header-brand],
   [data-app-header-company],
   [data-app-header-ksef],
+  [data-app-header-mode],
   [data-app-header-theme-session] {
     grid-column: auto;
     grid-row: auto;

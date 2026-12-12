@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { cn } from '../../lib/cn';
+import { AppIcon } from '../icons/AppIcon';
+import { Button } from './Button';
 
 interface NativeDialogProps {
   open: boolean;
@@ -15,6 +17,8 @@ interface NativeDialogProps {
   // `side` docks the dialog to the right edge (400px, full height); `bare` renders children without padding or visible title.
   placement?: 'center' | 'side';
   layout?: 'padded' | 'bare';
+  // Opt-in 44px close button beside the title in the padded layout, named by this label.
+  closeLabel?: string;
   children: ReactNode;
   onClose: () => void;
 }
@@ -29,6 +33,7 @@ export function NativeDialog({
   sheet,
   placement = 'center',
   layout = 'padded',
+  closeLabel,
   children,
   onClose,
 }: NativeDialogProps) {
@@ -134,9 +139,16 @@ export function NativeDialog({
           (bottomSheet || sheet) && 'pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))]',
         )}>
         {sheet && <div aria-hidden="true" className={cn('mx-auto -mt-2 h-1 w-10 rounded-full bg-outline-control', sheet === 'mobile' && 'sm:hidden')} />}
-        <div className="space-y-1">
-          <h2 id={titleId} className="text-xl font-semibold tracking-tight text-foreground">{title}</h2>
-          {description ? <p id={descriptionId} className="text-sm text-muted">{description}</p> : null}
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <h2 id={titleId} className="text-xl font-semibold tracking-tight text-foreground">{title}</h2>
+            {description ? <p id={descriptionId} className="text-sm text-muted">{description}</p> : null}
+          </div>
+          {closeLabel ? (
+            <Button variant="secondary" aria-label={closeLabel} onClick={onClose} className="w-11 shrink-0 lg:h-11">
+              <AppIcon name="close" aria-hidden="true" className="size-5 shrink-0" />
+            </Button>
+          ) : null}
         </div>
         {children}
       </div>

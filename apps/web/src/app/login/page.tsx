@@ -1,7 +1,8 @@
 import { redirect } from 'next/navigation';
 import { Button } from '../../components/atoms/Button';
 import { BrandImage } from '../../components/brand/BrandImage';
-import { getAuthSession } from '../../lib/auth';
+import { getAuthSession, landingPathForSession } from '../../lib/auth';
+import { resolveRedirectDestination } from '../../lib/redirect-destination';
 import { t } from '../../lib/translations';
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
@@ -15,7 +16,7 @@ const featureBullets = [
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string | string[] }>;
 }) {
   const [session, params] = await Promise.all([
     getAuthSession().catch(() => null),
@@ -23,7 +24,7 @@ export default async function LoginPage({
   ]);
 
   if (session?.authenticated) {
-    redirect(params.next && params.next.startsWith('/') ? params.next : '/dashboard');
+    redirect(resolveRedirectDestination(params.next, landingPathForSession(session)));
   }
 
   return (

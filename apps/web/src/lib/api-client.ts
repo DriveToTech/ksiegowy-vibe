@@ -1,25 +1,58 @@
 import { API_BASE } from './api-base';
+import { householdGoalErrorMessage } from './household-goal-errors';
+import { householdInvestmentErrorMessage, householdReportErrorMessage } from './household-financial-errors';
+import { buildHouseholdReportExportQuery } from './household-report-period';
+import { householdTransactionErrorMessage } from './household-transaction-errors';
 import {
   KSEF_ENVIRONMENT_HEADER_NAME,
   type KsefEnvironment,
 } from './ksef-environment';
 import type {
+  Commitment,
   CompanyBackupRunResult,
   CompanyBackupScheduleMode,
   CompanyBackupSettings,
   Company,
   CompanyLookupResult,
+  ConfirmStatementImportBody,
   Contractor,
   ContractorServiceRate,
   ContractorSummary,
+  CreateCommitmentBody,
   CreateCompanyBody,
   CreateDraftBody,
+  CreateHouseholdTransactionBody,
+  CreateHouseholdTransferBody,
+  CreateHouseholdGoalAutomationRuleBody,
+  CreateHouseholdGoalBody,
+  CreateHouseholdGoalMovementBody,
+  HouseholdGoal,
+  HouseholdGoalAutomationRule,
+  HouseholdGoalDetail,
+  HouseholdGoalMovementResult,
+  HouseholdInvestmentPosition,
+  HouseholdInvestmentTransactionResult,
+  CreateHouseholdInvestmentPositionBody,
+  CreateHouseholdInvestmentTransactionBody,
+  UpdateHouseholdInvestmentPositionBody,
+  HouseholdAccount,
+  HouseholdAccountType,
+  HouseholdAccountVisibility,
+  HouseholdSummary,
+  HouseholdTransaction,
   InvoiceDetail,
   KsefIncomingSyncResult,
   KsefSubmitResponse,
   Member,
   MemberRole,
   ServiceTemplate,
+  StatementImportReceipt,
+  StatementPreview,
+  StatementPreviewHeaders,
+  UpdateCommitmentBody,
+  UpdateHouseholdTransactionBody,
+  UpdateHouseholdGoalAutomationRuleBody,
+  UpdateHouseholdGoalBody,
 } from './api-types';
 
 export class ApiClientError extends Error {
@@ -41,6 +74,12 @@ interface ApiClientErrorResponseBody {
 
 export type {
   BackupErrorCode,
+  BudgetEnvelope,
+  Commitment,
+  CommitmentBillingFrequency,
+  CommitmentCoverBreakdownEntry,
+  CommitmentStatus,
+  CommitmentType,
   CompanyBackupRunResult,
   CompanyBackupScheduleMode,
   CompanyBackupSettings,
@@ -50,8 +89,21 @@ export type {
   Contractor,
   ContractorServiceRate,
   ContractorSummary,
+  CreateCommitmentBody,
   CreateCompanyBody,
   CreateDraftBody,
+  CreateHouseholdTransactionBody,
+  CreateHouseholdTransferBody,
+  HouseholdAccount,
+  HouseholdAccountType,
+  HouseholdAccountVisibility,
+  HouseholdCategory,
+  HouseholdDashboard,
+  HouseholdMember,
+  HouseholdRole,
+  HouseholdSummary,
+  HouseholdTransaction,
+  HouseholdTransactionCategorizationSource,
   IncomingInvoiceDetail,
   IncomingInvoiceStatus,
   IncomingInvoiceSummary,
@@ -64,17 +116,23 @@ export type {
   MemberRole,
   PaymentMethod,
   ServiceTemplate,
+  StatementImportReceipt,
+  StatementPreview,
+  StatementPreviewHeaders,
+  UpdateCommitmentBody,
+  UpdateHouseholdTransactionBody,
   VatRate,
 } from './api-types';
 
 export async function clientFetch<T>(path: string, options?: RequestInit): Promise<T> {
-  const hasBody = options?.body !== undefined;
+  // A FormData body needs the browser to add its own multipart Content-Type with the boundary.
+  const hasJsonBody = options?.body !== undefined && !(options.body instanceof FormData);
   const requestHeaders = options?.headers as Record<string, string> | undefined;
   const response = await fetch(`${API_BASE}${path}`, {
     credentials: 'include',
     ...options,
     headers: {
-      ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
+      ...(hasJsonBody ? { 'Content-Type': 'application/json' } : {}),
       ...requestHeaders,
     },
   });
@@ -96,6 +154,22 @@ export async function clientFetch<T>(path: string, options?: RequestInit): Promi
       // not JSON — use raw body
     }
 
+    if (path.includes('/goals')) {
+      throw new ApiClientError(householdGoalErrorMessage(response.status, code), response.status, code);
+    }
+
+    if (path.startsWith('/households/') && path.includes('/investments')) {
+      throw new ApiClientError(householdInvestmentErrorMessage(response.status, code), response.status, code);
+    }
+
+    if (path.includes('/households/') && path.includes('/transactions')) {
+      throw new ApiClientError(householdTransactionErrorMessage(response.status, code), response.status, code);
+    }
+
+    if (path.startsWith('/households/') && path.includes('/reports')) {
+      throw new ApiClientError(householdReportErrorMessage(response.status, code), response.status, code);
+    }
+
     throw new ApiClientError(message || `Request failed with status ${response.status}`, response.status, code);
   }
 
@@ -110,7 +184,9 @@ function getKsefEnvironmentHeaders(environment: KsefEnvironment): Record<string,
   };
 }
 
-export async function refreshBrowserSession(nextPath = '/dashboard'): Promise<void> {
+// '/' rather than a hardcoded protected route: the home page resolves the
+// mode-aware landing path via landingPathForSession() once a session exists.
+export async function refreshBrowserSession(nextPath = '/'): Promise<void> {
   window.location.assign(`/api/session/refresh?next=${encodeURIComponent(nextPath)}`);
 }
 
@@ -438,6 +514,244 @@ export async function getContractorSummary(
   return clientFetch<ContractorSummary>(`/companies/${companyId}/contractors/${contractorId}/summary${params}`, {
     headers: getKsefEnvironmentHeaders(environment),
   });
+}
+
+// ─── Household (personal mode) mutations ────────────────────────────────────
+// Routes live under apps/api/src/routes/household/* — see lib/api.ts for the
+// matching note on the read-side helpers.
+
+export async function createHousehold(body: { name: string }): Promise<HouseholdSummary> {
+  return clientFetch<HouseholdSummary>('/households', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function createHouseholdAccount(
+  householdId: string,
+  body: {
+    name: string;
+    type: HouseholdAccountType;
+    visibility: HouseholdAccountVisibility;
+    accountNumberMask?: string;
+    openingBalance?: string;
+    creditLimit?: string;
+    statementDay?: number;
+  },
+): Promise<HouseholdAccount> {
+  return clientFetch<HouseholdAccount>(`/households/${householdId}/accounts`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function previewHouseholdStatement(
+  householdId: string,
+  formData: FormData,
+  signal: AbortSignal,
+): Promise<StatementPreview | StatementPreviewHeaders> {
+  return clientFetch<StatementPreview | StatementPreviewHeaders>(`/households/${householdId}/statement-imports/preview`, {
+    method: 'POST',
+    body: formData,
+    signal,
+  });
+}
+
+export async function confirmHouseholdStatement(
+  householdId: string,
+  body: ConfirmStatementImportBody,
+): Promise<StatementImportReceipt> {
+  return clientFetch<StatementImportReceipt>(`/households/${householdId}/statement-imports/confirm`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function createHouseholdTransaction(
+  householdId: string,
+  body: CreateHouseholdTransactionBody,
+): Promise<HouseholdTransaction> {
+  return clientFetch<HouseholdTransaction>(`/households/${householdId}/transactions`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function updateHouseholdTransaction(
+  householdId: string,
+  transactionId: string,
+  body: UpdateHouseholdTransactionBody,
+): Promise<HouseholdTransaction> {
+  return clientFetch<HouseholdTransaction>(`/households/${householdId}/transactions/${transactionId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function deleteHouseholdTransaction(householdId: string, transactionId: string): Promise<void> {
+  await clientFetch(`/households/${householdId}/transactions/${transactionId}`, { method: 'DELETE' });
+}
+
+/**
+ * Matches POST /households/:id/transfers' actual body (see
+ * transactions.routes.ts's createTransferBodySchema) — returns the two
+ * linked transaction rows the backend creates (source leg, destination leg).
+ */
+export async function createHouseholdTransfer(
+  householdId: string,
+  body: CreateHouseholdTransferBody,
+): Promise<[HouseholdTransaction, HouseholdTransaction]> {
+  return clientFetch<[HouseholdTransaction, HouseholdTransaction]>(`/households/${householdId}/transfers`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function createCommitment(householdId: string, body: CreateCommitmentBody): Promise<Commitment> {
+  return clientFetch<Commitment>(`/households/${householdId}/commitments`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function updateCommitment(
+  householdId: string,
+  commitmentId: string,
+  body: UpdateCommitmentBody,
+): Promise<Commitment> {
+  return clientFetch<Commitment>(`/households/${householdId}/commitments/${commitmentId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function createHouseholdGoal(householdId: string, body: CreateHouseholdGoalBody): Promise<HouseholdGoal> {
+  return clientFetch<HouseholdGoal>(`/households/${householdId}/goals`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function updateHouseholdGoal(
+  householdId: string,
+  goalId: string,
+  body: UpdateHouseholdGoalBody,
+): Promise<HouseholdGoalDetail> {
+  return clientFetch<HouseholdGoalDetail>(`/households/${householdId}/goals/${goalId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function createHouseholdGoalMovement(
+  householdId: string,
+  goalId: string,
+  body: CreateHouseholdGoalMovementBody,
+): Promise<HouseholdGoalMovementResult> {
+  return clientFetch<HouseholdGoalMovementResult>(`/households/${householdId}/goals/${goalId}/transfers`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function createHouseholdGoalAutomationRule(
+  householdId: string,
+  goalId: string,
+  body: CreateHouseholdGoalAutomationRuleBody,
+): Promise<HouseholdGoalAutomationRule> {
+  return clientFetch<HouseholdGoalAutomationRule>(`/households/${householdId}/goals/${goalId}/automation-rules`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function updateHouseholdGoalAutomationRule(
+  householdId: string,
+  goalId: string,
+  ruleId: string,
+  body: UpdateHouseholdGoalAutomationRuleBody,
+): Promise<HouseholdGoalAutomationRule> {
+  return clientFetch<HouseholdGoalAutomationRule>(`/households/${householdId}/goals/${goalId}/automation-rules/${ruleId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function createHouseholdInvestmentPosition(
+  householdId: string,
+  body: CreateHouseholdInvestmentPositionBody,
+): Promise<HouseholdInvestmentPosition> {
+  return clientFetch<HouseholdInvestmentPosition>(`/households/${householdId}/investments`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function updateHouseholdInvestmentPosition(
+  householdId: string,
+  positionId: string,
+  body: UpdateHouseholdInvestmentPositionBody,
+): Promise<HouseholdInvestmentPosition> {
+  return clientFetch<HouseholdInvestmentPosition>(`/households/${householdId}/investments/${positionId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function createHouseholdInvestmentTransaction(
+  householdId: string,
+  positionId: string,
+  body: CreateHouseholdInvestmentTransactionBody,
+): Promise<HouseholdInvestmentTransactionResult> {
+  return clientFetch<HouseholdInvestmentTransactionResult>(`/households/${householdId}/investments/${positionId}/transactions`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function voidHouseholdInvestmentTransaction(
+  householdId: string,
+  positionId: string,
+  transactionId: string,
+): Promise<HouseholdInvestmentTransactionResult> {
+  return clientFetch<HouseholdInvestmentTransactionResult>(`/households/${householdId}/investments/${positionId}/transactions/${transactionId}/void`, {
+    method: 'POST',
+  });
+}
+
+export function buildHouseholdReportExportPath(
+  householdId: string,
+  from: string,
+  to: string,
+  format: 'csv' | 'pdf',
+): string {
+  return `/households/${encodeURIComponent(householdId)}/reports/export?${buildHouseholdReportExportQuery(from, to, format)}`;
+}
+
+export async function downloadHouseholdReport(
+  householdId: string,
+  from: string,
+  to: string,
+  format: 'csv' | 'pdf',
+): Promise<Blob> {
+  const path = buildHouseholdReportExportPath(householdId, from, to, format);
+  const response = await fetch(`${API_BASE}${path}`, { credentials: 'include' });
+  if (!response.ok) {
+    const body = await response.text().catch(() => '');
+    let code: string | undefined;
+    try {
+      const parsed: unknown = JSON.parse(body);
+      if (typeof parsed === 'object' && parsed !== null && 'code' in parsed && typeof parsed.code === 'string') code = parsed.code;
+    } catch {
+      // Export errors are intentionally mapped to safe messages below.
+    }
+    throw new ApiClientError(householdReportErrorMessage(response.status, code), response.status, code);
+  }
+  return response.blob();
+}
+
+export async function deleteHouseholdGoalAutomationRule(householdId: string, goalId: string, ruleId: string): Promise<void> {
+  await clientFetch<void>(`/households/${householdId}/goals/${goalId}/automation-rules/${ruleId}`, { method: 'DELETE' });
 }
 
 export async function updateContractor(

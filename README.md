@@ -19,6 +19,8 @@ Private design reference files stay on the developer's machine and are excluded 
 | [Data Model](docs/data-model.md) | Database schema, entity relationship diagram, enumerations, and design notes |
 | [Dashboard Summary](docs/specs/dashboard-summary.md) | Environment-aware dashboard read model, aggregation semantics, and verification |
 | [Mobile-first UX Remediation](docs/specs/mobile-first-remediation.md) | Mobile interaction tokens, shell/navigation contracts, secure KSeF switching, component states, and regression matrix |
+| [Household Mode (Personal Budgeting)](docs/household-mode.md) | Backend spec for the household bounded context: account visibility, categorization rules, three-step statement import and receipt retention, envelopes, commitment cron flow |
+| [Household Frontend Notes](docs/specs/household-frontend.md) | Household frontend interaction (including the statement import flow), validation, accessibility, and error-state behavior |
 | [Environment Context Switcher Plan](spec/environment-context-switcher-plan.md) | Implementation plan and ticket backlog for user-scoped `TEST` / `PRODUCTION` KSeF context switching |
 | [Tax Advisor](docs/specs/tax-advisor.md) | Embedded provider setup, AI-reviewed-source contract, subscription connector/OAuth deployment, and current release limits |
 | [Tax Advisor Connection UX](docs/specs/tax-advisor-connection-ux.md) | Settings → Doradca behavior, implemented four-state blocked dock/sheet, chosen visual reference and remaining app-level visual sign-off |
@@ -48,6 +50,7 @@ Private design reference files stay on the developer's machine and are excluded 
 - **Reports & JPK** — UI placeholder; report generation and JPK_V7M submission are not available yet
 - **Backup** — Platform-managed PostgreSQL + iCloud backup, plus company-admin Google Drive backup policy (manual, invoice-issued trigger, daily/weekly schedule via host cron one-shot job)
 - **Authentication** — Google OAuth2 with short-lived access tokens, refresh tokens, and httpOnly cookies
+- **Personal Mode (Household Budgeting)** — Multi-user household ledger with signed transactions, atomic account transfers, shared/private visibility, computed budget envelopes, commitments, savings goals, manual investment positions with owner-scoped immutable journals, visible portfolio allocation/drift, and canonical household reports with bounded direct CSV/PDF export. Backed by `@ksiegowy/household-service` and its own database. See the [household backend reference](docs/household-mode.md), [data model](docs/data-model.md#household-data-model-personal-mode), and [frontend notes](docs/specs/household-frontend.md).
 
 ## Tech Stack
 
@@ -69,7 +72,8 @@ Private design reference files stay on the developer's machine and are excluded 
 
 - This repository is a `pnpm` workspace monorepo. Use `pnpm` for root-level and package-scoped commands.
 - Run commands for a single package with `pnpm --filter <package-name> ...`, for example `pnpm --filter @ksiegowy/api test`.
-- Package scripts are defined in each workspace package such as `apps/api/package.json`, `apps/web/package.json`, and `packages/*/package.json`.
+- Package scripts are defined in each workspace package such as `apps/api/package.json`, `apps/web/package.json`, `packages/*/package.json`, and `services/*/package.json`.
+- `services/*` holds framework-agnostic domain/business-logic packages (one per bounded context, e.g. `@ksiegowy/household-service`) — no Fastify import, consumed by `apps/api` as a thin HTTP layer. Distinct from `packages/*` (generic cross-cutting utilities).
 
 ## Project Structure
 
@@ -107,6 +111,46 @@ Source of truth: **`spec/aurora-solid-redesign-plan.md`** (completed redesign pl
 - The 226px desktop rail contains navigation plus contextual status widgets (JPK_V7M filing deadline, rejected-invoice count); page actions live beside the content they affect.
 - Light mode is the default, with an explicit dark preference stored locally in the browser. Both themes are held to WCAG AA on text and interactive boundaries.
 - Mobile uses the redesign's 90px persistent bottom navigation: Start, Zakupy, the tax-advisor trigger, Sprzedaż, and Więcej. The shell reserves the bar and safe-area inset so content and focused controls are not covered while scrolling. Advisor access depends on company/operator configuration and reviewed-source availability.
+- Mobile retains persistent bottom navigation in a reserved shell region and scrollable main content, so content and focused controls are not covered while scrolling; household navigation keeps every item at a practical 44px touch target and preserves the central `Dodaj płatność` action.
+
+## Web Route Protection
+
+`apps/web/src/proxy.ts` is the only request interceptor (Next.js 16 `proxy` convention). It must live in `src/`, next to `app/`; a file in `apps/web/` is silently ignored.
+
+```mermaid
+flowchart LR
+  Request --> Section{Path}
+  Section -->|/dashboard| Cookie{auth_token or refresh_token?}
+  Cookie -->|no| Login[307 /login?next=path]
+  Cookie -->|yes| Mode[set active_mode cookie]
+  Section -->|/household| Mode
+  Mode --> Layout[layout: requireAuthSession validates or refreshes]
+```
+
+The `next` parameter is user-controlled. `/login` and `/api/session/refresh` must pass it through `resolveRedirectDestination()` (`apps/web/src/lib/redirect-destination.ts`), which accepts only same-origin paths starting with `/`; anything else falls back to the default landing path.
+
+### Origin guard and server-side API calls
+
+The API's mutation origin guard (`apps/api/src/plugins/mutation-origin-guard.ts`) rejects any cookie-authenticated `POST`/`PUT`/`PATCH`/`DELETE` whose `Origin` is not exactly `CORS_ORIGIN`, including a missing `Origin`. Browsers always send it; Node `fetch` on the web server does not. Every server-side call from `apps/web` that forwards the session therefore builds its headers with `forwardedSessionHeaders()` (`apps/web/src/lib/api-base.ts`), which adds `Origin: <APP_URL origin>` next to the session cookies. `APP_URL` must equal the API's `CORS_ORIGIN`.
+
+```mermaid
+sequenceDiagram
+  participant Browser
+  participant Web as Web route handler
+  participant API
+  Browser->>Web: GET /api/session/refresh (session cookies)
+  Web->>API: POST /auth/refresh, Cookie + Origin: APP_URL
+  API-->>Web: 200 + Set-Cookie (guard passes)
+  Web-->>Browser: 307 to validated next + Set-Cookie
+```
+
+The web handlers do not turn this into a CSRF bypass:
+
+- `POST /api/session/logout` repeats the guard: it answers `403` unless the browser's `Origin` equals `APP_URL`.
+- `GET /api/session/refresh` only re-issues the caller's own stateless JWTs and redirects to a `resolveRedirectDestination()` path. It also answers `403` to a navigation with `Sec-Fetch-Site: cross-site` (same-origin, same-site, `none` and a missing header are allowed). It clears the session cookies only when the API answers `401`; on an API outage (5xx or network error) it keeps them and sends the browser to `/login?next=...`.
+- No other route handler or server action forwards a mutation; server components only read. A new one that does must verify the incoming request's `Origin` against `webOrigin()` before calling the API.
+- All web redirects (`proxy.ts`, refresh, logout) are built from `webOrigin()`, never from `request.url`, which behind a reverse proxy or in a container holds an internal host.
+- `APP_URL` is required when the web runs with `NODE_ENV=production`: `src/instrumentation.ts` fails startup when it is missing or not an absolute http(s) URL. The API refuses to start when `APP_URL` is set and its origin differs from `CORS_ORIGIN`.
 
 ## First-Run Flow
 
@@ -200,7 +244,8 @@ On first run this builds both Docker images (takes a few minutes). Subsequent st
 #### 3. Run database migrations
 
 ```bash
-pnpm --filter @ksiegowy/api exec prisma migrate deploy
+pnpm --filter @ksiegowy/api exec prisma migrate deploy --schema prisma/schema.prisma
+pnpm --filter @ksiegowy/household-service exec prisma migrate deploy --schema prisma/schema.prisma
 ```
 
 #### 4. (Optional) Seed initial data
@@ -267,9 +312,25 @@ If you run the API locally, set `POSTGRESQL_BACKUP_ARTIFACTS_PATH` to an absolut
 #### 4. Run migrations and seed
 
 ```bash
-pnpm db:migrate
+pnpm db:migrate:company
+pnpm db:migrate:household
 pnpm db:seed
 ```
+
+`pnpm db:migrate` remains available as a shorthand that runs both local
+development migrations sequentially. These root commands load `.env` without
+printing its values and use Prisma `migrate dev`; production and release jobs
+must run `prisma migrate deploy` separately for the company and household
+databases, as shown in the containerised setup above.
+
+Prisma Studio is long-running, so open each database with a separate command:
+
+```bash
+pnpm db:studio:company    # Business database
+pnpm db:studio:household  # Household database
+```
+
+`pnpm db:studio` remains a backward-compatible alias for company Studio.
 
 See [Seed Scripts](#seed-scripts) for available options including KSeF test data.
 
@@ -289,7 +350,8 @@ pnpm dev
 
 | Variable | Description |
 |----------|-------------|
-| `DATABASE_URL` | PostgreSQL connection string |
+| `DATABASE_URL` | Business PostgreSQL connection string for `apps/api/prisma/schema.prisma` |
+| `HOUSEHOLD_DATABASE_URL` | Household (personal mode) PostgreSQL connection string — separate database, read by `@ksiegowy/household-service` |
 | `GOOGLE_CLIENT_ID` | Google OAuth2 client ID |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth2 client secret |
 | `GOOGLE_REDIRECT_URI` | Google OAuth2 redirect URI (e.g. `http://localhost:3001/auth/google/callback`) |
@@ -315,7 +377,8 @@ pnpm dev
 | `DB_BACKUP_ENABLED` | Enable one-shot PostgreSQL backup container job (`true`/`false`) |
 | `DB_BACKUP_ENVIRONMENT_NAME` | Environment tag used in backup artifact names (e.g. `production`) |
 | `DB_BACKUP_RETENTION_DAYS` | Remote retention window for PostgreSQL artifacts |
-| `DB_BACKUP_LOCAL_RETENTION_DAYS` | Local retention window for files in `./backups/postgresql` |
+| `DB_BACKUP_DATABASE_LABEL` | PostgreSQL backup selector (default: `all`): `all`, `business` (company database), or `household`; each selected database is backed up in full |
+| `DB_BACKUP_LOCAL_RETENTION_DAYS` | Local retention window for selected PostgreSQL artifacts in `./backups/postgresql` (default: `14`) |
 | `DB_BACKUP_POSTGRES_READY_TIMEOUT_SECONDS` | How long backup job waits for PostgreSQL readiness before failing |
 | `BACKUP_DESTINATION_ROOT` | Optional canonical remote backup root shared by Google Drive file backups and PostgreSQL remote publishing; set it to opt in PostgreSQL remote publishing to `<root>/postgresql/<environment>/...` |
 | `DB_BACKUP_REMOTE_BASE_PATH` | Legacy PostgreSQL remote base path used only when `BACKUP_DESTINATION_ROOT` is unset |
@@ -332,7 +395,8 @@ pnpm dev
 | `BACKUP_FRESHNESS_ICLOUD_MAX_AGE_HOURS` | Max allowed age for latest successful iCloud `BackupRun` |
 | `NEXT_PUBLIC_API_URL` | API base URL for the web frontend (default: `http://localhost:3001`) |
 | `PUPPETEER_EXECUTABLE_PATH` | `/usr/bin/chromium` in the API image; use a local Chrome/Chromium path for local development |
-| `CORS_ORIGIN` | Allowed CORS origin for the API |
+| `CORS_ORIGIN` | The one browser origin the API accepts for CORS and for cookie-authenticated mutations; must equal the web `APP_URL` origin |
+| `APP_URL` | Public web origin, set on both web and API and equal to `CORS_ORIGIN` (https in production). The web server sends it as `Origin` on its own calls to the API and builds every redirect from it (see [Web Route Protection](#web-route-protection)). Required in production: the web refuses to start without it, and the API refuses to start when it differs from `CORS_ORIGIN` |
 
 ## PostgreSQL Backup Job (first slice)
 
@@ -345,12 +409,12 @@ It runs only as its own manual or externally scheduled job. Starting Docker Comp
 - In Docker Compose runtime, the API mounts `./backups/postgresql` read-only and reads freshness from `POSTGRESQL_BACKUP_ARTIFACTS_PATH=/app/backups/postgresql`.
 - `BACKUP_DESTINATION_ROOT` is the canonical remote backup root for company Google Drive file backups and for PostgreSQL remote publishing only when you explicitly set it.
 - The backup job waits for PostgreSQL readiness before starting `pg_dump`.
-- Local retention cleanup is applied after each successful run (`DB_BACKUP_LOCAL_RETENTION_DAYS`).
-- Option A keeps one shared PostgreSQL database unchanged. Every PostgreSQL logical backup still contains the whole shared database, not a per-company slice.
-- Each run creates:
-  - `postgresql-<environment>-<timestamp>.sql.gz`
-  - `postgresql-<environment>-<timestamp>.sql.gz.sha256`
-  - `postgresql-<environment>-<timestamp>.manifest.json`
+- Local retention cleanup is applied after each successful run (`DB_BACKUP_LOCAL_RETENTION_DAYS`) and is scoped to the selected database label. A company-only run never removes household artifacts, and a household-only run never removes business artifacts.
+- The Postgres instance holds two databases — business/company (`POSTGRES_DB`) and household/personal-mode (`HOUSEHOLD_POSTGRES_DB`) — each backed up as a full logical dump, not a per-company or per-household subset.
+- A combined run creates one artifact set per database sharing one timestamp. A database-only run creates only its selected artifact set; separate runs may therefore have different timestamps (`<database-label>` is `business` or `household`):
+  - `postgresql-<database-label>-<environment>-<timestamp>.sql.gz`
+  - `postgresql-<database-label>-<environment>-<timestamp>.sql.gz.sha256`
+  - `postgresql-<database-label>-<environment>-<timestamp>.manifest.json`
 
 Canonical remote destinations:
 
@@ -397,10 +461,19 @@ docker compose --profile backup run --rm backup-postgres
 ```bash
 # Production — backs up and uploads to Google Drive
 pnpm backup:postgres
+pnpm backup:postgres:company    # Company/business database only
+pnpm backup:postgres:household  # Household database only
 
-# Local test — runs the full pipeline but skips remote upload
+# Local test — backs up both databases and skips remote upload
 pnpm backup:postgres:local
+pnpm backup:postgres:local:company
+pnpm backup:postgres:local:household
 ```
+
+The combined `backup:postgres` and `backup:postgres:local` commands remain
+available and continue to back up both databases. The company and household
+commands select one full database; they do not create per-company or
+per-household subsets.
 
 > **Note:** If you update your host rclone config after the first backup run (e.g. add a remote or re-authenticate), remove the cached volume first so the container picks up the new config:
 > ```bash
@@ -420,16 +493,21 @@ pnpm backup:postgres:download
 # 2. Inspect what was downloaded
 ls -lh backups/postgresql/
 
-# 3. Stop the API, restore, start API
+# 3. Stop the API, restore each database, start API
 docker compose stop api
-DB_RESTORE_CONFIRMED=yes pnpm restore:postgres
+DB_RESTORE_CONFIRMED=yes DB_RESTORE_DATABASE_LABEL=business pnpm restore:postgres
+DB_RESTORE_CONFIRMED=yes DB_RESTORE_DATABASE_LABEL=household pnpm restore:postgres
 docker compose start api
 ```
 
-To restore a specific artifact instead of the latest:
+The download command verifies the latest complete set for each selected
+`DB_BACKUP_DATABASE_LABEL` (`all` by default), so business and household
+artifacts may have different timestamps after independent backup runs.
+
+`DB_RESTORE_DATABASE_LABEL` defaults to `business`. To restore a specific artifact instead of the latest for that label:
 
 ```bash
-DB_RESTORE_CONFIRMED=yes DB_RESTORE_ARTIFACT_NAME=postgresql-production-20260531T201833Z.sql.gz pnpm restore:postgres
+DB_RESTORE_CONFIRMED=yes DB_RESTORE_DATABASE_LABEL=business DB_RESTORE_ARTIFACT_NAME=postgresql-business-production-20260531T201833Z.sql.gz pnpm restore:postgres
 ```
 
 See [`docs/restore-postgresql.md`](docs/restore-postgresql.md) for the full runbook including manual fallback steps.
@@ -593,13 +671,28 @@ pnpm test          # Run all tests
 pnpm lint          # Lint all packages
 pnpm typecheck     # Type check web and build backend TypeScript references
 
-pnpm db:migrate          # Create/apply migrations on a branch-aligned database
+pnpm db:migrate:company    # Create/update a company migration with migrate dev
+pnpm db:migrate:household  # Create/update a household migration with migrate dev
+pnpm db:migrate             # Run both local migration commands sequentially
+pnpm db:studio:company     # Open Prisma Studio for the business database
+pnpm db:studio:household   # Open Prisma Studio for the household database
+pnpm db:studio              # Backward-compatible alias for company Studio
 pnpm db:migrate:deploy   # Apply committed migrations without migrate-dev drift/reset behavior
-pnpm db:studio     # Open Prisma Studio (DB GUI)
 pnpm db:seed       # Seed initial data
 ```
 
+The Compose API listens on port 3001 inside the container. Use `API_HOST_PORT` to select the host port.
+
+If the API container reports a missing Household Prisma query engine, rebuild it with `docker compose up -d --build api`. The [Household database notes](docs/household-mode.md) describe the Alpine runtime targets.
+
 The GitHub Actions `container-build` job builds every repository-owned Docker image (`api`, `web`, and `backup`) on pushes and pull requests without publishing them. The API image is also loaded and started against PostgreSQL 17; CI imports Prisma and verifies both `/health` and `/ready` before the image can pass. This catches Dockerfile, workspace dependency, production build, and API runtime packaging failures before deployment.
+
+For production, run `prisma migrate deploy` separately for each database:
+
+```bash
+pnpm --filter @ksiegowy/api exec prisma migrate deploy --schema prisma/schema.prisma
+pnpm --filter @ksiegowy/household-service exec prisma migrate deploy --schema prisma/schema.prisma
+```
 
 ## KSeF Correction Flow
 
@@ -617,14 +710,14 @@ pnpm --filter @ksiegowy/api test -- src/services/<filename>.test.ts
 
 ## E2E Tests (Playwright)
 
-End-to-end tests live in `apps/e2e/` and cover authentication, navigation, contractors, and invoices.
+End-to-end tests live in `apps/e2e/` and cover authentication, navigation, contractors, invoices, and household Phase 1 flows.
 
 ### How it works
 
 Playwright starts two servers automatically before running tests:
 
 1. **Mock API** (`apps/e2e/mock-api/server.js`) on port `3199` — a lightweight Node.js HTTP server that simulates the real API without a database. It handles the routes needed by the dashboard and returns deterministic synthetic data.
-2. **Next.js web** (`apps/web`) on port `3200` — started with webpack and both `API_URL=http://localhost:3199` and `NEXT_PUBLIC_API_URL=http://localhost:3199` so server-side and browser-side calls use the mock without the CI-only Turbopack `next/font/google` resolver failure.
+2. **Next.js web** (`apps/web`) on port `3200` — a production build (`next build --webpack`, then `next start`) with both `API_URL=http://localhost:3199` and `NEXT_PUBLIC_API_URL=http://localhost:3199` so server-side and browser-side calls use the mock without the CI-only Turbopack `next/font/google` resolver failure. Every run builds first, so startup takes longer than with `next dev`. `next dev` is not used because on-demand compilation made tests flaky: first-visit compiles consumed the 30 s test budget, and a hot update could force a full page reload that dropped an in-flight client navigation (the URL then never changed). `next build` rewrites `apps/web/next-env.d.ts`; do not commit that change.
 
 Authentication is simulated by injecting an `auth_token` cookie before each test via a shared fixture (`tests/fixtures/auth.ts`). No Google OAuth or real JWT is needed.
 
@@ -687,7 +780,7 @@ pnpm --filter @ksiegowy/e2e exec playwright install chromium
 | Retries | 0 | 2 |
 | Report | Opens on failure | Uploaded as artifact |
 
-> **Note for local development:** Playwright does not reuse an existing Next.js or mock API process. The config starts the web server on `:3200` with both API variables set to `http://localhost:3199`. The development indicator is disabled so framework controls do not enter application focus-order checks.
+> **Note for local development:** Playwright does not reuse an existing Next.js or mock API process. The config starts the web server on `:3200` with both API variables set to `http://localhost:3199`. Stop any other process on those ports first.
 
 ### Test structure
 
@@ -706,6 +799,9 @@ apps/e2e/
 │   ├── mobile-regression.spec.ts # Mobile width/theme, shell, route, and safety checks
 │   ├── navigation.spec.ts # Sidebar navigation and routing
 │   └── onboarding.spec.ts # First-run company, KSeF, and team flow
+│   ├── household-ledger.spec.ts # Household ledger and transaction flows
+│   ├── household-onboarding-entrypoint.spec.ts # Household onboarding entrypoint
+│   └── household-phase1-ux.spec.ts # Phase 1 household UX and accessibility regressions
 └── playwright.config.ts
 ```
 
@@ -833,6 +929,36 @@ All company-scoped routes require a valid JWT and active company membership.
 | GET | `/backup/gdrive/connect` | Start Google Drive OAuth connection flow |
 | GET | `/backup/gdrive/callback` | Complete Google Drive OAuth callback |
 
+All household routes below require a valid JWT and a live `HouseholdMembership` check (no JWT claim — see [household mode docs](docs/household-mode.md)).
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET/POST | `/households` | List the user's households / create a household (seeds default categories + OWNER membership) |
+| GET | `/households/:householdId` | Household details |
+| GET/POST | `/households/:householdId/accounts` | Accounts visible to the caller, with computed balance |
+| GET/PATCH | `/households/:householdId/accounts/:accountId` | Single account |
+| GET/POST | `/households/:householdId/categories` | Category CRUD |
+| GET/POST | `/households/:householdId/categorization-rules` | Explicit opt-in categorization rules |
+| GET/POST | `/households/:householdId/transactions` | Ledger list/create; list filters include `importBatchId` and `uncategorized` (not together with `categoryId`) |
+| GET/PATCH/DELETE | `/households/:householdId/transactions/:transactionId` | Single transaction |
+| PATCH | `/households/:householdId/transactions/:transactionId/recategorize` | Recategorize (with opt-in rule creation) |
+| POST | `/households/:householdId/transfers` | Account-to-account transfer (two linked transactions) |
+| POST | `/households/:householdId/statement-imports/preview` \| `/confirm` | PDF or CSV statement import: preview with row statuses, then confirmation with optional category assignments and commitment merge; includes BNP Paribas PDF with inline or separate statement totals and trailing notices ([details](docs/household-mode.md#statement-import-pdf-and-csv)) |
+| GET | `/households/:householdId/statement-imports` | Recent confirmed statement imports on visible accounts (`limit` 1 to 20, default 5) |
+| GET/POST | `/households/:householdId/envelopes` | Budget envelopes with computed spend |
+| GET | `/households/:householdId/envelopes/safe-to-spend` | Total remaining budget across envelopes |
+| GET/POST | `/households/:householdId/commitments` | Commitments register (insurance/loan/subscription/utility) |
+| GET | `/households/:householdId/commitments/upcoming` | Commitments due soon |
+| GET | `/households/:householdId/commitments/:commitmentId/amortization-schedule` | Loan amortization schedule (computed on read) |
+| GET | `/households/:householdId/dashboard` | Aggregate: accounts, safe-to-spend, envelopes, upcoming commitments, 6-month chart |
+| GET/POST | `/households/:householdId/goals` | List/create savings goals |
+| GET/PATCH | `/households/:householdId/goals/:goalId` | Goal detail/update and lifecycle |
+| POST | `/households/:householdId/goals/:goalId/transfers` | Atomic add/withdraw movement between an account and a goal |
+| GET | `/households/:householdId/goals/:goalId/movements` | Paginated goal movement history |
+| GET/POST | `/households/:householdId/goals/:goalId/automation-rules` | List/create goal automation rules |
+| PATCH/DELETE | `/households/:householdId/goals/:goalId/automation-rules/:ruleId` | Update/delete an automation rule |
+| GET | `/households/:householdId/goals/overview` | Competing-goals allocation and fixed-rule projection overview |
+
 ## KSeF Integration
 
 The platform supports full KSeF integration:
@@ -959,7 +1085,8 @@ The script fails fast on missing configuration, requires a real browser API URL 
 ```bash
 cp .env.example .env        # fill in secrets
 docker compose up -d --build
-pnpm --filter @ksiegowy/api exec prisma migrate deploy
+pnpm --filter @ksiegowy/api exec prisma migrate deploy --schema prisma/schema.prisma
+pnpm --filter @ksiegowy/household-service exec prisma migrate deploy --schema prisma/schema.prisma
 ```
 
 File uploads are persisted via a bind mount at `./storage` on the host.
@@ -971,7 +1098,8 @@ File uploads are persisted via a bind mount at `./storage` on the host.
 apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-pol
 
 pnpm install --frozen-lockfile
-pnpm --filter @ksiegowy/api exec prisma migrate deploy
+pnpm --filter @ksiegowy/api exec prisma migrate deploy --schema prisma/schema.prisma
+pnpm --filter @ksiegowy/household-service exec prisma migrate deploy --schema prisma/schema.prisma
 pnpm build
 node apps/api/dist/main.js
 ```

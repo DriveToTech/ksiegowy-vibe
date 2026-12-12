@@ -761,6 +761,15 @@ Audit trail for KSeF incoming invoice sync runs.
 | `DAILY` | Backup executes once per day at configured local time |
 | `WEEKLY` | Backup executes once per week at configured local day/time |
 
+### Household goal enumerations
+
+| Enum | Values |
+|------|--------|
+| `GoalKind` | `ONE_OFF`, `ONGOING`, `NO_CEILING` |
+| `GoalStatus` | `ACTIVE`, `PAUSED`, `COMPLETED`, `ARCHIVED` |
+| `GoalMovementSource` | `MANUAL`, `AUTOMATION`, `ROUND_UP` |
+| `GoalAutomationRuleType` | `FIXED_ON_DAY`, `PERCENT_OF_INCOME_OVER_THRESHOLD`, `ROUND_UP` |
+
 ---
 
 ## Design Notes
@@ -898,3 +907,346 @@ History expires 1–30 days after conversation creation; lowering policy retenti
 Migration `20261001090000_advisor_model_preview_usage` adds `AdvisorModelPreviewUsage` (`id`, `userId`, `companyId`, `day` as UTC `YYYY-MM-DD`, `count`), unique on `(userId, companyId, day)` and indexed by `(companyId, day)` and `day`. It is a counter of model-discovery attempts (30 per user and 100 per company per day) with no credentials and no foreign keys; rows older than 7 days are removed by the hourly retention cron.
 
 Migration `20261002100000_advisor_insight_dismissal` adds `AdvisorInsightDismissal`: one dismissal per `(membershipId, environment, insightKey, version)`, timestamped and cascaded when the membership is deleted. A membership binds the user to the company; TEST and PRODUCTION dismissals remain independent. Incrementing an insight version allows revised advice to appear again without removing older dismissal records.
+- The environment switcher persists the user's selection in a cookie (`active_ksef_environment`) that survives page refreshes.
+
+---
+
+## Household Data Model (Personal Mode)
+
+Schema source: [`services/household/prisma/schema.prisma`](../services/household/prisma/schema.prisma)
+Database: PostgreSQL 17, **separate database** (`ksiegowy_household`) from the business schema above — no cross-database foreign keys or joins are possible.
+
+```mermaid
+erDiagram
+    Household {
+        string id PK
+        string name
+        string currency
+        datetime createdAt
+        datetime updatedAt
+    }
+
+    HouseholdMembership {
+        string id PK
+        string householdId FK
+        string userId "plain string, not a relation — User lives in the business database"
+        string userEmail "identity snapshot, refreshed on the member's own login"
+        string displayName "identity snapshot"
+        HouseholdMembershipRole role "OWNER | MEMBER"
+    }
+
+    HouseholdAccount {
+        string id PK
+        string householdId FK
+        string name
+        HouseholdAccountType type "CURRENT | SAVINGS | CREDIT_CARD | CASH"
+        string accountNumberMask "display-only disambiguator, never used to move money"
+        HouseholdAccountVisibility visibility "SHARED | PRIVATE"
+        string ownerUserId "required iff PRIVATE"
+        decimal openingBalance "balance is openingBalance + SUM(transactions), never stored"
+        decimal creditLimit
+        int statementDay
+    }
+
+    HouseholdCategory {
+        string id PK
+        string householdId FK
+        string name "max 160 characters"
+        string parentCategoryId FK "same-household composite self-reference"
+        HouseholdCategoryCashFlowTreatment cashFlowTreatment "STANDARD | TRANSFER"
+    }
+
+    HouseholdTransaction {
+        string id PK
+        string householdId FK
+        string accountId FK
+        string categoryId FK
+        string payee
+        string payerUserId "who spent it — may differ from the account owner"
+        string bankDescription "raw import/bank-line text"
+        decimal amount "signed: positive=in, negative=out"
+        date date
+        string tag
+        string note
+        boolean isRecurring
+        string commitmentId FK "set when cron-generated"
+        HouseholdTransactionCategorizationSource categorizationSource "MANUAL | RULE | IMPORT"
+        string importBatchId
+        string transferGroupId "two rows share this for a transfer between accounts"
+        string goalMovementId FK
+    }
+
+    StatementImport {
+        string id PK
+        string householdId FK
+        string accountId FK
+        string userId
+        datetime expiresAt "preview 30 min, receipt replay 24 h"
+        json rows "temporary validated preview, cleared at confirm"
+        string selectionDigest "identifies the confirmed selection and assignments"
+        int createdCount "receipt for a committed import"
+        int linkedCount "rows merged into commitment transactions"
+        int uncategorizedCount
+        int rowCount "all rows read, null on legacy receipts"
+        date periodStart
+        date periodEnd
+        datetime confirmedAt "receipts are kept 24 months"
+    }
+
+    BudgetEnvelope {
+        string id PK
+        string householdId FK
+        string categoryId FK, UK
+        decimal monthlyLimit "spent is computed at read time, not stored"
+    }
+
+    Commitment {
+        string id PK
+        string householdId FK
+        string accountId FK
+        CommitmentType type "INSURANCE | LOAN | SUBSCRIPTION | UTILITY | OTHER"
+        string name
+        decimal amount
+        CommitmentBillingFrequency billingFrequency "WEEKLY | MONTHLY | QUARTERLY | YEARLY"
+        date nextDueDate
+        CommitmentStatus status "ACTIVE | PAUSED | CANCELLED"
+        boolean isAutomatic "standing order/direct debit vs. paid manually — default true"
+        string provider "insurance-only"
+        string policyNumber "insurance-only"
+        decimal sumInsured "insurance-only"
+        json coverBreakdown "insurance-only — {label, amount}[]"
+        decimal principal "loan-only"
+        decimal outstandingBalance "loan-only"
+        decimal interestRate "loan-only — decimal fraction (0.0740 = 7.40%), amortization schedule computed on read"
+        int termMonths "loan-only"
+        datetime lastUsedAt "subscription-only — drives the unused nudge"
+    }
+
+    Goal {
+        string id PK
+        string householdId FK
+        string accountId FK
+        string name
+        GoalKind kind "ONE_OFF | ONGOING | NO_CEILING"
+        GoalStatus status "ACTIVE | PAUSED | COMPLETED | ARCHIVED"
+        decimal targetAmount
+        decimal currentAmount
+        date targetDate
+        decimal monthlyAmount
+    }
+
+    GoalMovement {
+        string id PK
+        string householdId FK
+        string goalId FK
+        decimal amount "signed"
+        GoalMovementSource source "MANUAL | AUTOMATION | ROUND_UP"
+        date effectiveDate
+        string transferGroupId UK
+        string idempotencyKey UK
+        decimal balanceAfter
+    }
+
+    GoalAutomationRule {
+        string id PK
+        string householdId FK
+        string goalId FK
+        GoalAutomationRuleType ruleType
+        string automationIdentity UK
+        string fundingAccountId FK
+        string triggerAccountId FK
+        date startsOn
+        boolean isActive
+    }
+
+    InvestmentPosition {
+        string id PK
+        string householdId FK
+        string ownerUserId "immutable authenticated owner"
+        InvestmentWrapper wrapper "TAXABLE | IKE | IKZE"
+        InvestmentPositionVisibility visibility "SHARED | PRIVATE"
+        string instrument
+        decimal units
+        decimal costBasis
+        decimal currentValue "nullable until manually valued"
+        decimal targetAllocationPercent
+        datetime lastValuedAt
+        datetime archivedAt
+    }
+
+    InvestmentTransaction {
+        string id PK
+        string householdId FK
+        string positionId FK
+        InvestmentTransactionType type "BUY | SELL | VALUATION_UPDATE | CONTRIBUTION"
+        decimal units
+        decimal amount
+        date date
+        string operationId UK "household-scoped idempotency key"
+        datetime voidedAt
+        string voidedByUserId
+    }
+
+    CategorizationRule {
+        string id PK
+        string householdId FK
+        CategorizationRuleMatchType matchType "EXACT | SUBSTRING"
+        string payeePattern
+        string categoryId FK
+    }
+
+    Household ||--o{ StatementImport : scopes
+    HouseholdAccount ||--o{ StatementImport : receives
+    Household ||--o{ HouseholdMembership : "has"
+    Household ||--o{ HouseholdAccount : "has"
+    Household ||--o{ HouseholdCategory : "has"
+    Household ||--o{ HouseholdTransaction : "has"
+    Household ||--o{ BudgetEnvelope : "has"
+    Household ||--o{ Commitment : "has"
+    Household ||--o{ CategorizationRule : "has"
+    HouseholdAccount ||--o{ HouseholdTransaction : "posts"
+    HouseholdAccount ||--o{ Commitment : "bills to"
+    HouseholdCategory ||--o| BudgetEnvelope : "budgets"
+    HouseholdCategory ||--o{ HouseholdTransaction : "categorizes"
+    HouseholdCategory ||--o{ CategorizationRule : "targets"
+    HouseholdCategory ||--o{ HouseholdCategory : "parent of"
+    Commitment ||--o{ HouseholdTransaction : "generates"
+    Household ||--o{ Goal : "has"
+    Household ||--o{ GoalMovement : "records"
+    Household ||--o{ GoalAutomationRule : "configures"
+    HouseholdAccount ||--o{ Goal : "holds"
+    Goal ||--o{ GoalMovement : "has"
+    Goal ||--o{ GoalAutomationRule : "automates"
+    GoalMovement ||--o{ HouseholdTransaction : "posts"
+    GoalAutomationRule ||--o{ GoalMovement : "generates"
+    Household ||--o{ InvestmentPosition : "owns"
+    Household ||--o{ InvestmentTransaction : "records"
+    InvestmentPosition ||--o{ InvestmentTransaction : "journals"
+```
+
+### Why a separate database
+
+Household (personal-mode budgeting) is deliberately isolated from the business/bookkeeping schema at the storage-engine level, not just a separate schema namespace: a household-side migration or bug cannot touch `Company`/`Invoice` tables, and if household ever becomes its own product, extraction is a connection-string change, not a data migration. The one designed cross-domain link — "what the company pays you arrives as one income line" — is a single application-level operation (business side computes a payout figure; household side receives a manually-confirmed `HouseholdTransaction`), never a SQL-level join.
+
+### User identity without a cross-database relation
+
+`HouseholdMembership.userId` is a plain `String`, validated at the application layer against the authenticated session (JWT `sub`) — Prisma cannot declare a relation to a model (`User`) that doesn't exist in this schema. The display-name/email gap this creates is solved by an **identity snapshot** on `HouseholdMembership` (`userEmail`, `displayName`), written at invite/join time and refreshed on that member's own next authenticated request — not by syncing the `User` table, which would need real replication machinery to guard a table with two to five rows per household.
+
+### Private-account visibility
+
+A single function, `visibleAccountIds(householdId, userId)` in `household-account.service.ts`, is the only place any query builds an account-visibility filter. A `PRIVATE` account owned by someone else is **omitted** from that member's account list and every aggregate (dashboard sums, envelope spend, reports) — never returned with a redacted balance.
+
+### Transfers
+
+Moving money between two `HouseholdAccount`s is modeled as two `HouseholdTransaction` rows sharing one `transferGroupId` (negative on the source, positive on the destination) rather than a `type` enum on a single row. Every income/expense/envelope/report query filters `transferGroupId IS NULL`, so a transfer is automatically excluded from spend and income totals without special-casing.
+
+### Commitment idempotency
+
+`@@unique([commitmentId, date])` on `HouseholdTransaction` (with a nullable `commitmentId`, so manual transactions are unaffected — Postgres treats `NULL`s as distinct) makes the daily commitment-generation cron idempotent at the database level: a restart, retry, or double-run cannot double-charge a commitment. See [`docs/household-mode.md`](./household-mode.md) for the full cron flow.
+
+### Goal
+
+`Goal` is a household-scoped savings target held by one `HouseholdAccount`.
+`currentAmount` is maintained from `GoalMovement` writes and must equal the sum
+of that goal's movements. `targetAmount`, `targetDate`, and `monthlyAmount` are
+validated together by the service according to `GoalKind`; the schema keeps
+these conditional invariants in the domain layer. Goal account and kind become
+immutable after the first movement. The account relation includes
+`householdId`, preventing an account from another household being attached.
+
+### GoalMovement
+
+Each movement is signed (`ADD` positive, `WITHDRAW` negative) and records its
+source, effective date, resulting `balanceAfter`, and optional automation/source
+transaction metadata. A movement owns two linked ledger rows through one unique
+`transferGroupId`; the serializable service transaction creates both rows and
+updates the goal together. `idempotencyKey` is unique, and identical retries
+return the existing operation while payload conflicts are rejected.
+
+### GoalAutomationRule
+
+Rules belong to a goal and reference a funding account plus an optional trigger
+account. The discriminator is `FIXED_ON_DAY`,
+`PERCENT_OF_INCOME_OVER_THRESHOLD`, or `ROUND_UP`; nullable parameter columns
+are checked by the service. `automationIdentity` is unique per household and
+survives soft deletion, while `deletedAt` preserves a tombstone. Round-up rules
+also store a `(roundUpCursorDate, roundUpCursorId)` cursor. The automation cron
+uses deterministic movement idempotency keys, processes at most 36 months of
+calendar catch-up and 500 round-up source transactions per rule per run, and
+does not forecast variable rules.
+
+### Goal relations and visibility
+
+Goals, movements, and rules carry `householdId` and are read through the same
+live membership and visible-account checks as the rest of household mode. A
+private account and its goal are omitted from another member's responses. The
+separate household database has no relation to the company-side `User` model;
+user identifiers on these records are application-level identity strings.
+
+### HouseholdCategory cash-flow treatment
+
+`cashFlowTreatment` defaults to `STANDARD` for every existing and newly created
+category. `TRANSFER` is reserved for category-labelled money movements that
+must not appear as income or spending in household reports. The migration
+adds one `Investment transfers` category per existing household using a stable
+household-derived identifier; household creation seeds the same category for
+new households. Budget envelopes retain their existing `transferGroupId`
+semantics and are not changed by this field. Transaction, rule, and envelope
+category references are household-scoped composite foreign keys, so a category
+from another household cannot be attached or used for report treatment.
+
+Category hierarchy uses the same household scope for its self-reference:
+`(householdId, parentCategoryId)` references `(householdId, id)`. The domain
+validates same-household parents and rejects self/descendant cycles. Category
+and account display names, plus investment instrument labels used by reports,
+are limited to 160 characters; report reads reject legacy overlong values
+before CSV/PDF export.
+
+### InvestmentPosition
+
+An investment position is a household-scoped aggregate owned by one
+authenticated user. `ownerUserId` is immutable and is never accepted from a
+request body. `SHARED` affects read visibility only; `PRIVATE` positions are
+owner-only. The position stores a projection of its immutable journal:
+`units`, total `costBasis`, nullable manually entered `currentValue`, and the
+latest valuation date. A null current value means “not valued”, not zero.
+`targetAllocationPercent` is optional and is used for drift only when all
+visible active positions have targets summing to 100%. Archive is allowed only
+for zero units and a known zero current value.
+
+### InvestmentTransaction
+
+The transaction table is append-only apart from void audit metadata. A
+household-scoped unique `operationId` makes retries deterministic. `BUY`
+increases units and cost basis; `SELL` removes units and the proportional
+average cost basis; `VALUATION_UPDATE` is the only value-changing fact; and
+`CONTRIBUTION` is history only. Voiding keeps the original row, sets
+`voidedAt`/`voidedByUserId`, and rebuilds the position projection from all
+remaining facts. This journal deliberately has no market-data, broker, FX,
+dividend, return, or tax-liability fields.
+
+```mermaid
+stateDiagram-v2
+    [*] --> ActivePosition
+    ActivePosition --> ActivePosition : BUY / SELL / VALUATION_UPDATE / CONTRIBUTION
+    ActivePosition --> ActivePosition : void journal fact + rebuild projection
+    ActivePosition --> ArchivedPosition : units = 0 and currentValue = 0
+    ArchivedPosition --> ArchivedPosition : read history only
+```
+
+### Household report read models
+
+The summary report reads visible accounts and visible positions only. Cash
+flow excludes both linked ledger transfers and `TRANSFER` categories. Account
+net worth is `openingBalance + ledger sum through to`, with
+`HouseholdAccount.createdAt` as the temporary opening-balance boundary.
+Investment net worth uses the latest non-voided valuation through `to`; missing
+valuations stay null and make data quality partial rather than contributing a
+fabricated value. Goals are not separately added because their account is
+already an account component.
+
+The category comparison uses the same inclusive date range shifted back one
+calendar year and is labelled `EQUIVALENT_PRIOR_YEAR`. The tax-return model is
+informational evidence of recorded IKZE contributions only. IKZE headroom is
+null unless the request supplies both a year-specific user-confirmed annual
+limit and its source.

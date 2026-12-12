@@ -46,7 +46,7 @@ File: [`docker-compose.yml`](../docker-compose.yml)
 | `api` | `apps/api/Dockerfile` | 3001 | Fastify REST API |
 | `web` | `apps/web/Dockerfile` | 3000 | Next.js frontend |
 | `adminer` | `adminer` | 8080 | DB GUI *(profile: tools)* |
-| `backup-postgres` | `ops/backup/Dockerfile` | — | One-shot PostgreSQL logical backup (local-only by default, optional rclone upload) *(profile: backup)* |
+| `backup-postgres` | `ops/backup/Dockerfile` | — | One-shot PostgreSQL logical backup for both databases or one selected database (local-only by default, optional rclone upload) *(profile: backup)* |
 | `backup-gdrive-scheduled` | `apps/api/Dockerfile` | — | One-shot scheduled company Google Drive policy runner *(profile: backup)* |
 | `verify-backups` | `ops/backup/Dockerfile` | — | One-shot backup freshness verification *(profile: backup)* |
 
@@ -89,8 +89,20 @@ docker compose up -d --build
 # Rebuild a single service
 docker compose up --build api
 
-# Run PostgreSQL backup one-shot service
+# Run PostgreSQL backup one-shot service (both databases)
 docker compose --profile backup run --rm backup-postgres
+
+# Select one database directly; the root pnpm commands provide the same mappings
+docker compose --profile backup run --rm -e DB_BACKUP_DATABASE_LABEL=business backup-postgres
+docker compose --profile backup run --rm -e DB_BACKUP_DATABASE_LABEL=household backup-postgres
+
+# Equivalent root commands
+pnpm backup:postgres
+pnpm backup:postgres:company
+pnpm backup:postgres:household
+pnpm backup:postgres:local
+pnpm backup:postgres:local:company
+pnpm backup:postgres:local:household
 
 # Run scheduled company Google Drive backup one-shot service
 docker compose --profile backup run --rm backup-gdrive-scheduled
@@ -139,15 +151,15 @@ Example crontab entry:
 
 PostgreSQL backup job behavior:
 
-- waits for PostgreSQL readiness before `pg_dump`
+- validates `DB_BACKUP_DATABASE_LABEL` (`all`, `business`, or `household`) and waits only for selected databases before `pg_dump`
 - writes artifacts locally to `./backups/postgresql`
 - uses `BACKUP_DESTINATION_ROOT` as the canonical remote backup root for PostgreSQL remote publishing only when explicitly set
 - uploads artifacts to remote staging path only when at least one remote is configured
-- verifies remote presence of the full artifact set (`.sql.gz`, `.sha256`, `.manifest.json`) in remote mode
+- verifies remote presence of the selected artifact set (`.sql.gz`, `.sha256`, `.manifest.json`) in remote mode
 - promotes verified set into a timestamped final directory in remote mode
 - removes partial remote set on publish failure in remote mode
-- prunes old local artifacts from `./backups/postgresql` using `DB_BACKUP_LOCAL_RETENTION_DAYS`
-- keeps Option A database topology unchanged: one shared PostgreSQL database, with each logical backup containing the whole shared database
+- prunes old local artifacts from `./backups/postgresql` using `DB_BACKUP_LOCAL_RETENTION_DAYS`, scoped to the selected database label
+- keeps each logical backup as a full database backup, not a company or household subset
 
 Current verification scope is limited to remote file presence. It does not yet prove remote checksum integrity or restoreability.
 
@@ -166,7 +178,8 @@ Requirement mode `auto` uses env-level enablement signals only. It does not guar
 ### First-run database setup
 
 ```bash
-pnpm --filter @ksiegowy/api exec prisma migrate deploy
+pnpm --filter @ksiegowy/api exec prisma migrate deploy --schema prisma/schema.prisma
+pnpm --filter @ksiegowy/household-service exec prisma migrate deploy --schema prisma/schema.prisma
 pnpm db:seed
 ```
 
@@ -414,6 +427,7 @@ Copy `.env.example` to `.env` and fill in the values before starting.
 | Variable | Description |
 |----------|-------------|
 | `DATABASE_URL` | PostgreSQL connection string, e.g. `postgresql://user:pass@localhost:5432/ksiegowy` |
+| `HOUSEHOLD_DATABASE_URL` | Household (personal mode) PostgreSQL connection string — separate database, read by `@ksiegowy/household-service`, e.g. `postgresql://user:pass@localhost:5432/ksiegowy_household?connection_limit=5` |
 | `GOOGLE_CLIENT_ID` | Google OAuth2 client ID |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth2 client secret |
 | `GOOGLE_REDIRECT_URI` | OAuth2 redirect URI, e.g. `http://localhost:3001/auth/google/callback` |
@@ -439,6 +453,7 @@ Copy `.env.example` to `.env` and fill in the values before starting.
 | `ICLOUD_RCLONE_DEST` | — | destination path on `ICLOUD_RCLONE_REMOTE` for iCloud backups |
 | `DB_BACKUP_ENABLED` | `false` | Enables one-shot PostgreSQL backup service |
 | `DB_BACKUP_ENVIRONMENT_NAME` | `local` | Environment label included in artifact names |
+| `DB_BACKUP_DATABASE_LABEL` | `all` | Selects `all`, `business` (company database), or `household`; root commands override this explicitly |
 | `DB_BACKUP_RETENTION_DAYS` | `14` | Remote retention period for PostgreSQL backup artifacts |
 | `DB_BACKUP_LOCAL_RETENTION_DAYS` | `14` | Local retention period for artifacts in `./backups/postgresql` |
 | `DB_BACKUP_POSTGRES_READY_TIMEOUT_SECONDS` | `120` | Max wait for PostgreSQL readiness before backup fails |
@@ -457,7 +472,8 @@ Copy `.env.example` to `.env` and fill in the values before starting.
 | `BACKUP_FRESHNESS_ICLOUD_MAX_AGE_HOURS` | `30` | Max age for latest successful iCloud `BackupRun` |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:3001` | API base URL used by the Next.js frontend |
 | `PUPPETEER_EXECUTABLE_PATH` | `/usr/bin/chromium` in the API image | Chromium executable used by Puppeteer for PDF generation. |
-| `CORS_ORIGIN` | — | Allowed CORS origin for the API |
+| `CORS_ORIGIN` | `http://localhost:3000` outside production (unset or empty) | Allowed CORS origin for the API. Required in production: one explicit HTTP(S) origin. Must equal the web `APP_URL` origin, which the web server sends as `Origin` on its own API calls |
+| `APP_URL` | `http://localhost:3000` outside production (unset or empty) | Public web origin, set on both web and API. Web: required in production (`next start` refuses to boot when it is unset or not an absolute http(s) URL); it is the only origin used for redirects and for the `Origin` the web server sends to the API. API: when set, its origin must equal `CORS_ORIGIN` or the API refuses to start. `docker-compose.yml` passes `APP_URL` and `CORS_ORIGIN` from `.env` to both containers, defaulting to `http://localhost:${WEB_HOST_PORT:-3000}` |
 
 For Google Drive backup OAuth setup, configure the `GDRIVE_*` variables using the dedicated [Google Drive Backup Setup](./google-drive-backup-setup.md) guide.
 
@@ -498,11 +514,21 @@ flowchart TD
 
 PostgreSQL stores all application state: companies, users, invoices, contractors, KSeF submission audit trails, backup run history, and more.
 
-Migrations are managed by Prisma and live in `apps/api/prisma/migrations/`. Run on deploy:
+Company migrations are managed by Prisma and live in `apps/api/prisma/migrations/`. Household migrations are managed separately by `services/household/prisma/migrations/`. Run each database's deployment migration separately:
 
 ```bash
-pnpm --filter @ksiegowy/api exec prisma migrate deploy
+pnpm --filter @ksiegowy/api exec prisma migrate deploy --schema prisma/schema.prisma
+pnpm --filter @ksiegowy/household-service exec prisma migrate deploy --schema prisma/schema.prisma
 ```
+
+For local development, use `pnpm db:migrate:company` and
+`pnpm db:migrate:household` (or `pnpm db:migrate` for both). These root
+commands load `.env` and use Prisma `migrate dev`; production uses the
+separate `migrate deploy` commands above.
+
+Prisma Studio is long-running, so inspect the databases separately with
+`pnpm db:studio:company` or `pnpm db:studio:household`. The existing
+`pnpm db:studio` command remains an alias for company Studio.
 
 ### File Storage
 
@@ -557,9 +583,9 @@ PostgreSQL backups are now handled by a separate one-shot Docker Compose service
 
 - local-only mode writes artifacts to `./backups/postgresql` and skips remote upload
 - remote mode also uploads artifacts through `rclone` to one or two configured remotes
-- Option A keeps one shared PostgreSQL database unchanged, so each PostgreSQL backup remains a full logical dump of the shared database
+- The Postgres instance holds two databases — business/company (`POSTGRES_DB`) and household/personal-mode (`HOUSEHOLD_POSTGRES_DB`, see [Household database separation](#household-database-separation) below). The default combined run dumps both with one timestamp; `DB_BACKUP_DATABASE_LABEL=business|household` dumps only the selected database, and separate runs may have different timestamps. Each dump is the full selected database, not a company or household subset.
 
-Each canonical-root remote backup set is stored in its own timestamped directory under the configured base path, for example:
+Each canonical-root remote backup set is stored in its own timestamped directory under the configured base path. A combined run holds both databases' artifact sets; a database-only run holds only its selected set. A combined run can look like:
 
 ```
 <remote>:ksiegowy-vibe-backups/postgresql/production/20260415T031500Z/
@@ -567,9 +593,23 @@ Each canonical-root remote backup set is stored in its own timestamped directory
 
 with files:
 
-- `postgresql-production-20260415T031500Z.sql.gz`
-- `postgresql-production-20260415T031500Z.sql.gz.sha256`
-- `postgresql-production-20260415T031500Z.manifest.json`
+- `postgresql-business-production-20260415T031500Z.sql.gz`
+- `postgresql-business-production-20260415T031500Z.sql.gz.sha256`
+- `postgresql-business-production-20260415T031500Z.manifest.json`
+- `postgresql-household-production-20260415T031500Z.sql.gz`
+- `postgresql-household-production-20260415T031500Z.sql.gz.sha256`
+- `postgresql-household-production-20260415T031500Z.manifest.json`
+
+If the databases are backed up independently, the household set can instead be
+in a later directory such as
+`postgresql/production/20260415T041500Z/`, containing only the three household
+artifacts for `20260415T041500Z`.
+
+Restore targets one database at a time via `DB_RESTORE_DATABASE_LABEL=business|household` (default `business`) — see [PostgreSQL Restore Runbook](./restore-postgresql.md). A full recovery restores both database artifact sets, which can come from different backup timestamps.
+
+### Household database separation
+
+Personal-mode (household) data lives in a second Postgres database (`HOUSEHOLD_POSTGRES_DB`, default `ksiegowy_household`) in the same Postgres instance as the business database — not a shared schema. Locally/in Docker Compose it is created on first container start by `ops/postgres/init-household-db.sh`, mounted into `/docker-entrypoint-initdb.d/` (Postgres only runs these scripts once, against an empty data directory — same lifecycle as `POSTGRES_DB` itself). The `@ksiegowy/household-service` package (`services/household/`) owns this database's Prisma schema, migrations, and generated client; `apps/api` connects to it via `HOUSEHOLD_DATABASE_URL` (`fastify.householdDatabase`), separately from the business `DATABASE_URL`/`fastify.prisma`. CI creates the equivalent test database explicitly (`CREATE DATABASE`) before running migrations, since GitHub Actions starts service containers before the checkout step that would provide the init script.
 
 > Encryption note: this implementation does not cryptographically enforce remote encryption itself. Operators must use encrypted backup destinations (for example `rclone crypt` or provider/storage encryption with strict IAM and private access).
 > Operator note: local-only mode uses a bundled placeholder `rclone.conf` file. Remote mode requires `DB_BACKUP_RCLONE_CONFIG_PATH` to point to a real host `rclone.conf` file.
@@ -596,7 +636,7 @@ This slice keeps backup scheduling flows separate intentionally:
 
 - platform iCloud backups and KSeF retry: API in-process cron
 - scheduled company Google Drive backups: host cron running `docker compose --profile backup run --rm backup-gdrive-scheduled`
-- PostgreSQL backups: host cron running `docker compose --profile backup run --rm backup-postgres`
+- PostgreSQL backups: host cron running `docker compose --profile backup run --rm backup-postgres` (combined by default; use `DB_BACKUP_DATABASE_LABEL` for a per-database schedule)
 
 ---
 
@@ -611,6 +651,7 @@ This slice keeps backup scheduling flows separate intentionally:
 | Company data isolation | API enforces `CompanyMembership` check on every company-scoped route |
 | Role-based access | `ADMIN` / `ACCOUNTANT` / `VIEWER` checked per route in `AuthPlugin` |
 | CORS | Configurable via `CORS_ORIGIN` env variable |
+| Server-side mutations | The web server sends `Origin: APP_URL` on calls it makes for the browser (`forwardedSessionHeaders()`), which satisfies the API's origin guard. A web route handler or server action that triggers a mutating API call must therefore verify the incoming request's origin first (as `POST /api/session/logout` does); otherwise it becomes a CSRF bypass |
 
 ---
 
@@ -632,14 +673,15 @@ This slice keeps backup scheduling flows separate intentionally:
 - [ ] Run `pnpm publish:harbor:images` and record the published API and web image references
 - [ ] Set all required environment variables in `.env`
 - [ ] Use a strong, randomly generated `JWT_SECRET`, `JWT_REFRESH_SECRET`, and `ENCRYPTION_KEY`
-- [ ] Set `CORS_ORIGIN` to your production domain
+- [ ] Set `CORS_ORIGIN` to your production web origin, e.g. `https://app.example.com` (scheme + host + optional port, no path, no trailing slash)
+- [ ] Set `APP_URL` on **both** web and API to the same public web origin as `CORS_ORIGIN`, over `https`. A missing or different `APP_URL` makes the API reject the web server's session refresh and logout calls: logout would leave `refresh_token` alive and every user would be signed out when the 15-minute access token expires. Both services refuse to start when the values are missing (web, production) or disagree (API)
 - [ ] Set `NEXT_PUBLIC_API_URL` to your production browser-facing API URL, for example `https://app.example.com/backend`
 - [ ] Run `prisma migrate deploy` after every release
 - [ ] Keep the [Production Migration Recovery](./production-migration-recovery.md) procedure available to the release operator; never use `migrate reset` or in-place database cleanup in production
 - [ ] Mount `./storage` on durable storage (not ephemeral container filesystem)
 - [ ] Ensure the mounted API storage directory is writable by UID 1000 (`node`)
 - [ ] Confirm backup credentials are configured (Google Drive or iCloud)
-- [ ] Configure PostgreSQL backup env vars (`DB_BACKUP_*`) for local-only mode or remote mode
+- [ ] Configure PostgreSQL backup env vars (`DB_BACKUP_*`), including the intended `DB_BACKUP_DATABASE_LABEL`, for local-only mode or remote mode
 - [ ] If remote mode is enabled, configure at least one rclone remote and set `DB_BACKUP_RCLONE_CONFIG_PATH`
 - [ ] Add host cron entry for `docker compose --profile backup run --rm backup-postgres`
 - [ ] Add host cron entry for `docker compose --profile backup run --rm backup-gdrive-scheduled`

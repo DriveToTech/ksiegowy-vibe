@@ -45,7 +45,8 @@ C4Container
   System_Boundary(ksiegowy, "ksiegowy-vibe") {
     Container(web, "Web", "Next.js 16 / React 19", "Server-side rendered frontend. App Router with React Server Components. Port 3000.")
     Container(api, "API", "Fastify 5 / TypeScript / Node.js 24", "REST API. Handles business logic, auth, KSeF integration, OCR, PDF/XML generation. Port 3001.")
-    ContainerDb(db, "Database", "PostgreSQL 17", "Stores all application data: companies, invoices, contractors, KSeF audit trails, backup records.")
+    ContainerDb(db, "Business Database", "PostgreSQL 17", "Stores companies, invoices, contractors, KSeF audit trails, and backup records.")
+    ContainerDb(household_db, "Household Database", "PostgreSQL 17", "Separate ksiegowy_household database for household tenancy, ledger, goals, investments, and reports.")
     ContainerDb(storage, "File Storage", "Local filesystem (./storage)", "Stores uploaded PDFs/images, generated FA(3) XML files, and invoice PDFs.")
   }
 
@@ -58,6 +59,7 @@ C4Container
   Rel(user, web, "Navigates", "HTTPS :3000")
   Rel(web, api, "Calls REST endpoints", "HTTP :3001 / JWT cookie")
   Rel(api, db, "Reads/writes", "Prisma ORM / TCP")
+  Rel(api, household_db, "Reads/writes household data", "household-service Prisma ORM / TCP")
   Rel(api, storage, "Reads/writes files", "Filesystem")
   Rel(api, google_oauth, "Authenticates users", "HTTPS / OAuth2")
   Rel(api, ksef, "Submits and syncs invoices", "HTTPS / REST")
@@ -89,6 +91,8 @@ C4Component
       Component(route_contractor_rates, "contractor-service-rates.routes", "Fastify route", "Per-contractor service rate overrides")
       Component(route_members, "members", "Fastify route", "Company membership and roles")
       Component(route_reports, "reports", "Fastify route", "VAT register and CSV export")
+      Component(route_household_investments, "household/investments.routes", "Fastify route", "Visible portfolio, owner-checked journal mutations, valuation history, contributions")
+      Component(route_household_reports, "household/reports.routes", "Fastify route", "Canonical household summary, informational tax evidence, CSV/PDF export")
       Component(route_ksef, "ksef", "Fastify route", "KSeF queue status and session management")
       Component(route_backup, "backup", "Fastify route", "Platform/ops backup endpoints (legacy provider routes)")
     }
@@ -101,6 +105,8 @@ C4Component
       Component(svc_backup, "BackupService", "TypeScript module", "Google Drive and iCloud providers + company backup policy scheduler")
       Component(svc_registry, "CompanyRegistryService", "TypeScript class", "GUS API NIP lookup")
       Component(svc_contractor_financials, "ContractorFinancialsService", "TypeScript module", "Turnover/outstanding aggregation per contractor, excluding FORMAL corrections")
+      Component(svc_household_investment, "Investment domain service", "TypeScript module", "Owner-scoped positions, immutable journal, projections, allocation, valuation history")
+      Component(svc_household_report, "Household report service", "TypeScript module", "Visible cash flow, net-worth completeness, prior-year comparison, IKZE evidence")
     }
 
     Boundary(plugins, "Plugins") {
@@ -129,7 +135,9 @@ C4Component
   Rel(route_backup, svc_backup, "Calls")
   Rel(route_company_backup_policy, svc_backup, "Calls")
   Rel(route_companies, svc_registry, "Calls")
-  Rel(route_contractors, svc_contractor_financials, "Calls")
+   Rel(route_contractors, svc_contractor_financials, "Calls")
+   Rel(route_household_investments, svc_household_investment, "Calls")
+   Rel(route_household_reports, svc_household_report, "Calls")
 
   Rel(svc_invoice, pkg_fa3, "Builds FA(3) XML")
   Rel(svc_invoice, pkg_pdf, "Generates PDF")
@@ -142,7 +150,9 @@ C4Component
   Rel(svc_ocr, openrouter_ext, "Vision LLM fallback")
   Rel(svc_backup, gdrive_ext, "Uploads files")
   Rel(pkg_ksef_client, ksef_ext, "REST calls")
-  Rel(svc_invoice, storage, "Writes PDF/XML")
+   Rel(svc_invoice, storage, "Writes PDF/XML")
+    Rel(svc_household_investment, household_db, "Reads/writes journal and projections")
+    Rel(svc_household_report, household_db, "Reads visible report data")
 ```
 
 ---
@@ -299,11 +309,16 @@ flowchart LR
         PDF["@ksiegowy/pdf-templates\nPuppeteer PDF generator"]
     end
 
+    subgraph services["Domain Services"]
+        HOUSEHOLD["@ksiegowy/household-service\nHousehold domain logic + Prisma schema"]
+    end
+
     API --> TYPES
     API --> UTILS
     API --> KSEF
     API --> FA3
     API --> PDF
+    API --> HOUSEHOLD
 
     WEB --> TYPES
 
@@ -328,3 +343,89 @@ flowchart LR
   MCP --> Database
   Corpus --> MCP
 ```
+---
+
+## Household Bounded Context (Personal Mode)
+
+Personal/household budgeting is a separate bounded context from company bookkeeping: its own Prisma schema and Postgres database (`ksiegowy_household`), owned end-to-end by the `@ksiegowy/household-service` package (`services/household/`). `apps/api` depends on it as a thin HTTP layer only — no household query logic exists inside `apps/api` itself, and no household service imports from the company/invoice/KSeF services or vice versa.
+
+```mermaid
+C4Component
+  title Household Bounded Context
+
+  Container_Boundary(api, "apps/api") {
+    Component(householdRoutes, "routes/household/*", "Fastify plugins", "Schema validation, live membership guard, HTTP mapping — no business logic")
+    Component(householdPlugin, "plugins/household-database.ts", "Fastify plugin", "Decorates fastify.householdDatabase from the package's factory")
+     Component(cronJobs, "lib/cron.ts", "node-cron", "Every 15 min: statement import retention. Daily: commitment generation, renewal reminder sweep, and 04:00 Europe/Warsaw goal automation")
+  }
+
+  Container_Boundary(pkg, "@ksiegowy/household-service") {
+     Component(domainServices, "src/domain/*.service.ts", "TypeScript", "Household, account, transaction, categorization-rule, statement-import, budget-envelope, commitment, goal, movement, automation — zero Fastify imports")
+    ContainerDb(householdDb, "Household Prisma Client", "generated client", "services/household/src/generated/client")
+  }
+
+  ContainerDb(householdPostgres, "ksiegowy_household", "PostgreSQL 17", "Separate database from the business schema — no cross-database joins")
+
+  Rel(householdRoutes, domainServices, "Calls", "function calls, fastify.householdDatabase passed in")
+  Rel(householdPlugin, domainServices, "Constructs client via", "createHouseholdDatabase()")
+   Rel(cronJobs, domainServices, "Calls directly", "generateDueCommitmentTransactions(), runRenewalReminderSweep(), runGoalAutomations()")
+  Rel(domainServices, householdDb, "Uses")
+  Rel(householdDb, householdPostgres, "Queries", "Prisma / TCP")
+```
+
+### Household Goals flow
+
+Goals remain inside the existing household bounded context. The Fastify route
+layer validates requests and checks live membership; `@ksiegowy/household-service`
+owns goal, movement, automation, visibility, and projection rules; all data is
+written to the separate `ksiegowy_household` database. The daily automation job
+uses the same package without introducing a second API process or a broker.
+
+```mermaid
+sequenceDiagram
+    participant Web as Next.js household UI
+    participant API as apps/api Fastify
+    participant Service as @ksiegowy/household-service
+    participant DB as ksiegowy_household
+    participant Cron as node-cron 04:00 Europe/Warsaw
+
+    Web->>API: GET/POST/PATCH /households/:id/goals
+    API->>Service: live membership + goal operation
+    Service->>DB: scoped goal/visibility query or serializable movement write
+    DB-->>Service: goal detail, movement, or projection data
+    Service-->>API: domain result
+    API-->>Web: JSON response
+    Cron->>Service: runGoalAutomations()
+    Service->>DB: bounded rule windows + idempotent movement transfers
+```
+
+Key backend decisions (full detail in [`docs/household-mode.md`](./household-mode.md)):
+- **No JWT `households` claim** — every household route does a live `HouseholdMembership` lookup instead, so a removed member loses access immediately rather than after the access-token TTL.
+- **Private-account visibility** is enforced by one function, `visibleAccountIds()`, used by every list and aggregate query — a private account owned by someone else is omitted, never returned with a redacted balance.
+- **Transfers** between accounts are two `HouseholdTransaction` rows sharing `transferGroupId` (not a `type` enum), so every income/expense/envelope aggregate stays a plain `SUM(amount)` with one `transferGroupId IS NULL` predicate.
+- **Commitment-generation cron is idempotent** at the database level via `@@unique([commitmentId, date])` — a retry or double-run cannot double-charge a commitment.
+
+### Phase 3 investment and report flow
+
+```mermaid
+flowchart LR
+    Request[Authenticated household request] --> Guard[Live membership guard]
+    Guard --> Investment[Investment service]
+    Guard --> Report[Canonical report service]
+    Investment --> Journal[(InvestmentTransaction journal)]
+    Journal --> Projection[Position projection: units, cost basis, valuation]
+    Projection --> Portfolio[Visible portfolio and allocation/drift]
+    Report --> Ledger[(Visible ledger and categories)]
+    Report --> Accounts[(Visible account balances)]
+    Report --> Projection
+    Portfolio --> JSON[Decimal-string JSON]
+    Report --> JSON
+    Report --> CSV[Direct private CSV]
+    Report --> PDF[HTML-escaped PDF via pdf-templates/Puppeteer]
+```
+
+The report service never reads company tables and never adds goals as a
+separate net-worth source. Missing manual valuations remain partial data.
+`VALUATION_UPDATE` is the only investment journal fact that changes a
+position's current value; `BUY`, `SELL`, and `CONTRIBUTION` cannot fabricate a
+price.

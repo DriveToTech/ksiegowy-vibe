@@ -8,6 +8,8 @@ interface MetricCardProps {
   hint?: string;
   accent?: 'default' | 'primary' | 'warning';
   icon?: ReactNode;
+  /** A smaller card for dense rows of metrics: less padding, tighter label, and on phone a smaller value without the hint. */
+  compact?: boolean;
   className?: string;
 }
 
@@ -23,17 +25,18 @@ export function MetricCard({
   hint,
   accent = 'default',
   icon,
+  compact = false,
   className,
 }: MetricCardProps) {
   return (
-    <Surface tone="inset" className={cn('p-5', className)}>
+    <Surface tone="inset" className={cn(compact ? 'px-4 py-3.5 max-sm:p-3' : 'p-5', className)}>
       <div className="flex items-start justify-between gap-4">
-        <div className="space-y-2">
-          <p className="text-xs font-medium uppercase tracking-[0.18em] text-muted">{label}</p>
-          <p className={cn('text-[27px] font-semibold tracking-[-0.03em]', accentClasses[accent])}>
+        <div className={compact ? 'space-y-1.5' : 'space-y-2'}>
+          <p className={cn('text-xs font-medium uppercase text-muted', compact ? 'tracking-[0.12em] max-sm:text-[10px]' : 'tracking-[0.18em]')}>{label}</p>
+          <p className={cn('font-semibold tracking-[-0.03em]', compact ? 'text-2xl leading-7 max-sm:text-xl' : 'text-[27px]', accentClasses[accent])}>
             {value}
           </p>
-          {hint ? <p className="text-sm text-muted">{hint}</p> : null}
+          {hint ? <p className={cn('text-muted', compact ? 'line-clamp-2 text-xs leading-4 max-sm:hidden' : 'text-sm')}>{hint}</p> : null}
         </div>
         {icon ? (
           <div className="flex h-11 w-11 items-center justify-center rounded-chip bg-surface-panel text-primary-strong">

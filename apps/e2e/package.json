@@ -12,6 +12,7 @@
   "devDependencies": {
     "@playwright/test": "1.59.1",
     "@types/node": "^22.14.1",
+    "builder-pattern": "2.2.0",
     "typescript": "^5.8.2"
   }
 }
