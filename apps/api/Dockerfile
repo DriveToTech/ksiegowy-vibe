@@ -85,7 +85,8 @@ RUN pnpm --filter @ksiegowy/shared-utils  run build
 RUN pnpm --filter @ksiegowy/fa3-xml       run build
 RUN pnpm --filter @ksiegowy/ksef-client   run build
 RUN pnpm --filter @ksiegowy/pdf-templates run build
-RUN pnpm --filter @ksiegowy/household-service run build
+RUN pnpm --filter @ksiegowy/household-service run build \
+    && rm -rf services/household/dist/generated
 
 # Compile the API with swc (Rust-based transpiler) instead of tsc.
 # swc uses ~10x less memory than tsc because it skips the TypeScript compiler
@@ -98,7 +99,7 @@ RUN cd apps/api && pnpm exec swc src -d dist --strip-leading-paths
 # ─── Stage 3: production dependencies ───────────────────────────────────────
 FROM node:24-alpine AS production-deps
 
-RUN apk upgrade --no-cache
+RUN apk upgrade --no-cache && apk add --no-cache openssl
 
 ARG PACKAGE_REGISTRY=https://registry.npmjs.org
 ARG NODE_USE_ENV_PROXY
@@ -119,6 +120,7 @@ COPY packages/pdf-templates/package.json     packages/pdf-templates/package.json
 COPY apps/api/package.json                   apps/api/package.json
 COPY apps/api/prisma/schema.prisma           apps/api/prisma/schema.prisma
 COPY services/household/package.json         services/household/package.json
+COPY services/household/prisma/schema.prisma services/household/prisma/schema.prisma
 
 # Keep compilers, test runners, and other build-only packages out of the image.
 RUN for attempt in 1 2 3 4 5; do \
@@ -127,10 +129,9 @@ RUN for attempt in 1 2 3 4 5; do \
       sleep 5; \
     done
 
-# Generate the client in the Alpine dependency tree that the runner copies.
-# This keeps the generated client beside @prisma/client and includes the musl
-# query engine required by the runtime image.
-RUN cd apps/api && ./node_modules/.bin/prisma generate --schema prisma/schema.prisma
+# Generate both clients on Alpine so Prisma detects the runtime architecture and OpenSSL version.
+RUN apps/api/node_modules/.bin/prisma generate --schema apps/api/prisma/schema.prisma \
+    && apps/api/node_modules/.bin/prisma generate --schema services/household/prisma/schema.prisma
 
 
 # ─── Stage 4: runner ─────────────────────────────────────────────────────────
@@ -146,6 +147,7 @@ RUN if [ "$INSTALL_TESSERACT" = "true" ]; then tesseract_packages="tesseract-ocr
     && apk upgrade \
     && apk add --no-cache \
       chromium \
+      openssl \
       poppler-utils \
       $tesseract_packages \
       libxml2-utils \
@@ -167,6 +169,7 @@ RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 # built dist/) so those symlinks resolve at runtime.
 COPY --from=production-deps /app/node_modules ./node_modules
 COPY --from=production-deps /app/apps/api/node_modules ./apps/api/node_modules
+COPY --from=production-deps /app/services/household/node_modules ./services/household/node_modules
 COPY --from=production-deps /app/packages/pdf-templates/node_modules ./packages/pdf-templates/node_modules
 
 COPY --from=builder /app/packages/types/package.json          ./packages/types/package.json
@@ -186,12 +189,15 @@ COPY --from=builder /app/packages/pdf-templates/dist          ./packages/pdf-tem
 
 COPY --from=builder /app/services/household/package.json      ./services/household/package.json
 COPY --from=builder /app/services/household/dist              ./services/household/dist
+COPY --from=production-deps /app/services/household/src/generated ./services/household/dist/generated
 
 # Compiled API output (CJS .js files, no "type":"module" needed).
 COPY --from=builder /app/apps/api/dist  ./apps/api/dist
 
 # Prisma schema and migrations for `prisma migrate deploy` at deploy time.
 COPY --from=builder /app/apps/api/prisma ./apps/api/prisma
+COPY --from=builder /app/services/household/prisma ./services/household/prisma
+COPY --from=builder /app/apps/api/migrate-production.sh ./apps/api/migrate-production.sh
 
 EXPOSE 3001
 

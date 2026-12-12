@@ -200,7 +200,7 @@ upgrade the base distribution packages during the build.
 Their dependency-install stages expose the optional `NODE_USE_ENV_PROXY`
 build argument to Node.js so Corepack and pnpm can use the proxy provided to
 Docker builds.
-The API production-dependency stage runs `prisma generate` on Alpine so the
+The API production-dependency stage runs `prisma generate` for both schemas on Alpine so the
 generated client and musl query engine stay in the same dependency tree used
 by the runner. The runner also preserves the PDF-template workspace's
 production dependencies for Puppeteer-based PDF generation.
@@ -686,14 +686,15 @@ The Compose API listens on port 3001 inside the container. Use `API_HOST_PORT` t
 
 If the API container reports a missing Household Prisma query engine, rebuild it with `docker compose up -d --build api`. The [Household database notes](docs/household-mode.md) describe the Alpine runtime targets.
 
-The GitHub Actions `container-build` job builds every repository-owned Docker image (`api`, `web`, and `backup`) on pushes and pull requests without publishing them. The API image is also loaded and started against PostgreSQL 17; CI imports Prisma and verifies both `/health` and `/ready` before the image can pass. This catches Dockerfile, workspace dependency, production build, and API runtime packaging failures before deployment.
+The GitHub Actions `container-build` job builds the API, web and backup images on pushes and pull requests. The production API smoke test migrates two separate PostgreSQL 17 databases, repeats the migration, queries both databases through Prisma, and verifies startup and readiness during each database outage.
 
-For production, run `prisma migrate deploy` separately for each database:
+Run production migrations from the API image before starting the API:
 
-```bash
-pnpm --filter @ksiegowy/api exec prisma migrate deploy --schema prisma/schema.prisma
-pnpm --filter @ksiegowy/household-service exec prisma migrate deploy --schema prisma/schema.prisma
+```sh
+/bin/sh /app/apps/api/migrate-production.sh
 ```
+
+Set `DATABASE_URL` for Business and `HOUSEHOLD_DATABASE_URL` for Household. See the [production database migration runbook](docs/production-database-migrations.md) for the Homelab container configuration and existing-data preflight.
 
 ## KSeF Correction Flow
 

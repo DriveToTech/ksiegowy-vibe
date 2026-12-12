@@ -4,10 +4,6 @@ import { buildApp } from '../app.js';
 import type { AuthConfig } from '../lib/auth-config.js';
 import type { BuildAppOptions } from '../app.js';
 
-const householdDatabase = {
-  $disconnect: vi.fn(async () => undefined)
-} as unknown as NonNullable<BuildAppOptions['householdDatabaseClient']>;
-
 const authConfig: AuthConfig = {
   nodeEnv: 'test',
   jwt: {
@@ -37,7 +33,7 @@ describe('ready route', () => {
     vi.restoreAllMocks();
   });
 
-  it('returns ok when the database query succeeds', async () => {
+  it('returns ok when both database queries succeed', async () => {
     const queryRaw = vi.fn(async () => [{ ready: 1 }]);
     const disconnect = vi.fn(async () => undefined);
     const prisma = {
@@ -45,10 +41,13 @@ describe('ready route', () => {
       $disconnect: disconnect
     } as unknown as PrismaClient;
 
+    const householdQueryRaw = vi.fn(async () => [{ ready: 1 }]);
     const app = await buildApp({
       logger: false,
       prismaClient: prisma,
-      householdDatabaseClient: householdDatabase,
+      householdDatabaseClient: {
+        $queryRaw: householdQueryRaw
+      } as unknown as NonNullable<BuildAppOptions['householdDatabaseClient']>,
       authConfig
     });
 
@@ -63,6 +62,7 @@ describe('ready route', () => {
       database: 'ok'
     });
     expect(queryRaw).toHaveBeenCalledTimes(1);
+    expect(householdQueryRaw).toHaveBeenCalledTimes(1);
 
     await app.close();
 
