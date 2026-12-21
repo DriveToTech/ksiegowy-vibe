@@ -15,7 +15,7 @@ import {
   type CreateInvoiceDraftInput,
   type DraftLineInput
 } from '../../services/invoice.service.js';
-import { buildIssuedInvoiceDataForKsefSubmission } from '../../services/invoice-ksef-submission.service.js';
+import { IssuedInvoiceXmlUnavailableError } from '../../services/invoice-ksef-submission.service.js';
 import {
   attachKsefSubmissionReferences,
   KsefManualReconciliationRequiredError,
@@ -1407,17 +1407,12 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
         throw fastify.httpErrors.conflict('Invoice has no invoice number assigned');
       }
 
-      const invoiceData = await buildIssuedInvoiceDataForKsefSubmission(fastify.prisma, invoice).catch((error) => {
-        const message = error instanceof Error ? error.message : String(error);
-        throw fastify.httpErrors.conflict(message);
-      });
-
       try {
-        return await submitInvoiceToKsef(fastify.prisma, id, companyId, invoiceData, encryptionKey, selectedEnvironment);
+        return await submitInvoiceToKsef(fastify.prisma, id, companyId, encryptionKey, selectedEnvironment);
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
         fastify.log.error({ invoiceId: id, companyId, err }, 'KSeF submission failed');
-        if (err instanceof KsefSubmissionConflictError) {
+        if (err instanceof KsefSubmissionConflictError || err instanceof IssuedInvoiceXmlUnavailableError) {
           throw fastify.httpErrors.conflict(msg);
         }
         throw fastify.httpErrors.badGateway(`KSeF submission failed: ${msg}`);

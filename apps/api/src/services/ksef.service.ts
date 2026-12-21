@@ -1,10 +1,7 @@
 import type { KsefEnvironment, PrismaClient } from '@prisma/client';
 import { createKsefClient } from '@ksiegowy/ksef-client';
 import { decrypt, encrypt } from '@ksiegowy/shared-utils';
-import { buildFa3Xml } from '@ksiegowy/fa3-xml';
-import type { InvoiceData } from '@ksiegowy/types';
-import crypto from 'node:crypto';
-import { buildIssuedInvoiceDataForKsefSubmission } from './invoice-ksef-submission.service.js';
+import { loadIssuedInvoiceXml } from './invoice-ksef-submission.service.js';
 
 // ── Session management ─────────────────────────────────────────────────────────
 
@@ -243,7 +240,7 @@ const getErrorStatusCode = (error: unknown): number | null => {
 /**
  * Submits an ISSUED invoice to KSeF (v2 flow):
  * - Gets/refreshes a valid accessToken
- * - Opens an online session, sends the encrypted FA(3) XML, closes the session
+ * - Opens an online session, sends the encrypted FA(3) XML stored at issuance (checksum verified; requestHash = xmlChecksum), closes the session
  * - Creates a KsefSubmission audit record
  * - Updates invoice.ksefStatus to SUBMITTED
  * - Re-authenticates on 401 and retries once
@@ -252,14 +249,12 @@ export const submitInvoiceToKsef = async (
   prisma: PrismaClient,
   invoiceId: string,
   companyId: string,
-  invoiceData: InvoiceData,
   encryptionKey: string,
   selectedEnvironment: KsefEnvironment,
   options: { retryOfflineQueue?: boolean } = {},
 ): Promise<KsefSubmitResult> => {
   const environment = toKsefClientEnvironment(selectedEnvironment);
-  const xmlString = buildFa3Xml(invoiceData);
-  const requestHash = crypto.createHash('sha256').update(xmlString).digest('hex');
+  const { xmlString, xmlChecksum: requestHash } = await loadIssuedInvoiceXml(prisma, invoiceId, companyId);
 
   let submissionRecord = await prisma.$transaction(async (transactionClient) => {
     const lockedInvoice = await transactionClient.$queryRaw<Array<{ id: string; ksef_status: string }>>`
@@ -630,14 +625,7 @@ export const retryOfflineQueue = async (
     where: { status: 'OFFLINE_QUEUED' },
     include: {
       lastSubmission: { select: { status: true, externalMutationStarted: true } },
-      invoice: {
-        include: {
-          lines: { orderBy: { position: 'asc' } },
-          vatBreakdown: true,
-          company: true,
-          contractor: true,
-        },
-      },
+      invoice: { select: { id: true, companyId: true } },
     }
   });
 
@@ -659,28 +647,10 @@ export const retryOfflineQueue = async (
       continue;
     }
 
-    if (!invoice.invoiceNumber || !invoice.contractor || !invoice.sellerNip || !invoice.buyerNip) {
-      logger.info({ invoiceId: invoice.id }, 'KSeF offline retry: skipping invoice with missing data');
-      continue;
-    }
-
-    const invoiceData = await buildIssuedInvoiceDataForKsefSubmission(prisma, invoice).catch((error) => {
-      logger.info(
-        { invoiceId: invoice.id, error: error instanceof Error ? error.message : String(error) },
-        'KSeF offline retry: skipping invoice with invalid stored data'
-      );
-      return null;
-    });
-
-    if (!invoiceData) {
-      continue;
-    }
-
     await submitInvoiceToKsef(
       prisma,
       invoice.id,
       invoice.companyId,
-      invoiceData,
       encryptionKey,
       queuedState.environment,
       { retryOfflineQueue: true },

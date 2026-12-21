@@ -40,7 +40,7 @@ Private design reference files stay on the developer's machine and are excluded 
   Contractor Explain carries the selected contractor and month; dashboard and document lists show at most one evidence-linked, dismissible advisor insight per view. Dismissals persist per membership, KSeF environment and insight version. Contractor payment figures are current cumulative invoice values, not historical month-end balances.
   Tax-source deployment is opt-in: mount only a corpus produced by the offline AI review runner (`pnpm --filter @ksiegowy/api advisor:review-sources`, `ADVISOR_REVIEW_*` variables, 30-day expiry) using `docker-compose.advisor-sources.yml`; the repository's draft corpus is deliberately rejected by the API loader. See [AI review runner](docs/specs/tax-advisor-corpus/README.md#ai-review-runner).
 
-- **KSeF Integration** — Submit VAT invoices and sync incoming invoices from the National e-Invoice System (FA(3) XML generation, XSD validation, session management, offline queue with retry)
+- **KSeF Integration** — Submit VAT invoices and sync incoming invoices from the National e-Invoice System (FA(3) XML generation, XSD validation, session management, offline queue with retry; KSeF always receives the exact XML archived at issuance)
 - **KSeF Environment Context** — Per-user `TEST` / `PRODUCTION` environment context with separate credentials, sessions, invoice visibility, invoice KSeF state, and direct PDF/file access per environment. The shell shows a passive environment indicator; context changes stay in the dedicated settings flow. Token presence is exposed without token values so KSeF actions can fail closed. See the [implementation plan](spec/environment-context-switcher-plan.md) and [data model docs](docs/data-model.md#environment-aware-ksef-operating-model) for details.
 - **Invoice Management** — Full lifecycle: draft → issue → PDF/XML generation → KSeF submission, including KOR correction invoices linked to accepted KSeF originals, with support for formal corrections such as invoice-number fixes and catalogue-based line-item selection
 - **Incoming Invoices** — Upload PDFs/images with OCR, or sync directly from KSeF; review & confirm
@@ -916,7 +916,7 @@ All company-scoped routes require a valid JWT and active company membership.
 | GET/POST/PATCH/DELETE | `/companies` | Company management |
 | GET/POST/PATCH/DELETE | `/companies/:companyId/invoices` | Outgoing invoices |
 | POST | `/companies/:companyId/invoices/:id/issue` | Issue invoice + generate PDF/XML |
-| POST | `/companies/:companyId/invoices/:id/send-to-ksef` | Submit to KSeF |
+| POST | `/companies/:companyId/invoices/:id/send-to-ksef` | Submit the stored, checksum-verified issued XML to KSeF (409 when it is missing or corrupted) |
 | GET/POST | `/companies/:companyId/incoming` | Incoming invoices + OCR upload |
 | POST | `/companies/:companyId/incoming/ksef-sync` | Sync incoming invoices from KSeF |
 | GET/POST/PATCH/DELETE | `/companies/:companyId/contractors` | Contractor CRUD (list supports `status`/`year` query params, returns per-contractor `turnover`) |

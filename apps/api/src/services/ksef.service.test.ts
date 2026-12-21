@@ -1,15 +1,20 @@
 import type { PrismaClient } from '@prisma/client';
-import type { InvoiceData } from '@ksiegowy/types';
+import crypto from 'node:crypto';
+import { mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const refreshAuthSession = vi.fn();
 const initAuthSession = vi.fn();
+const submitInvoice = vi.fn();
 
 vi.mock('@ksiegowy/ksef-client', () => ({
   createKsefClient: vi.fn((input: { environment: 'test' | 'production' }) => ({
     environment: input.environment,
     refreshAuthSession,
     initAuthSession,
+    submitInvoice,
   })),
 }));
 
@@ -18,12 +23,9 @@ vi.mock('@ksiegowy/shared-utils', () => ({
   encrypt: vi.fn((value: string) => ({ enc: `encrypted:${value}`, iv: 'generated-iv' })),
 }));
 
-vi.mock('@ksiegowy/fa3-xml', () => ({
-  buildFa3Xml: vi.fn(() => '<xml />'),
-}));
-
 import { createKsefClient } from '@ksiegowy/ksef-client';
 import { decrypt, encrypt } from '@ksiegowy/shared-utils';
+import { IssuedInvoiceXmlUnavailableError } from './invoice-ksef-submission.service.js';
 import {
   getOrCreateKsefSession,
   initKsefSession,
@@ -359,6 +361,94 @@ describe('pollKsefSubmissionStatus()', () => {
 });
 
 describe('submitInvoiceToKsef()', () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const storeIssuedXml = async (xmlString: string, storedChecksum?: string) => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'ksef-issued-xml-'));
+    const xmlPath = path.join(directory, 'invoice.xml');
+    await writeFile(xmlPath, xmlString);
+    const checksum = crypto.createHash('sha256').update(xmlString).digest('hex');
+    return {
+      path: xmlPath,
+      checksum: storedChecksum ?? checksum,
+      sizeBytes: Buffer.byteLength(xmlString),
+    };
+  };
+
+  it('submits the stored issued XML bytes and stores its checksum as requestHash', async () => {
+    const issuedXml = '<Faktura><Konto>11 1111 1111 1111 1111 1111 1111</Konto>zażółć</Faktura>';
+    const xmlRecord = await storeIssuedXml(issuedXml);
+    const ksefSubmissionCreate = vi.fn(async () => ({ id: 'submission-1', submittedAt: new Date() }));
+    const prisma = {
+      fileRecord: { findFirst: vi.fn(async () => xmlRecord) },
+      ksefSession: {
+        findUnique: vi.fn(async () => ({
+          tokenEnc: 'token-enc',
+          tokenIv: 'token-iv',
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        })),
+        update: vi.fn(async () => ({})),
+      },
+      ksefSubmission: { update: vi.fn(async () => ({ id: 'submission-1', submittedAt: new Date() })) },
+      invoice: { update: vi.fn(async () => ({})) },
+      $transaction: vi.fn(async (callback: (transactionClient: unknown) => Promise<unknown>) =>
+        callback({
+          $queryRaw: vi.fn(async () => [{ id: 'invoice-1', ksef_status: 'NOT_SENT' }]),
+          invoiceKsefState: { findUnique: vi.fn(async () => null), upsert: vi.fn(async () => ({})) },
+          ksefSubmission: {
+            count: vi.fn(async () => 0),
+            create: ksefSubmissionCreate,
+            update: vi.fn(async () => ({ id: 'submission-1', submittedAt: new Date() })),
+          },
+        })
+      ),
+    } as unknown as PrismaClient;
+    refreshAuthSession.mockResolvedValue('access-token');
+    submitInvoice.mockResolvedValue({ invoiceRef: 'invoice-ref', sessionRef: 'session-ref' });
+
+    await submitInvoiceToKsef(prisma, 'invoice-1', 'company-1', 'encryption-key', 'TEST');
+
+    expect(submitInvoice).toHaveBeenCalledWith({ accessToken: 'access-token', xml: issuedXml });
+    expect(ksefSubmissionCreate).toHaveBeenCalledWith({
+      data: {
+        companyId: 'company-1',
+        invoiceId: 'invoice-1',
+        environment: 'TEST',
+        attemptNumber: 1,
+        status: 'PENDING',
+        requestHash: xmlRecord.checksum,
+        externalMutationStarted: false,
+        submittedAt: expect.any(Date),
+      },
+    });
+  });
+
+  it('blocks submission before any KSeF call when the stored XML checksum does not match', async () => {
+    const xmlRecord = await storeIssuedXml('<Faktura />', 'f'.repeat(64));
+    const transaction = vi.fn();
+    const prisma = {
+      fileRecord: { findFirst: vi.fn(async () => xmlRecord) },
+      $transaction: transaction,
+    } as unknown as PrismaClient;
+
+    await expect(
+      submitInvoiceToKsef(prisma, 'invoice-1', 'company-1', 'encryption-key', 'TEST')
+    ).rejects.toBeInstanceOf(IssuedInvoiceXmlUnavailableError);
+
+    expect(transaction).not.toHaveBeenCalled();
+    expect(submitInvoice).not.toHaveBeenCalled();
+  });
+
+  it('blocks submission when no stored XML exists', async () => {
+    const prisma = { fileRecord: { findFirst: vi.fn(async () => null) } } as unknown as PrismaClient;
+
+    await expect(
+      submitInvoiceToKsef(prisma, 'invoice-1', 'company-1', 'encryption-key', 'TEST')
+    ).rejects.toThrow('Issued XML of invoice invoice-1 cannot be submitted to KSeF: no checksummed outgoing_xml record exists');
+  });
+
   it('rejects a concurrent or already completed submission before contacting KSeF', async () => {
     const transaction = vi.fn(async (callback: (transactionClient: unknown) => Promise<unknown>) =>
       callback({
@@ -371,14 +461,17 @@ describe('submitInvoiceToKsef()', () => {
         },
       })
     );
-    const prisma = { $transaction: transaction } as unknown as PrismaClient;
+    const xmlRecord = await storeIssuedXml('<Faktura />');
+    const prisma = {
+      fileRecord: { findFirst: vi.fn(async () => xmlRecord) },
+      $transaction: transaction,
+    } as unknown as PrismaClient;
 
     await expect(
       submitInvoiceToKsef(
         prisma,
         'invoice-1',
         'company-1',
-        {} as unknown as InvoiceData,
         'encryption-key',
         'TEST',
       )
