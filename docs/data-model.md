@@ -600,7 +600,7 @@ Audit log for each backup job execution. Not scoped to a single company — one 
 |--------|------|-------|
 | `provider` | `string` | `"gdrive"` or `"icloud"` |
 | `companyId` | `string?` | `null` for platform-scoped runs, populated for company-scoped Google Drive runs |
-| `triggerSource` | `string?` | Source of run trigger (`platform_schedule`, `manual_admin`, `manual_platform`, `invoice_issued`, `policy_schedule`) |
+| `triggerSource` | `string?` | Source of run trigger (`platform_schedule`, `manual_admin`, `manual_platform` (legacy: historical rows only, no longer written), `invoice_issued`, `policy_schedule`) |
 | `status` | `string` | `"success"` or `"error"` |
 | `filesCount` | `int` | Number of files processed |
 | `bytesTotal` | `bigint` | Total bytes uploaded in this run |
