@@ -111,7 +111,8 @@ C4Component
 
     Boundary(plugins, "Plugins") {
       Component(plugin_prisma, "PrismaPlugin", "Fastify plugin", "Provides Prisma client via fastify.prisma")
-      Component(plugin_auth, "AuthPlugin", "Fastify plugin", "JWT verification and company membership check on decorated routes")
+      Component(plugin_auth, "AuthPlugin", "Fastify plugin", "JWT verification only (identity: sub, email, name)")
+      Component(plugin_membership, "CompanyMembershipPlugin", "Fastify plugin", "requireCompanyRole(minimumRole) preHandler: live CompanyMembership lookup, 404 non-member, 403 low role")
     }
 
     Boundary(packages, "Internal Packages") {
@@ -258,6 +259,7 @@ sequenceDiagram
     participant Web as Web (Next.js)
     participant API as API (Fastify)
     participant Google as Google OAuth2
+    participant DB as PostgreSQL
 
     User->>Web: Click "Sign in with Google"
     Web->>API: GET /auth/google
@@ -275,14 +277,20 @@ sequenceDiagram
     Note over User,Web: First run — no company yet
     Web->>Web: /dashboard finds no active company
     Web-->>User: Redirect to /onboarding (company → KSeF → invite)
-    Note over User,Web: After POST /companies the session is re-minted via<br/>/api/session/refresh so the JWT carries the new company claim
+    Note over User,Web: The JWT carries identity only, so a new company needs no re-mint;<br/>the next request finds the new CompanyMembership row
 
     Note over User,API: Subsequent requests
     User->>Web: Navigate to page
     Web->>API: REST call with auth_token cookie
-    API->>API: Verify JWT signature
-    API->>API: Check CompanyMembership
-    API-->>Web: Response
+    API->>API: Verify JWT signature (identity only)
+    API->>DB: requireCompanyRole: find CompanyMembership by (companyId, userId)
+    alt no membership
+        API-->>Web: 404 Company not found
+    else role below required minimum
+        API-->>Web: 403 Insufficient role
+    else authorized
+        API-->>Web: Response
+    end
     Web-->>User: Rendered page
 
     Note over User,API: Token refresh

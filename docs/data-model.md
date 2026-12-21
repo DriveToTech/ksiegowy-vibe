@@ -394,6 +394,8 @@ Join table between `User` and `Company`. Enforces role-based access control at t
 | `role` | enum | `ADMIN` / `ACCOUNTANT` / `VIEWER` |
 | `(companyId, userId)` | unique | A user can only have one role per company |
 
+Authorization reads this row on every company-scoped request (`requireCompanyRole`); roles are not stored in JWT claims. Removing or demoting the last `ADMIN` of a company is rejected inside a Serializable transaction (`409`), so concurrent demotions cannot leave a company without an administrator.
+
 | Role | Access |
 |------|--------|
 | `ADMIN` | Full access — company settings, members, invoices, contractors |

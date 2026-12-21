@@ -907,7 +907,7 @@ Or use the **"Synchronizuj z KSeF"** button on the Incoming Invoices page in the
 
 ## API Routes
 
-All company-scoped routes require a valid JWT and active company membership.
+All company-scoped routes require a valid JWT and are authorized by a live `CompanyMembership` lookup on every request (the JWT carries only `sub`, `email` and `name` - no company or role claims), so a removed or demoted member loses access on the next request. A non-member (or another tenant's company) gets `404`; a member with an insufficient role gets `403`. Roles rank `ADMIN` > `ACCOUNTANT` > `VIEWER`, enforced by the `requireCompanyRole(minimumRole)` preHandler. The last `ADMIN` of a company cannot be removed or demoted (`409`).
 
 | Method | Path | Description |
 |--------|------|-------------|
