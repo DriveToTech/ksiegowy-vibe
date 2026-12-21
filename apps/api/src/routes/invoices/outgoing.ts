@@ -2,7 +2,6 @@ import type { FastifyPluginAsync } from 'fastify';
 import { Resend } from 'resend';
 import { createHash } from 'node:crypto';
 import type { InvoiceKsefStatus, KsefEnvironment, Prisma } from '@prisma/client';
-import type { AccessTokenPayload } from '../../lib/auth-config.js';
 import {
   KSEF_ENVIRONMENT_QUERY_SCHEMA,
   requireExplicitKsefEnvironment,
@@ -415,18 +414,6 @@ const buildKsefStatusWhere = (
   };
 };
 
-const assertCompanyAccess = (
-  user: AccessTokenPayload,
-  companyId: string,
-  fastify: { httpErrors: { forbidden: (msg: string) => Error } }
-) => {
-  const membership = user.companies.find((c) => c.id === companyId);
-  if (!membership) {
-    throw fastify.httpErrors.forbidden('Access denied');
-  }
-  return membership;
-};
-
 const assertInvoiceEnvironmentAccess = <T extends { companyId: string; environment: KsefEnvironment }>(
   invoice: T | null,
   companyId: string,
@@ -703,6 +690,7 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
     '/companies/:companyId/invoices',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('VIEWER')],
       schema: {
         params: companyIdParamsSchema,
         querystring: listQuerySchema,
@@ -723,12 +711,9 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
       }
     },
     async (request) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId } = request.params;
       const { status, ksefStatus, issueMonth, page = 1, limit = 20 } = request.query;
       const search = request.query.search?.trim();
-
-      assertCompanyAccess(user, companyId, fastify);
       const selectedEnvironment = await resolveEffectiveKsefEnvironment(request, fastify.prisma, companyId);
 
       // AND-composed: buildKsefStatusWhere may return a top-level OR that a spread search OR would overwrite.
@@ -809,6 +794,7 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
     '/companies/:companyId/invoices',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('ACCOUNTANT')],
       schema: {
         params: companyIdParamsSchema,
         body: createDraftBodySchema,
@@ -818,16 +804,9 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
       }
     },
     async (request, reply) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId } = request.params;
       const body = request.body;
-
-      const membership = assertCompanyAccess(user, companyId, fastify);
       const selectedEnvironment = requireExplicitKsefEnvironment(request);
-
-      if (membership.role === 'VIEWER') {
-        throw fastify.httpErrors.forbidden('Insufficient role: VIEWER cannot create invoices');
-      }
 
       if (body.contractorId !== undefined) {
         const contractor = await fastify.prisma.contractor.findUnique({
@@ -884,6 +863,7 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
     '/companies/:companyId/invoices/:id',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('ACCOUNTANT')],
       schema: {
         params: invoiceParamsSchema,
         body: updateDraftBodySchema,
@@ -893,15 +873,9 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
       }
     },
     async (request) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId, id } = request.params;
       const body = request.body;
-
-      const membership = assertCompanyAccess(user, companyId, fastify);
       const selectedEnvironment = requireExplicitKsefEnvironment(request);
-      if (membership.role === 'VIEWER') {
-        throw fastify.httpErrors.forbidden('Insufficient role: VIEWER cannot edit invoices');
-      }
 
       if (body.contractorId !== undefined) {
         const contractor = await fastify.prisma.contractor.findUnique({
@@ -1028,6 +1002,7 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
     '/companies/:companyId/invoices/:id',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('VIEWER')],
       schema: {
         params: invoiceParamsSchema,
         response: {
@@ -1036,10 +1011,7 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
       }
     },
     async (request) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId, id } = request.params;
-
-      assertCompanyAccess(user, companyId, fastify);
       const selectedEnvironment = await resolveEffectiveKsefEnvironment(request, fastify.prisma, companyId);
 
       const invoice = assertInvoiceEnvironmentAccess(
@@ -1066,6 +1038,7 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
     '/companies/:companyId/invoices/:id/issue',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('ACCOUNTANT')],
       schema: {
         params: invoiceParamsSchema,
         response: {
@@ -1074,15 +1047,8 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
       }
     },
     async (request) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId, id } = request.params;
-
-      const membership = assertCompanyAccess(user, companyId, fastify);
       const selectedEnvironment = requireExplicitKsefEnvironment(request);
-
-      if (membership.role === 'VIEWER') {
-        throw fastify.httpErrors.forbidden('Insufficient role: VIEWER cannot issue invoices');
-      }
 
       const invoiceBeforeIssue = assertInvoiceEnvironmentAccess(
         await fastify.prisma.invoice.findUnique({
@@ -1222,16 +1188,14 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
     '/companies/:companyId/invoices/:id/pdf',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('VIEWER')],
       schema: {
         params: invoiceParamsSchema,
         querystring: KSEF_ENVIRONMENT_QUERY_SCHEMA,
       }
     },
     async (request, reply) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId, id } = request.params;
-
-      assertCompanyAccess(user, companyId, fastify);
       const selectedEnvironment = await resolveEffectiveKsefEnvironment(request, fastify.prisma, companyId);
 
       assertInvoiceEnvironmentAccess(
@@ -1286,15 +1250,13 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
     '/companies/:companyId/invoices/:id/xml',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('VIEWER')],
       schema: {
         params: invoiceParamsSchema
       }
     },
     async (request, reply) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId, id } = request.params;
-
-      assertCompanyAccess(user, companyId, fastify);
       const selectedEnvironment = await resolveEffectiveKsefEnvironment(request, fastify.prisma, companyId);
 
       assertInvoiceEnvironmentAccess(
@@ -1349,6 +1311,7 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
     '/companies/:companyId/invoices/:id/submit-ksef',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('ACCOUNTANT')],
       schema: {
         params: invoiceParamsSchema,
         response: {
@@ -1357,14 +1320,7 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
       }
     },
     async (request) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId, id } = request.params;
-
-      const membership = assertCompanyAccess(user, companyId, fastify);
-
-      if (membership.role === 'VIEWER') {
-        throw fastify.httpErrors.forbidden('Insufficient role: VIEWER cannot submit to KSeF');
-      }
 
       const selectedEnvironment = requireExplicitKsefEnvironment(request);
 
@@ -1426,6 +1382,7 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
     '/companies/:companyId/invoices/:id/ksef-reconcile',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('ACCOUNTANT')],
       schema: {
         params: invoiceParamsSchema,
         body: ksefReconciliationBodySchema,
@@ -1433,12 +1390,7 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
       },
     },
     async (request) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId, id } = request.params;
-      const membership = assertCompanyAccess(user, companyId, fastify);
-      if (membership.role === 'VIEWER') {
-        throw fastify.httpErrors.forbidden('Insufficient role: VIEWER cannot reconcile KSeF submissions');
-      }
 
       const selectedEnvironment = requireExplicitKsefEnvironment(request);
       const encryptionKey = process.env['ENCRYPTION_KEY'];
@@ -1476,6 +1428,7 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
     '/companies/:companyId/invoices/:id/ksef-status',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('VIEWER')],
       schema: {
         params: invoiceParamsSchema,
         response: {
@@ -1484,10 +1437,7 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
       }
     },
     async (request) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId, id } = request.params;
-
-      assertCompanyAccess(user, companyId, fastify);
 
       const selectedEnvironment = await resolveEffectiveKsefEnvironment(request, fastify.prisma, companyId);
 
@@ -1532,6 +1482,7 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
     '/companies/:companyId/invoices/:id/send-email',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('ACCOUNTANT')],
       schema: {
         params: invoiceParamsSchema,
         response: {
@@ -1545,13 +1496,7 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
       }
     },
     async (request) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId, id } = request.params;
-
-      const membership = assertCompanyAccess(user, companyId, fastify);
-      if (membership.role === 'VIEWER') {
-        throw fastify.httpErrors.forbidden('Insufficient role: VIEWER cannot send emails');
-      }
 
       const selectedEnvironment = requireExplicitKsefEnvironment(request);
 
@@ -1637,6 +1582,7 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
     '/companies/:companyId/invoices/:id/revert-to-draft',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('ACCOUNTANT')],
       schema: {
         params: invoiceParamsSchema,
         response: {
@@ -1645,14 +1591,8 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
       }
     },
     async (request) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId, id } = request.params;
-
-      const membership = assertCompanyAccess(user, companyId, fastify);
       const selectedEnvironment = requireExplicitKsefEnvironment(request);
-      if (membership.role === 'VIEWER') {
-        throw fastify.httpErrors.forbidden('Insufficient role: VIEWER cannot revert invoices');
-      }
 
       const invoice = assertInvoiceEnvironmentAccess(
         await fastify.prisma.invoice.findUnique({
@@ -1714,6 +1654,7 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
     '/companies/:companyId/invoices/:id/correct',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('ACCOUNTANT')],
       schema: {
         params: invoiceParamsSchema,
         body: createCorrectionBodySchema,
@@ -1724,13 +1665,7 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
       }
     },
     async (request, reply) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId, id } = request.params;
-
-      const membership = assertCompanyAccess(user, companyId, fastify);
-      if (membership.role === 'VIEWER') {
-        throw fastify.httpErrors.forbidden('Insufficient role: VIEWER cannot create correction invoices');
-      }
 
       const selectedEnvironment = requireExplicitKsefEnvironment(request);
 
@@ -1914,6 +1849,7 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
     '/companies/:companyId/invoices/:id/payment',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('ACCOUNTANT')],
       schema: {
         params: invoiceParamsSchema,
         body: recordPaymentBodySchema,
@@ -1923,14 +1859,8 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
       }
     },
     async (request) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId, id } = request.params;
-
-      const membership = assertCompanyAccess(user, companyId, fastify);
       const selectedEnvironment = requireExplicitKsefEnvironment(request);
-      if (membership.role === 'VIEWER') {
-        throw fastify.httpErrors.forbidden('Insufficient role: VIEWER cannot record payments');
-      }
 
       const invoice = assertInvoiceEnvironmentAccess(
         await fastify.prisma.invoice.findUnique({
