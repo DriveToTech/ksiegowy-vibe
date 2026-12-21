@@ -8,16 +8,10 @@ const REQUIRED_GOOGLE_ENV_VARS = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'G
 
 export type RequiredGoogleEnvVar = (typeof REQUIRED_GOOGLE_ENV_VARS)[number];
 
-export interface AuthCompanyClaim {
-  id: string;
-  role: 'ADMIN' | 'ACCOUNTANT' | 'VIEWER';
-}
-
 export interface AccessTokenPayload {
   sub: string;
   email: string;
   name?: string;
-  companies: AuthCompanyClaim[];
 }
 
 export interface RefreshTokenPayload extends AccessTokenPayload {

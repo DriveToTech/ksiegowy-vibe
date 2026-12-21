@@ -211,22 +211,6 @@ const serializeCompany = (company: {
   updatedAt: company.updatedAt.toISOString()
 });
 
-const assertAdminCompanyAccess = (
-  user: AccessTokenPayload,
-  companyId: string,
-  fastify: Parameters<FastifyPluginAsync>[0]
-): void => {
-  const membership = user.companies.find((company) => company.id === companyId);
-
-  if (!membership) {
-    throw fastify.httpErrors.forbidden('Access denied');
-  }
-
-  if (membership.role !== 'ADMIN') {
-    throw fastify.httpErrors.forbidden('Only ADMIN can update KSeF settings');
-  }
-};
-
 const readEncryptionKey = (fastify: Parameters<FastifyPluginAsync>[0]): string => {
   const encryptionKey = process.env['ENCRYPTION_KEY'];
 
@@ -319,14 +303,9 @@ export const companiesRoutes: FastifyPluginAsync = async (fastify): Promise<void
     }
   }, async (request) => {
     const user = request.user as AccessTokenPayload;
-    const companyIds = user.companies.map((c) => c.id);
-
-    if (companyIds.length === 0) {
-      return [];
-    }
 
     const companies = await fastify.prisma.company.findMany({
-      where: { id: { in: companyIds } },
+      where: { memberships: { some: { userId: user.sub } } },
       orderBy: { name: 'asc' }
     });
 
@@ -339,6 +318,7 @@ export const companiesRoutes: FastifyPluginAsync = async (fastify): Promise<void
    */
   fastify.get<{ Params: CompanyParams }>('/companies/:id', {
     onRequest: [fastify.authenticate],
+    preHandler: [fastify.requireCompanyRole('VIEWER', 'id')],
     schema: {
       params: companyParamsSchema,
       response: {
@@ -346,13 +326,7 @@ export const companiesRoutes: FastifyPluginAsync = async (fastify): Promise<void
       }
     }
   }, async (request) => {
-    const user = request.user as AccessTokenPayload;
     const { id } = request.params;
-
-    const membership = user.companies.find((c) => c.id === id);
-    if (!membership) {
-      throw fastify.httpErrors.forbidden('Access denied');
-    }
 
     const company = await fastify.prisma.company.findUnique({
       where: { id }
@@ -372,6 +346,7 @@ export const companiesRoutes: FastifyPluginAsync = async (fastify): Promise<void
    */
   fastify.patch<{ Params: CompanyParams; Body: PatchCompanyBody }>('/companies/:id', {
     onRequest: [fastify.authenticate],
+    preHandler: [fastify.requireCompanyRole('ACCOUNTANT', 'id')],
     schema: {
       params: companyParamsSchema,
       body: patchCompanyBodySchema,
@@ -380,17 +355,7 @@ export const companiesRoutes: FastifyPluginAsync = async (fastify): Promise<void
       }
     }
   }, async (request) => {
-    const user = request.user as AccessTokenPayload;
     const { id } = request.params;
-
-    const membership = user.companies.find((c) => c.id === id);
-    if (!membership) {
-      throw fastify.httpErrors.forbidden('Access denied');
-    }
-
-    if (membership.role === 'VIEWER') {
-      throw fastify.httpErrors.forbidden('Insufficient role: VIEWER cannot update company details');
-    }
 
     const body = request.body;
 
@@ -430,6 +395,7 @@ export const companiesRoutes: FastifyPluginAsync = async (fastify): Promise<void
    */
   fastify.get<{ Params: CompanyParams }>('/companies/:id/ksef-settings', {
     onRequest: [fastify.authenticate],
+    preHandler: [fastify.requireCompanyRole('VIEWER', 'id')],
     schema: {
       params: companyParamsSchema,
       response: {
@@ -437,12 +403,7 @@ export const companiesRoutes: FastifyPluginAsync = async (fastify): Promise<void
       }
     }
   }, async (request) => {
-    const user = request.user as AccessTokenPayload;
     const { id } = request.params;
-
-    if (!user.companies.some((company) => company.id === id)) {
-      throw fastify.httpErrors.forbidden('Access denied');
-    }
 
     const [company, credentials] = await Promise.all([
       fastify.prisma.company.findUnique({
@@ -479,6 +440,7 @@ export const companiesRoutes: FastifyPluginAsync = async (fastify): Promise<void
     '/companies/:id/ksef-credentials/:environment',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('ADMIN', 'id')],
       schema: {
         params: companyKsefCredentialParamsSchema,
         body: {
@@ -493,10 +455,8 @@ export const companiesRoutes: FastifyPluginAsync = async (fastify): Promise<void
       }
     },
     async (request, reply) => {
-      const user = request.user as AccessTokenPayload;
       const { id, environment } = request.params;
 
-      assertAdminCompanyAccess(user, id, fastify);
       requireMatchingKsefEnvironment(request, environment);
 
       const encryptionKey = readEncryptionKey(fastify);
@@ -541,6 +501,7 @@ export const companiesRoutes: FastifyPluginAsync = async (fastify): Promise<void
     '/companies/:id/ksef-default-environment',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('ADMIN', 'id')],
       schema: {
         params: companyParamsSchema,
         body: {
@@ -555,11 +516,9 @@ export const companiesRoutes: FastifyPluginAsync = async (fastify): Promise<void
       }
     },
     async (request, reply) => {
-      const user = request.user as AccessTokenPayload;
       const { id } = request.params;
       const { defaultEnvironment } = request.body;
 
-      assertAdminCompanyAccess(user, id, fastify);
       requireMatchingKsefEnvironment(request, defaultEnvironment);
 
       const credential = await fastify.prisma.companyKsefCredential.findUnique({
@@ -594,6 +553,7 @@ export const companiesRoutes: FastifyPluginAsync = async (fastify): Promise<void
     '/companies/:id/ksef-settings',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('ADMIN', 'id')],
       schema: {
         params: companyParamsSchema,
         body: {
@@ -609,10 +569,8 @@ export const companiesRoutes: FastifyPluginAsync = async (fastify): Promise<void
       }
     },
     async (request, reply) => {
-      const user = request.user as AccessTokenPayload;
       const { id } = request.params;
 
-      assertAdminCompanyAccess(user, id, fastify);
       requireMatchingKsefEnvironment(request, request.body.ksefEnv);
 
       const encryptionKey = readEncryptionKey(fastify);

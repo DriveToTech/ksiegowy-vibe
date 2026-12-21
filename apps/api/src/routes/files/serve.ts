@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import type { AccessTokenPayload } from '../../lib/auth-config.js';
+import { authorizeCompanyRole } from '../../plugins/company-membership.js';
 import { KSEF_ENVIRONMENT_QUERY_SCHEMA, resolveEffectiveKsefEnvironment } from '../../lib/ksef-environment.js';
 import { readFile } from '../../services/storage/local-fs.js';
 
@@ -72,7 +72,6 @@ export const fileServeRoutes: FastifyPluginAsync = async (fastify): Promise<void
       }
     },
     async (request, reply) => {
-      const user = request.user as AccessTokenPayload;
       const { fileId } = request.params;
 
       // Look up the record first to identify the owning company
@@ -89,11 +88,8 @@ export const fileServeRoutes: FastifyPluginAsync = async (fastify): Promise<void
       }
 
       // Enforce company membership — this is the security boundary
-      const membership = user.companies.find((c) => c.id === record.companyId);
-      if (!membership) {
-        // Return 404 rather than 403 to avoid leaking existence of other companies' files
-        throw fastify.httpErrors.notFound('File not found');
-      }
+      // Non-members get the same 404 as a missing file to avoid leaking existence of other companies' files
+      await authorizeCompanyRole(fastify, request, record.companyId, 'VIEWER', 'File not found');
 
       const parent = record.invoice ?? record.incomingInvoice;
       const selectedEnvironment = parent

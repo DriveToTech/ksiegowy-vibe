@@ -116,7 +116,6 @@ describe('auth routes', () => {
       sub: 'user_123',
       email: 'maciej@example.com',
       name: 'Maciej',
-      companies: [{ id: 'company_1', role: 'ADMIN' }]
     });
 
     const authorizedResponse = await app.inject({
@@ -155,7 +154,6 @@ describe('auth routes', () => {
       sub: 'user_123',
       email: 'maciej@example.com',
       name: 'Maciej',
-      companies: [{ id: 'company_1', role: 'ADMIN' }],
       tokenType: 'refresh'
     });
 

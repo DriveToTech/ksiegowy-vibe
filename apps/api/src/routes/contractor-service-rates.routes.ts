@@ -1,6 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import type { AccessTokenPayload } from '../lib/auth-config.js';
-import { assertCompanyAccess, contractorParamsSchema, type ContractorParams } from './contractors.js';
+import { contractorParamsSchema, type ContractorParams } from './contractors.js';
 
 // ── JSON Schema definitions ─────────────────────────────────────────────────
 
@@ -108,13 +107,11 @@ export const contractorServiceRatesRoutes: FastifyPluginAsync = async (fastify):
     '/companies/:companyId/contractors/:id/service-rates',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('VIEWER')],
       schema: { params: contractorParamsSchema, response: { 200: { type: 'array', items: serviceRateSchema } } },
     },
     async (request) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId, id } = request.params;
-
-      assertCompanyAccess(user, companyId, fastify);
 
       const contractor = await fastify.prisma.contractor.findUnique({ where: { id } });
       if (!contractor || contractor.companyId !== companyId) throw fastify.httpErrors.notFound('Contractor not found');
@@ -137,15 +134,12 @@ export const contractorServiceRatesRoutes: FastifyPluginAsync = async (fastify):
     '/companies/:companyId/contractors/:id/service-rates',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('ACCOUNTANT')],
       schema: { params: contractorParamsSchema, body: createRateBodySchema, response: { 201: serviceRateSchema } },
     },
     async (request, reply) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId, id } = request.params;
       const body = request.body;
-
-      const membership = assertCompanyAccess(user, companyId, fastify);
-      if (membership.role === 'VIEWER') throw fastify.httpErrors.forbidden('Insufficient role');
 
       const contractor = await fastify.prisma.contractor.findUnique({ where: { id } });
       if (!contractor || contractor.companyId !== companyId) throw fastify.httpErrors.notFound('Contractor not found');
@@ -172,15 +166,12 @@ export const contractorServiceRatesRoutes: FastifyPluginAsync = async (fastify):
     '/companies/:companyId/contractors/:id/service-rates/:rid',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('ACCOUNTANT')],
       schema: { params: rateParamsSchema, body: patchRateBodySchema, response: { 200: serviceRateSchema } },
     },
     async (request) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId, id, rid } = request.params;
       const body = request.body;
-
-      const membership = assertCompanyAccess(user, companyId, fastify);
-      if (membership.role === 'VIEWER') throw fastify.httpErrors.forbidden('Insufficient role');
 
       const contractor = await fastify.prisma.contractor.findUnique({ where: { id } });
       if (!contractor || contractor.companyId !== companyId) throw fastify.httpErrors.notFound('Contractor not found');
@@ -212,14 +203,11 @@ export const contractorServiceRatesRoutes: FastifyPluginAsync = async (fastify):
     '/companies/:companyId/contractors/:id/service-rates/:rid',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('ACCOUNTANT')],
       schema: { params: rateParamsSchema, response: { 204: { type: 'null' } } },
     },
     async (request, reply) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId, id, rid } = request.params;
-
-      const membership = assertCompanyAccess(user, companyId, fastify);
-      if (membership.role === 'VIEWER') throw fastify.httpErrors.forbidden('Insufficient role');
 
       const contractor = await fastify.prisma.contractor.findUnique({ where: { id } });
       if (!contractor || contractor.companyId !== companyId) throw fastify.httpErrors.notFound('Contractor not found');

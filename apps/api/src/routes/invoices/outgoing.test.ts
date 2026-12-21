@@ -318,6 +318,7 @@ describe('PUT /companies/:companyId/invoices/:id', () => {
   it('rejects negative unitNetPrice for regular draft invoices', async () => {
     const invoiceFindUnique = vi.fn(async () => createDraftInvoice());
     const prisma = {
+      companyMembership: { findUnique: vi.fn(async () => ({ companyId: 'company-1', userId: 'user-1', role: 'ADMIN' })) },
       invoice: { findUnique: invoiceFindUnique },
       contractor: { findUnique: vi.fn(async () => ({ companyId: 'company-1' })) },
       $transaction: vi.fn(),
@@ -334,7 +335,6 @@ describe('PUT /companies/:companyId/invoices/:id', () => {
       sub: 'user-1',
       email: 'test@example.com',
       name: 'Test User',
-      companies: [{ id: 'company-1', role: 'ADMIN' }],
     });
 
     const response = await app.inject({
@@ -406,6 +406,7 @@ describe('PUT /companies/:companyId/invoices/:id', () => {
       });
     });
     const prisma = {
+      companyMembership: { findUnique: vi.fn(async () => ({ companyId: 'company-1', userId: 'user-1', role: 'ADMIN' })) },
       invoice: { findUnique: invoiceFindUnique },
       contractor: { findUnique: vi.fn(async () => ({ companyId: 'company-1' })) },
       $transaction: transaction,
@@ -422,7 +423,6 @@ describe('PUT /companies/:companyId/invoices/:id', () => {
       sub: 'user-1',
       email: 'test@example.com',
       name: 'Test User',
-      companies: [{ id: 'company-1', role: 'ADMIN' }],
     });
 
     const response = await app.inject({
@@ -494,6 +494,7 @@ describe('POST /companies/:companyId/invoices/:id/submit-ksef', () => {
       ksefStates: [],
     }));
     const prisma = {
+      companyMembership: { findUnique: vi.fn(async () => ({ companyId: 'company-1', userId: 'user-1', role: 'ADMIN' })) },
       invoice: { findUnique: invoiceFindUnique },
       fileRecord: {
         findFirst: vi.fn(async () => ({ path: '/srv/private/storage/missing.xml', checksum: 'a'.repeat(64), sizeBytes: 1 })),
@@ -504,7 +505,6 @@ describe('POST /companies/:companyId/invoices/:id/submit-ksef', () => {
       sub: 'user-1',
       email: 'test@example.com',
       name: 'Test User',
-      companies: [{ id: 'company-1', role: 'ADMIN' }],
     });
 
     const response = await app.inject({
@@ -530,12 +530,13 @@ describe('GET /companies/:companyId/invoices', () => {
     const invoiceFindMany = vi.fn(async () => []);
     const invoiceAggregate = vi.fn(async () => ({ _sum: { totalGross: aggregateSum } }));
     const prisma = {
+      companyMembership: { findUnique: vi.fn(async () => ({ companyId: 'company-1', userId: 'user-1', role: 'ADMIN' })) },
       invoice: { count: invoiceCount, findMany: invoiceFindMany, aggregate: invoiceAggregate },
       company: { findUnique: vi.fn(async () => ({ ksefEnv: 'TEST' })) },
     } as unknown as PrismaClient;
     const app = await buildApp({ logger: false, prismaClient: prisma, householdDatabaseClient: householdDatabase, authConfig });
     const authToken = signAccessToken(app, {
-      sub: 'user-1', email: 'test@example.com', name: 'Test User', companies: [{ id: 'company-1', role: 'ADMIN' }],
+      sub: 'user-1', email: 'test@example.com', name: 'Test User',
     });
     const response = await app.inject({
       method: 'GET',

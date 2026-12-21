@@ -1,5 +1,4 @@
 import type { FastifyPluginAsync } from 'fastify';
-import type { AccessTokenPayload } from '../lib/auth-config.js';
 
 // ── JSON Schema definitions ─────────────────────────────────────────────────
 
@@ -89,12 +88,6 @@ const serializeTemplate = (t: {
   updatedAt: t.updatedAt.toISOString(),
 });
 
-const assertCompanyAccess = (user: AccessTokenPayload, companyId: string, fastify: { httpErrors: { forbidden: (msg: string) => Error } }) => {
-  const membership = user.companies.find((c) => c.id === companyId);
-  if (!membership) throw fastify.httpErrors.forbidden('Access denied');
-  return membership;
-};
-
 // ── Plugin ───────────────────────────────────────────────────────────────────
 
 export const serviceTemplatesRoutes: FastifyPluginAsync = async (fastify): Promise<void> => {
@@ -106,14 +99,12 @@ export const serviceTemplatesRoutes: FastifyPluginAsync = async (fastify): Promi
     '/companies/:companyId/service-templates',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('VIEWER')],
       schema: { params: companyIdParamsSchema, querystring: listQuerySchema, response: { 200: { type: 'array', items: serviceTemplateSchema } } },
     },
     async (request) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId } = request.params;
       const includeInactive = request.query.includeInactive === 'true';
-
-      assertCompanyAccess(user, companyId, fastify);
 
       const templates = await fastify.prisma.serviceTemplate.findMany({
         where: { companyId, ...(includeInactive ? {} : { isActive: true }) },
@@ -132,15 +123,12 @@ export const serviceTemplatesRoutes: FastifyPluginAsync = async (fastify): Promi
     '/companies/:companyId/service-templates',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('ACCOUNTANT')],
       schema: { params: companyIdParamsSchema, body: createBodySchema, response: { 201: serviceTemplateSchema } },
     },
     async (request, reply) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId } = request.params;
       const body = request.body;
-
-      const membership = assertCompanyAccess(user, companyId, fastify);
-      if (membership.role === 'VIEWER') throw fastify.httpErrors.forbidden('Insufficient role');
 
       const template = await fastify.prisma.serviceTemplate.create({
         data: {
@@ -164,15 +152,12 @@ export const serviceTemplatesRoutes: FastifyPluginAsync = async (fastify): Promi
     '/companies/:companyId/service-templates/:tid',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('ACCOUNTANT')],
       schema: { params: templateParamsSchema, body: patchBodySchema, response: { 200: serviceTemplateSchema } },
     },
     async (request) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId, tid } = request.params;
       const body = request.body;
-
-      const membership = assertCompanyAccess(user, companyId, fastify);
-      if (membership.role === 'VIEWER') throw fastify.httpErrors.forbidden('Insufficient role');
 
       const existing = await fastify.prisma.serviceTemplate.findUnique({ where: { id: tid } });
       if (!existing || existing.companyId !== companyId) throw fastify.httpErrors.notFound('Service template not found');
@@ -199,14 +184,11 @@ export const serviceTemplatesRoutes: FastifyPluginAsync = async (fastify): Promi
     '/companies/:companyId/service-templates/:tid',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('ACCOUNTANT')],
       schema: { params: templateParamsSchema, response: { 204: { type: 'null' } } },
     },
     async (request, reply) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId, tid } = request.params;
-
-      const membership = assertCompanyAccess(user, companyId, fastify);
-      if (membership.role === 'VIEWER') throw fastify.httpErrors.forbidden('Insufficient role');
 
       const existing = await fastify.prisma.serviceTemplate.findUnique({ where: { id: tid } });
       if (!existing || existing.companyId !== companyId) throw fastify.httpErrors.notFound('Service template not found');

@@ -1,5 +1,4 @@
 import type { FastifyPluginAsync } from 'fastify';
-import type { AccessTokenPayload } from '../lib/auth-config.js';
 import { resolveEffectiveKsefEnvironment } from '../lib/ksef-environment.js';
 import { buildDashboardSummary } from '../services/dashboard-summary.service.js';
 
@@ -81,15 +80,11 @@ export const dashboardSummaryRoutes: FastifyPluginAsync = async (fastify): Promi
     '/companies/:companyId/dashboard-summary',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('VIEWER')],
       schema: { params: companyIdParamsSchema, ...dashboardSummarySchema },
     },
     async (request) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId } = request.params;
-      if (!user.companies.some((company) => company.id === companyId)) {
-        throw fastify.httpErrors.forbidden('Access denied');
-      }
-
       const environment = await resolveEffectiveKsefEnvironment(request, fastify.prisma, companyId);
       return buildDashboardSummary(fastify.prisma, { companyId, environment });
     },

@@ -59,6 +59,7 @@ describe('GET /companies/:companyId/ksef/queue', () => {
     const companyFindUnique = vi.fn(async () => ({ ksefEnv: 'PRODUCTION' }));
 
     const prisma = {
+      companyMembership: { findUnique: vi.fn(async () => ({ companyId: 'company-1', userId: 'user-1', role: 'ADMIN' })) },
       company: { findUnique: companyFindUnique },
       invoiceKsefState: { findMany: invoiceKsefStateFindMany },
     } as unknown as PrismaClient;
@@ -74,7 +75,6 @@ describe('GET /companies/:companyId/ksef/queue', () => {
       sub: 'user-1',
       email: 'test@example.com',
       name: 'Test User',
-      companies: [{ id: 'company-1', role: 'ADMIN' }],
     });
 
     const response = await app.inject({
@@ -127,6 +127,7 @@ describe('GET /companies/:companyId/ksef/queue', () => {
     const companyFindUnique = vi.fn(async () => ({ ksefEnv: 'TEST' }));
 
     const prisma = {
+      companyMembership: { findUnique: vi.fn(async () => ({ companyId: 'company-1', userId: 'user-1', role: 'ADMIN' })) },
       company: { findUnique: companyFindUnique },
       invoiceKsefState: { findMany: invoiceKsefStateFindMany },
     } as unknown as PrismaClient;
@@ -142,7 +143,6 @@ describe('GET /companies/:companyId/ksef/queue', () => {
       sub: 'user-1',
       email: 'test@example.com',
       name: 'Test User',
-      companies: [{ id: 'company-1', role: 'ADMIN' }],
     });
 
     const response = await app.inject({
