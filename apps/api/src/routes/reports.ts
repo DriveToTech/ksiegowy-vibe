@@ -1,5 +1,4 @@
 import type { FastifyPluginAsync } from 'fastify';
-import type { AccessTokenPayload } from '../lib/auth-config.js';
 import { resolveEffectiveKsefEnvironment } from '../lib/ksef-environment.js';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -54,20 +53,15 @@ export const reportsRoutes: FastifyPluginAsync = async (fastify): Promise<void> 
     '/companies/:companyId/reports/vat-register',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('VIEWER')],
       schema: {
         params: companyParamsSchema,
         querystring: vatRegisterQuerySchema
       }
     },
     async (request, reply) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId } = request.params;
       const { from, to, format = 'json' } = request.query;
-
-    if (!user.companies.find((c) => c.id === companyId)) {
-      throw fastify.httpErrors.forbidden('Access denied');
-    }
-
     const selectedEnvironment = await resolveEffectiveKsefEnvironment(request, fastify.prisma, companyId);
 
     // Build date range filter

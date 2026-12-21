@@ -1,5 +1,4 @@
 import type { FastifyPluginAsync } from 'fastify';
-import type { AccessTokenPayload } from '../../lib/auth-config.js';
 import { getCompanyBackupStatus } from '../../services/backup/company-backup-policy.js';
 
 interface CompanyIdParams {
@@ -68,34 +67,12 @@ const backupStatusResponseSchema = {
   required: ['companyId', 'evaluatedAt', 'overallStatus', 'platformPostgresql', 'companyGoogleDrive'],
 } as const;
 
-const assertCompanyMembership = (
-  user: AccessTokenPayload,
-  companyId: string,
-  fastify: { httpErrors: { forbidden: (message: string) => Error } }
-) => {
-  const membership = user.companies.find((company) => company.id === companyId);
-  if (!membership) {
-    throw fastify.httpErrors.forbidden('Access denied');
-  }
-  return membership;
-};
-
-const assertCompanyAdministrator = (
-  user: AccessTokenPayload,
-  companyId: string,
-  fastify: { httpErrors: { forbidden: (message: string) => Error } }
-) => {
-  const membership = assertCompanyMembership(user, companyId, fastify);
-  if (membership.role !== 'ADMIN') {
-    throw fastify.httpErrors.forbidden('Only ADMIN can manage company backup settings');
-  }
-};
-
 export const companyBackupStatusRoutes: FastifyPluginAsync = async (fastify): Promise<void> => {
   fastify.get<{ Params: CompanyIdParams }>(
     '/companies/:companyId/backup-status',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('ADMIN')],
       schema: {
         params: companyIdParamsSchema,
         response: {
@@ -104,9 +81,7 @@ export const companyBackupStatusRoutes: FastifyPluginAsync = async (fastify): Pr
       },
     },
     async (request) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId } = request.params;
-      assertCompanyAdministrator(user, companyId, fastify);
       return getCompanyBackupStatus(fastify.prisma, companyId);
     }
   );

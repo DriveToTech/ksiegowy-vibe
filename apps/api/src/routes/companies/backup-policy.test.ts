@@ -43,6 +43,7 @@ const baseAuthConfig: AuthConfig = {
 };
 
 const prisma = {
+  companyMembership: { findUnique: vi.fn(async () => ({ companyId: 'company_1', userId: 'user_123', role: 'ADMIN' })) },
   $disconnect: vi.fn(async () => undefined),
   $queryRaw: vi.fn(async () => [{ ready: 1 }]),
   user: {
@@ -91,7 +92,6 @@ describe('company backup policy routes', () => {
       sub: 'user_123',
       email: 'maciej@example.com',
       name: 'Maciej',
-      companies: [{ id: 'company_1', role: 'ADMIN' }],
     });
 
     const response = await app.inject({

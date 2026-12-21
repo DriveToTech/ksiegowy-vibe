@@ -1,5 +1,4 @@
 import type { FastifyPluginAsync } from 'fastify';
-import type { AccessTokenPayload } from '../lib/auth-config.js';
 import { blockedStoredXmlErrorPrefix } from '../services/ksef.service.js';
 import { resolveEffectiveKsefEnvironment } from '../lib/ksef-environment.js';
 
@@ -20,6 +19,7 @@ export const ksefRoutes: FastifyPluginAsync = async (fastify): Promise<void> => 
     '/companies/:companyId/ksef/queue',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('VIEWER')],
       schema: {
         params: companyParamsSchema,
         response: {
@@ -45,13 +45,7 @@ export const ksefRoutes: FastifyPluginAsync = async (fastify): Promise<void> => 
       }
     },
     async (request) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId } = request.params;
-
-      if (!user.companies.find((c) => c.id === companyId)) {
-        throw fastify.httpErrors.forbidden('Access denied');
-      }
-
     const selectedEnvironment = await resolveEffectiveKsefEnvironment(request, fastify.prisma, companyId);
 
     const queuedStates = await fastify.prisma.invoiceKsefState.findMany({

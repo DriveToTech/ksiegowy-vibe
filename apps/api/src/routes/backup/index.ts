@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { createHmac, randomBytes } from 'node:crypto';
-import type { AccessTokenPayload } from '../../lib/auth-config.js';
+import { authorizeCompanyRole } from '../../plugins/company-membership.js';
 import {
   getAuthUrl,
   exchangeCodeAndStore,
@@ -66,16 +66,6 @@ const getBackupOAuthCookiePath = (): string => {
   return new URL(redirectUri).pathname || '/';
 };
 
-const assertAdmin = (
-  user: AccessTokenPayload,
-  companyId: string,
-  fastify: { httpErrors: { forbidden: (msg: string) => Error } }
-) => {
-  const membership = user.companies.find((c) => c.id === companyId);
-  if (!membership) throw fastify.httpErrors.forbidden('Access denied');
-  if (membership.role !== 'ADMIN') throw fastify.httpErrors.forbidden('Only ADMIN can manage backups');
-};
-
 export const backupRoutes: FastifyPluginAsync = async (fastify): Promise<void> => {
   const storageBase = process.env['STORAGE_BASE_PATH'] ?? './storage';
 
@@ -87,11 +77,10 @@ export const backupRoutes: FastifyPluginAsync = async (fastify): Promise<void> =
     '/backup/gdrive/connect',
     { onRequest: [fastify.authenticate] },
     async (request, reply) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId } = request.query;
       if (!companyId) throw fastify.httpErrors.badRequest('companyId query param required');
 
-      assertAdmin(user, companyId, fastify);
+      await authorizeCompanyRole(fastify, request, companyId, 'ADMIN');
 
       const oauthState = createBackupOAuthState(companyId, fastify.authConfig.jwt.accessSecret);
 
@@ -122,7 +111,6 @@ export const backupRoutes: FastifyPluginAsync = async (fastify): Promise<void> =
     '/backup/gdrive/callback',
     { onRequest: [fastify.authenticate] },
     async (request, reply) => {
-      const user = request.user as AccessTokenPayload;
       const { code, state } = request.query;
       if (!code || !state) throw fastify.httpErrors.badRequest('Missing code or state');
 
@@ -141,7 +129,7 @@ export const backupRoutes: FastifyPluginAsync = async (fastify): Promise<void> =
       const parsedState = verifyAndParseBackupOAuthState(state, fastify.authConfig.jwt.accessSecret);
       const companyId = parsedState.companyId;
 
-      assertAdmin(user, companyId, fastify);
+      await authorizeCompanyRole(fastify, request, companyId, 'ADMIN');
 
       const encryptionKey = process.env['ENCRYPTION_KEY'];
       if (!encryptionKey) throw fastify.httpErrors.internalServerError('ENCRYPTION_KEY not configured');
@@ -178,10 +166,9 @@ export const backupRoutes: FastifyPluginAsync = async (fastify): Promise<void> =
       },
     },
     async (request, reply) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId } = request.body;
 
-      assertAdmin(user, companyId, fastify);
+      await authorizeCompanyRole(fastify, request, companyId, 'ADMIN');
 
       const encryptionKey = process.env['ENCRYPTION_KEY'];
       if (!encryptionKey) throw fastify.httpErrors.internalServerError('ENCRYPTION_KEY not configured');
