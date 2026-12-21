@@ -47,6 +47,13 @@ export interface SaveFileOptions {
   date?: Date;
 }
 
+export class StoredFileIntegrityError extends Error {
+  public constructor(public readonly reason: 'missing checksum' | 'size mismatch' | 'checksum mismatch') {
+    super(`Stored file integrity check failed: ${reason}`);
+    this.name = 'StoredFileIntegrityError';
+  }
+}
+
 /**
  * A FileRecord is usable only when the bytes at its path still match the
  * recorded checksum and size. A database row alone is not an artifact.
@@ -55,14 +62,18 @@ export const readAndVerifyStoredFile = async (
   record: Pick<FileRecord, 'path' | 'checksum' | 'sizeBytes'>,
 ): Promise<Buffer> => {
   if (!record.checksum) {
-    throw new Error('Stored file is missing its checksum');
+    throw new StoredFileIntegrityError('missing checksum');
   }
 
   const data = await fs.readFile(record.path);
   const checksum = crypto.createHash('sha256').update(data).digest('hex');
 
-  if (data.length !== record.sizeBytes || checksum !== record.checksum) {
-    throw new Error('Stored file checksum does not match its FileRecord');
+  if (data.length !== record.sizeBytes) {
+    throw new StoredFileIntegrityError('size mismatch');
+  }
+
+  if (checksum !== record.checksum) {
+    throw new StoredFileIntegrityError('checksum mismatch');
   }
 
   return data;

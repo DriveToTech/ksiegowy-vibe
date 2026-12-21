@@ -1,10 +1,7 @@
 import type { KsefEnvironment, PrismaClient } from '@prisma/client';
 import { createKsefClient } from '@ksiegowy/ksef-client';
 import { decrypt, encrypt } from '@ksiegowy/shared-utils';
-import { buildFa3Xml } from '@ksiegowy/fa3-xml';
-import type { InvoiceData } from '@ksiegowy/types';
-import crypto from 'node:crypto';
-import { buildIssuedInvoiceDataForKsefSubmission } from './invoice-ksef-submission.service.js';
+import { IssuedInvoiceXmlUnavailableError, loadIssuedInvoiceXml } from './invoice-ksef-submission.service.js';
 
 // ── Session management ─────────────────────────────────────────────────────────
 
@@ -243,7 +240,7 @@ const getErrorStatusCode = (error: unknown): number | null => {
 /**
  * Submits an ISSUED invoice to KSeF (v2 flow):
  * - Gets/refreshes a valid accessToken
- * - Opens an online session, sends the encrypted FA(3) XML, closes the session
+ * - Opens an online session, sends the encrypted FA(3) XML stored at issuance (checksum verified; requestHash = xmlChecksum), closes the session
  * - Creates a KsefSubmission audit record
  * - Updates invoice.ksefStatus to SUBMITTED
  * - Re-authenticates on 401 and retries once
@@ -252,14 +249,12 @@ export const submitInvoiceToKsef = async (
   prisma: PrismaClient,
   invoiceId: string,
   companyId: string,
-  invoiceData: InvoiceData,
   encryptionKey: string,
   selectedEnvironment: KsefEnvironment,
   options: { retryOfflineQueue?: boolean } = {},
 ): Promise<KsefSubmitResult> => {
   const environment = toKsefClientEnvironment(selectedEnvironment);
-  const xmlString = buildFa3Xml(invoiceData);
-  const requestHash = crypto.createHash('sha256').update(xmlString).digest('hex');
+  const { xmlString, xmlChecksum: requestHash } = await loadIssuedInvoiceXml(prisma, invoiceId, companyId, selectedEnvironment);
 
   let submissionRecord = await prisma.$transaction(async (transactionClient) => {
     const lockedInvoice = await transactionClient.$queryRaw<Array<{ id: string; ksef_status: string }>>`
@@ -615,6 +610,8 @@ export const reconcilePendingKsefSubmissions = async (
   }
 };
 
+export const blockedStoredXmlErrorPrefix = 'Stored XML unavailable: ';
+
 /**
  * Finds all OFFLINE_QUEUED invoices across all companies and retries submission.
  * Called by the hourly cron job. Silently skips companies without a KSeF token.
@@ -629,15 +626,8 @@ export const retryOfflineQueue = async (
   const queuedStates = await prisma.invoiceKsefState.findMany({
     where: { status: 'OFFLINE_QUEUED' },
     include: {
-      lastSubmission: { select: { status: true, externalMutationStarted: true } },
-      invoice: {
-        include: {
-          lines: { orderBy: { position: 'asc' } },
-          vatBreakdown: true,
-          company: true,
-          contractor: true,
-        },
-      },
+      lastSubmission: { select: { id: true, status: true, externalMutationStarted: true, errorMessage: true } },
+      invoice: { select: { id: true, companyId: true } },
     }
   });
 
@@ -659,34 +649,34 @@ export const retryOfflineQueue = async (
       continue;
     }
 
-    if (!invoice.invoiceNumber || !invoice.contractor || !invoice.sellerNip || !invoice.buyerNip) {
-      logger.info({ invoiceId: invoice.id }, 'KSeF offline retry: skipping invoice with missing data');
-      continue;
-    }
-
-    const invoiceData = await buildIssuedInvoiceDataForKsefSubmission(prisma, invoice).catch((error) => {
-      logger.info(
-        { invoiceId: invoice.id, error: error instanceof Error ? error.message : String(error) },
-        'KSeF offline retry: skipping invoice with invalid stored data'
-      );
-      return null;
-    });
-
-    if (!invoiceData) {
-      continue;
-    }
-
     await submitInvoiceToKsef(
       prisma,
       invoice.id,
       invoice.companyId,
-      invoiceData,
       encryptionKey,
       queuedState.environment,
       { retryOfflineQueue: true },
     )
       .then(() => logger.info({ invoiceId: invoice.id }, 'KSeF offline retry: submission succeeded'))
-      .catch((err: unknown) => logger.error({ invoiceId: invoice.id, err }, 'KSeF offline retry: submission failed'));
+      .catch(async (error: unknown) => {
+        if (!(error instanceof IssuedInvoiceXmlUnavailableError)) {
+          logger.error({ invoiceId: invoice.id, err: error }, 'KSeF offline retry: submission failed');
+          return;
+        }
+
+        // Surface the block on the queue and log it only when the reason changes, so the hourly cron stays quiet.
+        const blockedMessage = `${blockedStoredXmlErrorPrefix}${error.reason}`;
+        if (!queuedState.lastSubmission || queuedState.lastSubmission.errorMessage === blockedMessage) return;
+
+        await prisma.ksefSubmission.update({
+          where: { id: queuedState.lastSubmission.id },
+          data: { errorMessage: blockedMessage },
+        });
+        logger.error(
+          { invoiceId: invoice.id, reason: error.reason, cause: error.cause instanceof Error ? error.cause.message : undefined },
+          'KSeF offline retry: stored XML is unavailable; invoice stays queued until the artifact is restored',
+        );
+      });
   }
 };
 

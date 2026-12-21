@@ -437,7 +437,8 @@ stateDiagram-v2
     [*] --> NOT_SENT : invoice created
     NOT_SENT --> QUEUED : queued for submission
     NOT_SENT --> OFFLINE_QUEUED : KSeF unavailable
-    OFFLINE_QUEUED --> QUEUED : cron retry
+    OFFLINE_QUEUED --> QUEUED : cron retry, stored XML verified
+    OFFLINE_QUEUED --> OFFLINE_QUEUED : stored XML missing or corrupted (blockedReason, no KSeF call)
     QUEUED --> SUBMITTED : HTTP call sent
     SUBMITTED --> ACCEPTED : KSeF confirmed
     SUBMITTED --> REJECTED : KSeF rejected
@@ -727,7 +728,7 @@ Audit trail for KSeF incoming invoice sync runs.
 | `SUBMITTED` | HTTP request sent, awaiting response |
 | `ACCEPTED` | KSeF returned acceptance |
 | `REJECTED` | KSeF returned rejection |
-| `OFFLINE_QUEUED` | KSeF was unavailable; will retry via cron |
+| `OFFLINE_QUEUED` | KSeF was unavailable; will retry via cron. The retry sends the stored issued XML (`outgoing_xml`, checksum verified) and `KsefSubmission.requestHash` equals its SHA-256. If the artifact is missing or fails verification the invoice stays queued and `/ksef/queue` exposes `blockedReason`; restore or regenerate the artifact and backfill `FileRecord.checksum`/`sizeBytes` to unblock |
 
 ### `KsefSubmissionStatus`
 | Value | Meaning |

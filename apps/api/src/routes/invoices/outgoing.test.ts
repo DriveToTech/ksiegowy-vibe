@@ -477,6 +477,53 @@ describe('PUT /companies/:companyId/invoices/:id', () => {
   });
 });
 
+describe('POST /companies/:companyId/invoices/:id/submit-ksef', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('answers 409 without leaking storage details when a KOR invoice has no stored XML', async () => {
+    vi.stubEnv('ENCRYPTION_KEY', 'a'.repeat(64));
+    const invoiceFindUnique = vi.fn(async () => ({
+      id: 'invoice-1',
+      companyId: 'company-1',
+      environment: 'TEST',
+      status: 'ISSUED',
+      invoiceType: 'KOR',
+      invoiceNumber: 'KOR/2026/01',
+      ksefStates: [],
+    }));
+    const prisma = {
+      invoice: { findUnique: invoiceFindUnique },
+      fileRecord: {
+        findFirst: vi.fn(async () => ({ path: '/srv/private/storage/missing.xml', checksum: 'a'.repeat(64), sizeBytes: 1 })),
+      },
+    } as unknown as PrismaClient;
+    const app = await buildApp({ logger: false, prismaClient: prisma, householdDatabaseClient: householdDatabase, authConfig });
+    const token = signAccessToken(app, {
+      sub: 'user-1',
+      email: 'test@example.com',
+      name: 'Test User',
+      companies: [{ id: 'company-1', role: 'ADMIN' }],
+    });
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/companies/company-1/invoices/invoice-1/submit-ksef',
+      cookies: { auth_token: token },
+      headers: { 'x-ksef-environment': 'TEST', origin: 'http://localhost:3000' },
+    });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json().message).toBe(
+      'Issued XML of invoice invoice-1 cannot be submitted to KSeF: stored file missing'
+    );
+    expect(invoiceFindUnique).toHaveBeenCalledTimes(1);
+
+    await app.close();
+  });
+});
+
 describe('GET /companies/:companyId/invoices', () => {
   const requestList = async (query: string, aggregateSum: { toFixed: (digits: number) => string } | null) => {
     const invoiceCount = vi.fn(async () => 0);
@@ -493,7 +540,7 @@ describe('GET /companies/:companyId/invoices', () => {
     const response = await app.inject({
       method: 'GET',
       url: `/companies/company-1/invoices?${query}`,
-      headers: { 'x-ksef-environment': 'TEST' },
+      headers: { 'x-ksef-environment': 'TEST', origin: 'http://localhost:3000' },
       cookies: { auth_token: authToken },
     });
     await app.close();
