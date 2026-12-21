@@ -702,7 +702,8 @@ Set `DATABASE_URL` for Business and `HOUSEHOLD_DATABASE_URL` for Household. See 
 - Creating the correction opens a new `KOR` draft that keeps a reference to the original invoice number, issue date, and original KSeF reference number.
 - Correction lines use signed adjustment values, so issuing and editing a `KOR` draft supports negative net, VAT, and gross amounts when reversing the original invoice.
 - The correction draft then follows the standard flow: issue the correction, then use `Wyślij korektę do KSeF` on the correction detail view.
-- Offline retry uses the same stored correction metadata, so queued KOR submissions can be retried safely.
+- KSeF submission and offline retry (including KOR) send the exact checksum-verified XML archived at issuance; correction metadata is already inside that XML, so nothing is rebuilt at submit time.
+- If the archived XML is missing or fails its checksum/size check, submission is blocked with `409`. A queued retry stays `OFFLINE_QUEUED` and `GET /companies/:companyId/ksef/queue` reports `blockedReason` (`no checksummed XML record exists`, `stored file missing`, `size mismatch` or `checksum mismatch`). Legacy remediation: restore the file from backup or regenerate the issued artifact and backfill its `FileRecord.checksum`/`sizeBytes`; the next hourly retry then proceeds.
 
 ### Running unit tests
 
@@ -916,7 +917,7 @@ All company-scoped routes require a valid JWT and active company membership.
 | GET/POST/PATCH/DELETE | `/companies` | Company management |
 | GET/POST/PATCH/DELETE | `/companies/:companyId/invoices` | Outgoing invoices |
 | POST | `/companies/:companyId/invoices/:id/issue` | Issue invoice + generate PDF/XML |
-| POST | `/companies/:companyId/invoices/:id/send-to-ksef` | Submit the stored, checksum-verified issued XML to KSeF (409 when it is missing or corrupted) |
+| POST | `/companies/:companyId/invoices/:id/submit-ksef` | Submit the stored, checksum-verified issued XML to KSeF (`409` with a fixed reason when it is missing or corrupted) |
 | GET/POST | `/companies/:companyId/incoming` | Incoming invoices + OCR upload |
 | POST | `/companies/:companyId/incoming/ksef-sync` | Sync incoming invoices from KSeF |
 | GET/POST/PATCH/DELETE | `/companies/:companyId/contractors` | Contractor CRUD (list supports `status`/`year` query params, returns per-contractor `turnover`) |
@@ -924,7 +925,7 @@ All company-scoped routes require a valid JWT and active company membership.
 | GET/POST/PATCH/DELETE | `/companies/:companyId/members` | User membership |
 | GET/POST | `/companies/:companyId/invites` | User invitations |
 | GET | `/companies/:companyId/reports` | VAT register + CSV export |
-| GET | `/companies/:companyId/ksef/queue` | KSeF offline queue |
+| GET | `/companies/:companyId/ksef/queue` | KSeF offline queue; `blockedReason` is set when the stored XML blocks the retry |
 | GET | `/companies/:companyId/backup-status` | Company ADMIN read-only backup status for settings |
 | GET/PATCH | `/companies/:companyId/backup-policy` | Company ADMIN Google Drive backup policy + compatibility freshness fields |
 | POST | `/companies/:companyId/backup-policy/run` | Company ADMIN immediate Google Drive backup run |

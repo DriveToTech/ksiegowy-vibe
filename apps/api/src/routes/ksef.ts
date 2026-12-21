@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import type { AccessTokenPayload } from '../lib/auth-config.js';
+import { blockedStoredXmlErrorPrefix } from '../services/ksef.service.js';
 import { resolveEffectiveKsefEnvironment } from '../lib/ksef-environment.js';
 
 const companyParamsSchema = {
@@ -34,9 +35,10 @@ export const ksefRoutes: FastifyPluginAsync = async (fastify): Promise<void> => 
                 totalGross: { type: 'string' },
                 currency: { type: 'string' },
                 ksefStatus: { type: 'string' },
+                blockedReason: { type: ['string', 'null'] },
                 updatedAt: { type: 'string' }
               },
-              required: ['id', 'invoiceNumber', 'issueDate', 'totalGross', 'currency', 'ksefStatus', 'updatedAt']
+              required: ['id', 'invoiceNumber', 'issueDate', 'totalGross', 'currency', 'ksefStatus', 'blockedReason', 'updatedAt']
             }
           }
         }
@@ -61,6 +63,7 @@ export const ksefRoutes: FastifyPluginAsync = async (fastify): Promise<void> => 
       orderBy: { updatedAt: 'asc' },
       select: {
         status: true,
+        lastSubmission: { select: { errorMessage: true } },
         invoice: {
           select: {
             id: true,
@@ -81,6 +84,9 @@ export const ksefRoutes: FastifyPluginAsync = async (fastify): Promise<void> => 
       totalGross: state.invoice.totalGross.toString(),
       currency: state.invoice.currency,
       ksefStatus: state.status,
+      blockedReason: state.lastSubmission?.errorMessage?.startsWith(blockedStoredXmlErrorPrefix)
+        ? state.lastSubmission.errorMessage.slice(blockedStoredXmlErrorPrefix.length)
+        : null,
       updatedAt: state.invoice.updatedAt.toISOString()
     }));
     }

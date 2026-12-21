@@ -45,6 +45,7 @@ describe('GET /companies/:companyId/ksef/queue', () => {
     const invoiceKsefStateFindMany = vi.fn(async () => [
       {
         status: 'OFFLINE_QUEUED',
+        lastSubmission: { errorMessage: 'Stored XML unavailable: checksum mismatch' },
         invoice: {
           id: 'invoice-1',
           invoiceNumber: 'FV/2026/01',
@@ -92,6 +93,7 @@ describe('GET /companies/:companyId/ksef/queue', () => {
       orderBy: { updatedAt: 'asc' },
       select: {
         status: true,
+        lastSubmission: { select: { errorMessage: true } },
         invoice: {
           select: {
             id: true,
@@ -113,6 +115,7 @@ describe('GET /companies/:companyId/ksef/queue', () => {
       totalGross: '1230.00',
       currency: 'PLN',
       ksefStatus: 'OFFLINE_QUEUED',
+      blockedReason: 'checksum mismatch',
       updatedAt: '2026-04-15T12:00:00.000Z',
     });
 

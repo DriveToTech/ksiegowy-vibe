@@ -1343,7 +1343,7 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
 
   /**
    * POST /companies/:companyId/invoices/:id/submit-ksef
-   * Submits the ISSUED invoice to KSeF. Reconstructs InvoiceData from DB.
+   * Submits the stored, checksum-verified XML archived at issuance; it never rebuilds the document.
    */
   fastify.post<{ Params: InvoiceParams }>(
     '/companies/:companyId/invoices/:id/submit-ksef',
@@ -1376,13 +1376,7 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
       const invoice = assertInvoiceEnvironmentAccess(
         await fastify.prisma.invoice.findUnique({
           where: { id },
-          include: {
-            lines: { orderBy: { position: 'asc' } },
-            vatBreakdown: true,
-            company: true,
-            contractor: true,
-            ksefStates: buildInvoiceKsefStateInclude(selectedEnvironment)
-          }
+          include: { ksefStates: buildInvoiceKsefStateInclude(selectedEnvironment) }
         }),
         companyId,
         selectedEnvironment,
@@ -1411,7 +1405,10 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
         return await submitInvoiceToKsef(fastify.prisma, id, companyId, encryptionKey, selectedEnvironment);
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
-        fastify.log.error({ invoiceId: id, companyId, err }, 'KSeF submission failed');
+        fastify.log.error(
+          { invoiceId: id, companyId, err, cause: err instanceof Error ? err.cause : undefined },
+          'KSeF submission failed'
+        );
         if (err instanceof KsefSubmissionConflictError || err instanceof IssuedInvoiceXmlUnavailableError) {
           throw fastify.httpErrors.conflict(msg);
         }
