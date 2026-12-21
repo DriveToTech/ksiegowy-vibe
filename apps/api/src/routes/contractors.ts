@@ -1,6 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { isValidNip } from '@ksiegowy/shared-utils';
-import type { AccessTokenPayload } from '../lib/auth-config.js';
 import {
   KSEF_ENVIRONMENT_HEADER_SCHEMA,
   requireExplicitKsefEnvironment,
@@ -226,14 +225,6 @@ const serializeContractor = (contractor: {
   updatedAt: contractor.updatedAt.toISOString()
 });
 
-export const assertCompanyAccess = (user: AccessTokenPayload, companyId: string, fastify: { httpErrors: { forbidden: (msg: string) => Error } }) => {
-  const membership = user.companies.find((c) => c.id === companyId);
-  if (!membership) {
-    throw fastify.httpErrors.forbidden('Access denied');
-  }
-  return membership;
-};
-
 // ── Plugin ───────────────────────────────────────────────────────────────────
 
 export const contractorsRoutes: FastifyPluginAsync = async (fastify): Promise<void> => {
@@ -244,6 +235,7 @@ export const contractorsRoutes: FastifyPluginAsync = async (fastify): Promise<vo
    */
   fastify.get<{ Params: CompanyIdParams; Querystring: ListContractorsQuery }>('/companies/:companyId/contractors', {
     onRequest: [fastify.authenticate],
+    preHandler: [fastify.requireCompanyRole('VIEWER')],
     schema: {
       params: companyIdParamsSchema,
       headers: KSEF_ENVIRONMENT_HEADER_SCHEMA,
@@ -256,11 +248,8 @@ export const contractorsRoutes: FastifyPluginAsync = async (fastify): Promise<vo
       }
     }
   }, async (request) => {
-    const user = request.user as AccessTokenPayload;
     const { companyId } = request.params;
     const { status = 'active', year = new Date().getUTCFullYear() } = request.query;
-
-    assertCompanyAccess(user, companyId, fastify);
 
     const environment = requireExplicitKsefEnvironment(request);
     const isActiveFilter = status === 'all' ? {} : { isActive: status === 'active' };
@@ -286,6 +275,7 @@ export const contractorsRoutes: FastifyPluginAsync = async (fastify): Promise<vo
    */
   fastify.post<{ Params: CompanyIdParams; Body: CreateContractorBody }>('/companies/:companyId/contractors', {
     onRequest: [fastify.authenticate],
+    preHandler: [fastify.requireCompanyRole('ACCOUNTANT')],
     schema: {
       params: companyIdParamsSchema,
       body: createContractorBodySchema,
@@ -294,15 +284,8 @@ export const contractorsRoutes: FastifyPluginAsync = async (fastify): Promise<vo
       }
     }
   }, async (request, reply) => {
-    const user = request.user as AccessTokenPayload;
     const { companyId } = request.params;
     const body = request.body;
-
-    const membership = assertCompanyAccess(user, companyId, fastify);
-
-    if (membership.role === 'VIEWER') {
-      throw fastify.httpErrors.forbidden('Insufficient role: VIEWER cannot create contractors');
-    }
 
     if (body.nip !== undefined && body.nip.length > 0 && !isValidNip(body.nip)) {
       throw fastify.httpErrors.badRequest(`Invalid NIP: ${body.nip}`);
@@ -333,6 +316,7 @@ export const contractorsRoutes: FastifyPluginAsync = async (fastify): Promise<vo
    */
   fastify.get<{ Params: ContractorParams }>('/companies/:companyId/contractors/:id', {
     onRequest: [fastify.authenticate],
+    preHandler: [fastify.requireCompanyRole('VIEWER')],
     schema: {
       params: contractorParamsSchema,
       response: {
@@ -340,10 +324,7 @@ export const contractorsRoutes: FastifyPluginAsync = async (fastify): Promise<vo
       }
     }
   }, async (request) => {
-    const user = request.user as AccessTokenPayload;
     const { companyId, id } = request.params;
-
-    assertCompanyAccess(user, companyId, fastify);
 
     const contractor = await fastify.prisma.contractor.findUnique({
       where: { id }
@@ -362,6 +343,7 @@ export const contractorsRoutes: FastifyPluginAsync = async (fastify): Promise<vo
    */
   fastify.patch<{ Params: ContractorParams; Body: PatchContractorBody }>('/companies/:companyId/contractors/:id', {
     onRequest: [fastify.authenticate],
+    preHandler: [fastify.requireCompanyRole('ACCOUNTANT')],
     schema: {
       params: contractorParamsSchema,
       body: patchContractorBodySchema,
@@ -370,15 +352,8 @@ export const contractorsRoutes: FastifyPluginAsync = async (fastify): Promise<vo
       }
     }
   }, async (request) => {
-    const user = request.user as AccessTokenPayload;
     const { companyId, id } = request.params;
     const body = request.body;
-
-    const membership = assertCompanyAccess(user, companyId, fastify);
-
-    if (membership.role === 'VIEWER') {
-      throw fastify.httpErrors.forbidden('Insufficient role: VIEWER cannot update contractors');
-    }
 
     if (body.nip !== undefined && body.nip.length > 0 && !isValidNip(body.nip)) {
       throw fastify.httpErrors.badRequest(`Invalid NIP: ${body.nip}`);
@@ -428,6 +403,7 @@ export const contractorsRoutes: FastifyPluginAsync = async (fastify): Promise<vo
     '/companies/:companyId/contractors/:id/summary',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('VIEWER')],
       schema: {
         params: contractorParamsSchema,
         headers: KSEF_ENVIRONMENT_HEADER_SCHEMA,
@@ -436,11 +412,8 @@ export const contractorsRoutes: FastifyPluginAsync = async (fastify): Promise<vo
       }
     },
     async (request) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId, id } = request.params;
       const { year = new Date().getUTCFullYear() } = request.query;
-
-      assertCompanyAccess(user, companyId, fastify);
 
       const contractor = await fastify.prisma.contractor.findUnique({ where: { id } });
       if (!contractor || contractor.companyId !== companyId) {

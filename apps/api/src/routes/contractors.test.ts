@@ -81,6 +81,7 @@ describe('GET /companies/:companyId/contractors', () => {
       { contractorId: 'contractor-1', _sum: { totalGross: new Prisma.Decimal('128400.00') } }
     ]);
     const prisma = {
+      companyMembership: { findUnique: vi.fn(async () => ({ companyId: 'company-1', userId: 'user-1', role: 'ADMIN' })) },
       contractor: { findMany: contractorFindMany },
       invoice: { groupBy: invoiceGroupBy },
     } as unknown as PrismaClient;
@@ -90,7 +91,6 @@ describe('GET /companies/:companyId/contractors', () => {
       sub: 'user-1',
       email: 'test@example.com',
       name: 'Test User',
-      companies: [{ id: 'company-1', role: 'ADMIN' }],
     });
 
     const response = await app.inject({
@@ -134,6 +134,7 @@ describe('GET /companies/:companyId/contractors', () => {
     const contractorFindMany = vi.fn(async () => []);
     const invoiceGroupBy = vi.fn(async () => []);
     const prisma = {
+      companyMembership: { findUnique: vi.fn(async () => ({ companyId: 'company-1', userId: 'user-1', role: 'ADMIN' })) },
       contractor: { findMany: contractorFindMany },
       invoice: { groupBy: invoiceGroupBy },
     } as unknown as PrismaClient;
@@ -143,7 +144,6 @@ describe('GET /companies/:companyId/contractors', () => {
       sub: 'user-1',
       email: 'test@example.com',
       name: 'Test User',
-      companies: [{ id: 'company-1', role: 'ADMIN' }],
     });
 
     await app.inject({
@@ -165,6 +165,7 @@ describe('GET /companies/:companyId/contractors', () => {
     const contractorFindMany = vi.fn(async () => []);
     const invoiceGroupBy = vi.fn(async () => []);
     const prisma = {
+      companyMembership: { findUnique: vi.fn(async () => ({ companyId: 'company-1', userId: 'user-1', role: 'ADMIN' })) },
       contractor: { findMany: contractorFindMany },
       invoice: { groupBy: invoiceGroupBy },
     } as unknown as PrismaClient;
@@ -174,7 +175,6 @@ describe('GET /companies/:companyId/contractors', () => {
       sub: 'user-1',
       email: 'test@example.com',
       name: 'Test User',
-      companies: [{ id: 'company-1', role: 'ADMIN' }],
     });
 
     const response = await app.inject({
@@ -211,6 +211,7 @@ describe('GET /companies/:companyId/contractors/:id/summary', () => {
       },
     ]);
     const prisma = {
+      companyMembership: { findUnique: vi.fn(async () => ({ companyId: 'company-1', userId: 'user-1', role: 'ADMIN' })) },
       contractor: { findUnique: contractorFindUnique },
       invoice: { aggregate: invoiceAggregate, findMany: invoiceFindMany },
     } as unknown as PrismaClient;
@@ -220,7 +221,6 @@ describe('GET /companies/:companyId/contractors/:id/summary', () => {
       sub: 'user-1',
       email: 'test@example.com',
       name: 'Test User',
-      companies: [{ id: 'company-1', role: 'ADMIN' }],
     });
 
     const response = await app.inject({
@@ -248,6 +248,7 @@ describe('GET /companies/:companyId/contractors/:id/summary', () => {
   it('returns 404 when the contractor belongs to a different company', async () => {
     const contractorFindUnique = vi.fn(async () => createContractor({ companyId: 'other-company' }));
     const prisma = {
+      companyMembership: { findUnique: vi.fn(async () => ({ companyId: 'company-1', userId: 'user-1', role: 'ADMIN' })) },
       contractor: { findUnique: contractorFindUnique },
     } as unknown as PrismaClient;
 
@@ -256,7 +257,6 @@ describe('GET /companies/:companyId/contractors/:id/summary', () => {
       sub: 'user-1',
       email: 'test@example.com',
       name: 'Test User',
-      companies: [{ id: 'company-1', role: 'ADMIN' }],
     });
 
     const response = await app.inject({
@@ -278,6 +278,7 @@ describe('GET /companies/:companyId/contractors/:id/summary', () => {
     }));
     const invoiceFindMany = vi.fn(async () => []);
     const prisma = {
+      companyMembership: { findUnique: vi.fn(async () => ({ companyId: 'company-1', userId: 'user-1', role: 'ADMIN' })) },
       contractor: { findUnique: contractorFindUnique },
       invoice: { aggregate: invoiceAggregate, findMany: invoiceFindMany },
     } as unknown as PrismaClient;
@@ -287,7 +288,6 @@ describe('GET /companies/:companyId/contractors/:id/summary', () => {
       sub: 'user-1',
       email: 'test@example.com',
       name: 'Test User',
-      companies: [{ id: 'company-1', role: 'ADMIN' }],
     });
 
     const response = await app.inject({
