@@ -73,6 +73,29 @@ describe('Google Drive backup routes', () => {
   });
 
   describe('GET /backup/gdrive/connect', () => {
+    it('rejects a non-ADMIN member on connect and callback', async () => {
+      getAuthUrl.mockReturnValue('https://oauth.example.invalid/authorize');
+      const app = await buildApp({ logger: false, prismaClient: prisma, householdDatabaseClient: {} as never, authConfig: baseAuthConfig });
+      const cookies = { auth_token: signAccessToken(app, { sub: 'test-user-id', email: 'test-user@example.invalid', name: 'Test User' }) };
+      const membershipLookup = prisma.companyMembership.findUnique as unknown as ReturnType<typeof vi.fn>;
+
+      const connectResponse = await app.inject({ method: 'GET', url: '/backup/gdrive/connect?companyId=test-company-id', cookies });
+      const stateCookie = connectResponse.cookies.find((cookie) => cookie.name === 'backup_gdrive_oauth_state')!.value;
+
+      membershipLookup.mockResolvedValue({ companyId: 'test-company-id', userId: 'test-user-id', role: 'ACCOUNTANT' });
+      const deniedConnect = await app.inject({ method: 'GET', url: '/backup/gdrive/connect?companyId=test-company-id', cookies });
+      const deniedCallback = await app.inject({
+        method: 'GET',
+        url: `/backup/gdrive/callback?code=code-1&state=${stateCookie}`,
+        cookies: { ...cookies, backup_gdrive_oauth_state: stateCookie }
+      });
+
+      expect(deniedConnect.statusCode).toBe(403);
+      expect(deniedCallback.statusCode).toBe(403);
+      membershipLookup.mockResolvedValue({ companyId: 'test-company-id', userId: 'test-user-id', role: 'ADMIN' });
+      await app.close();
+    });
+
     it('scopes the OAuth state cookie to the externally configured callback path', async () => {
       process.env['GDRIVE_REDIRECT_URI'] = 'https://api.example.invalid/backend/backup/gdrive/callback';
       getAuthUrl.mockReturnValue('https://oauth.example.invalid/authorize');

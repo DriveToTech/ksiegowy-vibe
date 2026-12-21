@@ -112,7 +112,7 @@ C4Component
     Boundary(plugins, "Plugins") {
       Component(plugin_prisma, "PrismaPlugin", "Fastify plugin", "Provides Prisma client via fastify.prisma")
       Component(plugin_auth, "AuthPlugin", "Fastify plugin", "JWT verification only (identity: sub, email, name)")
-      Component(plugin_membership, "CompanyMembershipPlugin", "Fastify plugin", "requireCompanyRole(minimumRole) preHandler: live CompanyMembership lookup, 404 non-member, 403 low role")
+      Component(plugin_membership, "CompanyMembershipPlugin", "Fastify plugin", "requireCompanyRole(minimumRole) preHandler: live CompanyMembership lookup, 404 non-member on company REST routes, 403 low role")
     }
 
     Boundary(packages, "Internal Packages") {
@@ -292,6 +292,8 @@ sequenceDiagram
         API-->>Web: Response
     end
     Web-->>User: Rendered page
+
+    Note over API: Company REST routes only. Advisor routes answer 403 ACCESS_DENIED<br/>and household routes use their own live guard.
 
     Note over User,API: Token refresh
     Web->>API: GET /api/session/refresh (refresh_token cookie)

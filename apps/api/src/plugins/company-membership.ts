@@ -52,7 +52,8 @@ const companyMembershipPluginAsync: FastifyPluginAsync = async (fastify): Promis
 
   fastify.decorate('requireCompanyRole', (minimumRole, companyIdParameter = 'companyId') => {
     return async (request) => {
-      const companyId = (request.params as Record<string, string>)[companyIdParameter] as string;
+      const companyId = (request.params as Record<string, string | undefined>)[companyIdParameter];
+      if (!companyId) throw fastify.httpErrors.badRequest(`Missing route parameter ${companyIdParameter}`);
       await authorizeCompanyRole(fastify, request, companyId, minimumRole);
     };
   });

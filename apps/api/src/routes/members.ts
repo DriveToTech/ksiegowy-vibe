@@ -257,15 +257,25 @@ export const membersRoutes: FastifyPluginAsync = async (fastify): Promise<void> 
       });
       if (existing) throw fastify.httpErrors.conflict('Already a member of this company');
 
-      await fastify.prisma.$transaction([
-        fastify.prisma.companyMembership.create({
-          data: { companyId: invite.companyId, userId: user.sub, role: invite.role }
-        }),
-        fastify.prisma.userInvite.update({
-          where: { token },
-          data: { acceptedAt: new Date() }
+      // Claim the invite and create the membership atomically: a concurrent second accept claims nothing and gets 409.
+      await fastify.prisma
+        .$transaction(async (transaction) => {
+          const claimed = await transaction.userInvite.updateMany({
+            where: { token, acceptedAt: null },
+            data: { acceptedAt: new Date() }
+          });
+          if (claimed.count === 0) throw fastify.httpErrors.conflict('Invite already accepted');
+
+          await transaction.companyMembership.create({
+            data: { companyId: invite.companyId, userId: user.sub, role: invite.role }
+          });
         })
-      ]);
+        .catch((error: unknown) => {
+          if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+            throw fastify.httpErrors.conflict('Already a member of this company');
+          }
+          throw error;
+        });
 
       fastify.log.info({ companyId: invite.companyId, userId: user.sub }, 'Invite accepted');
 
