@@ -6,7 +6,6 @@ import { householdGoalErrorMessage } from './household-goal-errors';
 import { householdInvestmentErrorMessage, householdReportErrorMessage } from './household-financial-errors';
 import type {
   AuthUser,
-  BackupRunStatus,
   BudgetEnvelope,
   Commitment,
   Company,
@@ -44,7 +43,6 @@ import type {
 
 export type {
   AuthUser,
-  BackupRunStatus,
   Company,
   CompanyKsefEnvironment,
   CompanyKsefSettings,
@@ -217,10 +215,6 @@ export async function getIncomingInvoice(companyId: string, id: string, environm
   return apiFetch(`/companies/${companyId}/incoming/${id}`, {
     headers: { [KSEF_ENVIRONMENT_HEADER_NAME]: environment },
   });
-}
-
-export async function getBackupStatus(): Promise<{ gdrive: BackupRunStatus | null; icloud: BackupRunStatus | null }> {
-  return apiFetch('/backup/status');
 }
 
 export async function getCompanyBackupPolicy(companyId: string): Promise<CompanyBackupSettings> {

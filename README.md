@@ -405,7 +405,7 @@ This repository now includes a dedicated one-shot Docker Compose service named `
 
 It runs only as its own manual or externally scheduled job. Starting Docker Compose does not trigger it, and `POST /companies/:companyId/backup-policy/run` does not trigger it. To create PostgreSQL backups, run `docker compose --profile backup run --rm backup-postgres` or schedule that command externally.
 
-- API still runs daily iCloud backup cron and hourly KSeF retry cron.
+- API still runs daily iCloud backup cron and hourly KSeF retry cron. The platform iCloud backup runs only via this cron; there is no HTTP route to trigger it or to read platform-wide backup status (use `GET /companies/:companyId/backup-status` per company).
 - PostgreSQL artifacts are written to `./backups/postgresql` (not `./storage`).
 - In Docker Compose runtime, the API mounts `./backups/postgresql` read-only and reads freshness from `POSTGRESQL_BACKUP_ARTIFACTS_PATH=/app/backups/postgresql`.
 - `BACKUP_DESTINATION_ROOT` is the canonical remote backup root for company Google Drive file backups and for PostgreSQL remote publishing only when you explicitly set it.

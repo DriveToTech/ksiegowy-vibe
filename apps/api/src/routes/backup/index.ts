@@ -6,7 +6,6 @@ import {
   exchangeCodeAndStore,
   GDriveBackupProvider,
 } from '../../services/backup/gdrive.js';
-import { ICloudBackupProvider } from '../../services/backup/icloud.js';
 
 interface CompanyIdQuery { companyId: string }
 interface CallbackQuery { code: string; state: string }
@@ -204,84 +203,6 @@ export const backupRoutes: FastifyPluginAsync = async (fastify): Promise<void> =
 
       fastify.log.info({ companyId, filesCount: result.filesCount }, 'Google Drive backup completed');
       return reply.code(200).send({ filesCount: result.filesCount, bytesTotal: result.bytesTotal });
-    }
-  );
-
-  /**
-   * POST /backup/icloud/run
-   * Triggers an iCloud backup (copies/syncs entire storage folder).
-   */
-  fastify.post(
-    '/backup/icloud/run',
-    { onRequest: [fastify.authenticate] },
-    async (_request, reply) => {
-      const provider = new ICloudBackupProvider();
-      if (!provider.isEnabled()) {
-        throw fastify.httpErrors.badRequest('iCloud backup is not configured (set ICLOUD_BACKUP_PATH or ICLOUD_RCLONE_REMOTE)');
-      }
-
-      const startedAt = new Date();
-
-      const result = await provider.run(fastify.prisma, storageBase).catch((err: unknown) => ({
-        provider: 'icloud',
-        filesCount: 0,
-        bytesTotal: 0,
-        error: err instanceof Error ? err.message : String(err),
-      }));
-
-      await fastify.prisma.backupRun.create({
-        data: {
-          provider: 'icloud',
-          triggerSource: 'manual_platform',
-          status: result.error ? 'error' : 'success',
-          filesCount: result.filesCount,
-          bytesTotal: result.bytesTotal,
-          errorMessage: result.error ?? null,
-          startedAt,
-          finishedAt: new Date(),
-        },
-      });
-
-      if (result.error) {
-        fastify.log.error({ err: result.error }, 'iCloud backup failed');
-        throw fastify.httpErrors.badGateway(`Backup failed: ${result.error}`);
-      }
-
-      return reply.code(200).send({ filesCount: result.filesCount, bytesTotal: result.bytesTotal });
-    }
-  );
-
-  /**
-   * GET /backup/status
-   * Returns the last backup run result per provider.
-   */
-  fastify.get(
-    '/backup/status',
-    { onRequest: [fastify.authenticate] },
-    async () => {
-      const providers = ['gdrive', 'icloud'];
-      const results = await Promise.all(
-        providers.map((provider) =>
-          fastify.prisma.backupRun.findFirst({
-            where: { provider },
-            orderBy: { createdAt: 'desc' },
-            select: { provider: true, status: true, filesCount: true, bytesTotal: true, errorMessage: true, startedAt: true, finishedAt: true },
-          })
-        )
-      );
-
-      return {
-        gdrive: results[0] ? {
-          ...results[0],
-          startedAt: results[0].startedAt.toISOString(),
-          finishedAt: results[0].finishedAt ? results[0].finishedAt.toISOString() : null,
-        } : null,
-        icloud: results[1] ? {
-          ...results[1],
-          startedAt: results[1].startedAt.toISOString(),
-          finishedAt: results[1].finishedAt ? results[1].finishedAt.toISOString() : null,
-        } : null,
-      };
     }
   );
 };

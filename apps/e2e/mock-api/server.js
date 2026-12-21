@@ -1974,22 +1974,6 @@ const server = http.createServer((req, res) => {
     });
   }
 
-  if (url === '/backup/status' && method === 'GET') {
-    if (!authToken) return respond(req, res, 401, { error: 'Unauthorized' });
-    return respond(req, res, 200, {
-      gdrive: {
-        provider: 'google-drive',
-        status: 'success',
-        filesCount: 12,
-        bytesTotal: '245760',
-        errorMessage: null,
-        startedAt: demoTimestamp(0, 30, 2),
-        finishedAt: demoTimestamp(0, 30, 2),
-      },
-      icloud: null,
-    });
-  }
-
   // ─── Household (personal mode) routes ───────────────────────────────────
 
   if (url === '/households' && method === 'GET') {

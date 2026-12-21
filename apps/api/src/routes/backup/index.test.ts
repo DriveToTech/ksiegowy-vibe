@@ -133,4 +133,18 @@ describe('Google Drive backup routes', () => {
       await app.close();
     });
   });
+
+  describe('removed platform-wide routes', () => {
+    it('returns 404 for POST /backup/icloud/run and GET /backup/status', async () => {
+      const app = await buildApp({ logger: false, prismaClient: prisma, householdDatabaseClient: {} as never, authConfig: baseAuthConfig });
+      const cookies = { auth_token: signAccessToken(app, { sub: 'test-user-id', email: 'test-user@example.invalid', name: 'Test User' }) };
+
+      const icloudRunResponse = await app.inject({ method: 'POST', url: '/backup/icloud/run', cookies, headers: { origin: 'http://localhost:3000' } });
+      const statusResponse = await app.inject({ method: 'GET', url: '/backup/status', cookies });
+
+      expect(icloudRunResponse.statusCode).toBe(404);
+      expect(statusResponse.statusCode).toBe(404);
+      await app.close();
+    });
+  });
 });
