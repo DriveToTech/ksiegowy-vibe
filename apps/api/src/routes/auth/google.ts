@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import { listHouseholdsForUser } from '@ksiegowy/household-service';
-import type { AccessTokenPayload, AuthCompanyClaim, RefreshTokenPayload } from '../../lib/auth-config.js';
+import type { AccessTokenPayload, RefreshTokenPayload } from '../../lib/auth-config.js';
 
 type AppPrisma = FastifyInstance['prisma'];
-type MembershipRole = AuthCompanyClaim['role'];
+type MembershipRole = 'ADMIN' | 'ACCOUNTANT' | 'VIEWER';
+interface SessionCompany { id: string; role: MembershipRole }
 
 const googleOAuthUnavailableSchema = {
   type: 'object',
@@ -146,9 +147,9 @@ const buildGoogleUnavailablePayload = (missingEnv: readonly string[]) => ({
   missingEnv: [...missingEnv]
 });
 
-const toAuthCompanyClaims = (
+const toSessionCompanies = (
   memberships: Array<{ companyId: string; role: MembershipRole }>
-): AuthCompanyClaim[] => {
+): SessionCompany[] => {
   return memberships.map((membership) => ({
     id: membership.companyId,
     role: membership.role
@@ -157,13 +158,11 @@ const toAuthCompanyClaims = (
 
 const toAccessTokenPayload = (session: {
   user: { id: string; email: string; name: string | null; avatarUrl: string | null };
-  companies: AuthCompanyClaim[];
 }): AccessTokenPayload => {
   return {
     sub: session.user.id,
     email: session.user.email,
-    ...(session.user.name ? { name: session.user.name } : {}),
-    companies: session.companies
+    ...(session.user.name ? { name: session.user.name } : {})
   };
 };
 
@@ -183,7 +182,7 @@ const loadUserSession = async (
   userId: string
 ): Promise<{
   user: { id: string; email: string; name: string | null; avatarUrl: string | null };
-  companies: AuthCompanyClaim[];
+  companies: SessionCompany[];
 }> => {
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -208,7 +207,7 @@ const loadUserSession = async (
       name: user.name,
       avatarUrl: user.avatarUrl
     },
-    companies: toAuthCompanyClaims(user.memberships)
+    companies: toSessionCompanies(user.memberships)
   };
 };
 
@@ -217,7 +216,7 @@ const upsertUserFromGoogleProfile = async (
   profile: z.infer<typeof googleProfileSchema>
 ): Promise<{
   user: { id: string; email: string; name: string | null; avatarUrl: string | null };
-  companies: AuthCompanyClaim[];
+  companies: SessionCompany[];
 }> => {
   const userData = {
     email: profile.email,
@@ -285,7 +284,7 @@ const upsertUserFromGoogleProfile = async (
       name: user.name,
       avatarUrl: user.avatarUrl
     },
-    companies: toAuthCompanyClaims(memberships)
+    companies: toSessionCompanies(memberships)
   };
 };
 
