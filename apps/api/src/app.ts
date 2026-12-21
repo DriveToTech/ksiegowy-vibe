@@ -41,6 +41,7 @@ import { goalsRoutes } from './routes/household/goals.routes.js';
 import { investmentsRoutes } from './routes/household/investments.routes.js';
 import { reportsRoutes as householdReportsRoutes } from './routes/household/reports.routes.js';
 import { mutationOriginGuardPlugin } from './plugins/mutation-origin-guard.js';
+import { companyMembershipPlugin } from './plugins/company-membership.js';
 
 export interface BuildAppOptions {
   logger?: boolean | { level: string; stream: NodeJS.WritableStream };
@@ -66,6 +67,7 @@ export const buildApp = async (options: BuildAppOptions = {}): Promise<FastifyIn
   await app.register(householdDatabasePlugin, householdDatabasePluginOptions);
   await app.register(authPlugin, { config: authConfig });
   await app.register(mutationOriginGuardPlugin);
+  await app.register(companyMembershipPlugin);
   // ponytail: in-memory store, per instance (the same ceiling as the company registry limiter). Redis store if the instance count grows.
   // global is false: only routes that set config.rateLimit are limited. preHandler runs after authenticate, so request.user is set.
   await app.register(rateLimit, {
