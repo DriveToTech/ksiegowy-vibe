@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import type { FastifyPluginAsync } from 'fastify';
 import type { AccessTokenPayload } from '../lib/auth-config.js';
 
@@ -56,19 +57,52 @@ interface InviteTokenParams { token: string }
 
 export const membersRoutes: FastifyPluginAsync = async (fastify): Promise<void> => {
   /**
+   * Runs a membership change while guaranteeing at least one ADMIN remains in the company.
+   * Serializable isolation: two concurrent demotions of the last two admins cannot both commit
+   * (the loser fails with a serialization error and gets 409).
+   */
+  const changeMembershipKeepingAdministrator = async <Result>(
+    companyId: string,
+    userId: string,
+    nextRole: PatchMemberBody['role'] | null,
+    applyChange: (transaction: Prisma.TransactionClient) => Promise<Result>
+  ): Promise<Result> => {
+    return fastify.prisma
+      .$transaction(
+        async (transaction) => {
+          const target = await transaction.companyMembership.findUnique({
+            where: { companyId_userId: { companyId, userId } }
+          });
+          if (!target) throw fastify.httpErrors.notFound('Member not found');
+
+          if (target.role === 'ADMIN' && nextRole !== 'ADMIN') {
+            const administratorCount = await transaction.companyMembership.count({ where: { companyId, role: 'ADMIN' } });
+            if (administratorCount <= 1) {
+              throw fastify.httpErrors.conflict('Cannot remove or demote the last ADMIN of the company');
+            }
+          }
+
+          return applyChange(transaction);
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+      )
+      .catch((error: unknown) => {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
+          throw fastify.httpErrors.conflict('Concurrent membership change, retry the request');
+        }
+        throw error;
+      });
+  };
+
+  /**
    * GET /companies/:companyId/members
    * Lists all members of the company with their user info and role.
    */
   fastify.get<{ Params: CompanyParams }>(
     '/companies/:companyId/members',
-    { onRequest: [fastify.authenticate] },
+    { onRequest: [fastify.authenticate], preHandler: [fastify.requireCompanyRole('VIEWER')] },
     async (request) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId } = request.params;
-
-      if (!user.companies.find((c) => c.id === companyId)) {
-        throw fastify.httpErrors.forbidden('Access denied');
-      }
 
       const memberships = await fastify.prisma.companyMembership.findMany({
         where: { companyId },
@@ -93,27 +127,22 @@ export const membersRoutes: FastifyPluginAsync = async (fastify): Promise<void> 
     '/companies/:companyId/members/:userId',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('ADMIN')],
       schema: { params: memberParamsSchema, body: patchMemberBodySchema }
     },
     async (request) => {
       const user = request.user as AccessTokenPayload;
       const { companyId, userId } = request.params;
 
-      const myMembership = user.companies.find((c) => c.id === companyId);
-      if (!myMembership) throw fastify.httpErrors.forbidden('Access denied');
-      if (myMembership.role !== 'ADMIN') throw fastify.httpErrors.forbidden('Only ADMINs can change roles');
       if (userId === user.sub) throw fastify.httpErrors.badRequest('Cannot change your own role');
 
-      const membership = await fastify.prisma.companyMembership.findUnique({
-        where: { companyId_userId: { companyId, userId } }
-      });
-      if (!membership) throw fastify.httpErrors.notFound('Member not found');
-
-      const updated = await fastify.prisma.companyMembership.update({
-        where: { companyId_userId: { companyId, userId } },
-        data: { role: request.body.role },
-        include: { user: { select: { id: true, email: true, name: true, avatarUrl: true } } }
-      });
+      const updated = await changeMembershipKeepingAdministrator(companyId, userId, request.body.role, (transaction) =>
+        transaction.companyMembership.update({
+          where: { companyId_userId: { companyId, userId } },
+          data: { role: request.body.role },
+          include: { user: { select: { id: true, email: true, name: true, avatarUrl: true } } }
+        })
+      );
 
       return {
         userId: updated.userId,
@@ -132,25 +161,18 @@ export const membersRoutes: FastifyPluginAsync = async (fastify): Promise<void> 
     '/companies/:companyId/members/:userId',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('ADMIN')],
       schema: { params: memberParamsSchema }
     },
     async (request, reply) => {
       const user = request.user as AccessTokenPayload;
       const { companyId, userId } = request.params;
 
-      const myMembership = user.companies.find((c) => c.id === companyId);
-      if (!myMembership) throw fastify.httpErrors.forbidden('Access denied');
-      if (myMembership.role !== 'ADMIN') throw fastify.httpErrors.forbidden('Only ADMINs can remove members');
       if (userId === user.sub) throw fastify.httpErrors.badRequest('Cannot remove yourself from the company');
 
-      const membership = await fastify.prisma.companyMembership.findUnique({
-        where: { companyId_userId: { companyId, userId } }
-      });
-      if (!membership) throw fastify.httpErrors.notFound('Member not found');
-
-      await fastify.prisma.companyMembership.delete({
-        where: { companyId_userId: { companyId, userId } }
-      });
+      await changeMembershipKeepingAdministrator(companyId, userId, null, (transaction) =>
+        transaction.companyMembership.delete({ where: { companyId_userId: { companyId, userId } } })
+      );
 
       return reply.code(204).send();
     }
@@ -165,16 +187,12 @@ export const membersRoutes: FastifyPluginAsync = async (fastify): Promise<void> 
     '/companies/:companyId/invites',
     {
       onRequest: [fastify.authenticate],
+      preHandler: [fastify.requireCompanyRole('ADMIN')],
       schema: { params: companyParamsSchema, body: createInviteBodySchema }
     },
     async (request, reply) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId } = request.params;
       const { email, role = 'VIEWER' } = request.body;
-
-      const myMembership = user.companies.find((c) => c.id === companyId);
-      if (!myMembership) throw fastify.httpErrors.forbidden('Access denied');
-      if (myMembership.role !== 'ADMIN') throw fastify.httpErrors.forbidden('Only ADMINs can invite members');
 
       // Prevent inviting existing members
       const existingUser = await fastify.prisma.user.findUnique({ where: { email } });
@@ -261,14 +279,9 @@ export const membersRoutes: FastifyPluginAsync = async (fastify): Promise<void> 
    */
   fastify.get<{ Params: CompanyParams }>(
     '/companies/:companyId/invites',
-    { onRequest: [fastify.authenticate] },
+    { onRequest: [fastify.authenticate], preHandler: [fastify.requireCompanyRole('ADMIN')] },
     async (request) => {
-      const user = request.user as AccessTokenPayload;
       const { companyId } = request.params;
-
-      const myMembership = user.companies.find((c) => c.id === companyId);
-      if (!myMembership) throw fastify.httpErrors.forbidden('Access denied');
-      if (myMembership.role !== 'ADMIN') throw fastify.httpErrors.forbidden('Only ADMINs can list invites');
 
       const invites = await fastify.prisma.userInvite.findMany({
         where: { companyId, acceptedAt: null, expiresAt: { gt: new Date() } },
