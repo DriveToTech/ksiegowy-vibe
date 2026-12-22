@@ -1133,7 +1133,7 @@ Household (personal-mode budgeting) is deliberately isolated from the business/b
 
 ### User identity without a cross-database relation
 
-`HouseholdMembership.userId` is a plain `String`, validated at the application layer against the authenticated session (JWT `sub`) — Prisma cannot declare a relation to a model (`User`) that doesn't exist in this schema. The display-name/email gap this creates is solved by an **identity snapshot** on `HouseholdMembership` (`userEmail`, `displayName`), written at invite/join time and refreshed on that member's own next authenticated request — not by syncing the `User` table, which would need real replication machinery to guard a table with two to five rows per household.
+`HouseholdMembership.userId` is a plain `String`, validated at the application layer against the authenticated session (JWT `sub`) — Prisma cannot declare a relation to a model (`User`) that doesn't exist in this schema. The display-name/email gap this creates is solved by an **identity snapshot** on `HouseholdMembership` (`userEmail`, `displayName`), written at invite/join time and refreshed on that member's own next authenticated request, only when it differs from the session — not by syncing the `User` table, which would need real replication machinery to guard a table with two to five rows per household.
 
 ### Private-account visibility
 
