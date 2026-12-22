@@ -76,7 +76,7 @@ const main = async (): Promise<void> => {
   const client = createKsefClient({ environment });
   const environmentDetails = client.getEnvironmentDetails();
   const payload = client.buildInvoicePayload({ xml: invoice.xml });
-  const preflight = preflightInvoiceXml(invoice.xml);
+  const preflight = await preflightInvoiceXml(invoice.xml);
   const sessionTokenPlan = getSessionTokenPlan(process.env.KSEF_SESSION_TOKEN);
 
   console.info(`XML source: ${invoice.sourceLabel}`);

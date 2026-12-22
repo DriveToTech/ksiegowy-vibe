@@ -456,7 +456,7 @@ const FIXTURE_CONTRACTORS = [
 ### Submission flow (per invoice)
 
 1. `buildFa3Xml(invoiceData)` — seller = fixture contractor, buyer = Trysoft
-2. `validateFa3XmlAgainstXsd(xml)` — abort script if invalid (contract error before any network call)
+2. `await validateFa3XmlAgainstXsd(xml)` (async, runs `xmllint` without blocking the event loop; fails closed with `valid: false` when `xmllint` is missing, times out after 30s or cannot be spawned) — abort script if invalid (contract error before any network call)
 3. If `--dry-run`: print XML summary, skip steps 4–5
 4. Authenticate: `client.initAuthSession({ ksefToken, nip: contractorNip })`
 5. `client.submitInvoice({ accessToken, xml })`

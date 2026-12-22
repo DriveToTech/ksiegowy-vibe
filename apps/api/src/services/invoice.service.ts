@@ -542,7 +542,7 @@ export const issueInvoice = async (
   });
 
   const xmlString = buildFa3Xml(invoiceData);
-  const validationResult = validateFa3XmlAgainstXsd(xmlString);
+  const validationResult = await validateFa3XmlAgainstXsd(xmlString);
   if (!validationResult.valid) {
     throw new Error(`FA(3) XML validation failed: ${validationResult.errors.join('; ')}`);
   }
