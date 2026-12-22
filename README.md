@@ -707,7 +707,7 @@ Set `DATABASE_URL` for Business and `HOUSEHOLD_DATABASE_URL` for Household. See 
 
 ### Package test convention
 
-Every package under `packages/` (`shared-utils`, `fa3-xml`, `pdf-templates`, `ksef-client`) runs tests with Vitest and the same layout:
+The following packages (`shared-utils`, `fa3-xml`, `pdf-templates`, `ksef-client`) run tests with Vitest and the same layout:
 
 - `vitest.config.ts` includes only `src/**/*.test.ts`, so compiled `dist/` output is never executed as tests.
 - `tsconfig.json` excludes `src/**/*.test.ts`, so `build` never emits test files to `dist/`.
