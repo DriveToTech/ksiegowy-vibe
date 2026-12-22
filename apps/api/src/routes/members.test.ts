@@ -2,27 +2,8 @@ import { Prisma, type CompanyMembership, type PrismaClient } from '@prisma/clien
 import { Builder } from 'builder-pattern';
 import { describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../app.js';
-import type { BuildAppOptions } from '../app.js';
-import type { AccessTokenPayload, AuthConfig } from '../lib/auth-config.js';
-
-const householdDatabase = {
-  $disconnect: vi.fn(async () => undefined)
-} as unknown as NonNullable<BuildAppOptions['householdDatabaseClient']>;
-
-const authConfig: AuthConfig = {
-  nodeEnv: 'test',
-  jwt: { accessSecret: 'test-access-secret', refreshSecret: 'test-refresh-secret', accessTtl: '15m', refreshTtl: '30d' },
-  cookies: {
-    accessTokenName: 'auth_token',
-    refreshTokenName: 'refresh_token',
-    accessMaxAgeSeconds: 900,
-    refreshMaxAgeSeconds: 2592000,
-    secure: false,
-    sameSite: 'lax',
-    path: '/'
-  },
-  google: { enabled: false, missingEnv: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REDIRECT_URI'], providedEnv: [] }
-};
+import type { AccessTokenPayload } from '../lib/auth-config.js';
+import { authConfig, householdDatabase } from './tenant-isolation-fixtures.js';
 
 const buildMembership = (role: CompanyMembership['role'], userId = 'admin-1') =>
   Builder<CompanyMembership>().companyId('company-1').userId(userId).role(role).createdAt(new Date('2026-01-01T00:00:00.000Z')).build();
@@ -290,13 +271,13 @@ describe('GET /companies/:companyId/members', () => {
   it('returns 401 without a token and does not read memberships', async () => {
     const findUnique = vi.fn();
     const prisma = { companyMembership: { findUnique } } as unknown as PrismaClient;
-    const app = await buildApp({ logger: false, prismaClient: prisma, householdDatabaseClient: householdDatabase, authConfig });
+    const application = await buildApp({ logger: false, prismaClient: prisma, householdDatabaseClient: householdDatabase, authConfig });
 
-    const response = await app.inject({ method: 'GET', url: '/companies/company-1/members' });
+    const response = await application.inject({ method: 'GET', url: '/companies/company-1/members' });
 
     expect(response.statusCode).toBe(401);
     expect(findUnique).not.toHaveBeenCalled();
-    await app.close();
+    await application.close();
   });
 
   it('lists members of the company for a VIEWER with the full payload', async () => {
@@ -307,9 +288,9 @@ describe('GET /companies/:companyId/members', () => {
       }
     ]);
     const prisma = { companyMembership: { findUnique: vi.fn(async () => buildMembership('VIEWER')), findMany } } as unknown as PrismaClient;
-    const app = await buildApp({ logger: false, prismaClient: prisma, householdDatabaseClient: householdDatabase, authConfig });
+    const application = await buildApp({ logger: false, prismaClient: prisma, householdDatabaseClient: householdDatabase, authConfig });
 
-    const response = await app.inject({ method: 'GET', url: '/companies/company-1/members', cookies: { auth_token: signAccessToken(app, tokenPayload) } });
+    const response = await application.inject({ method: 'GET', url: '/companies/company-1/members', cookies: { auth_token: signAccessToken(application, tokenPayload) } });
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual([
@@ -325,7 +306,7 @@ describe('GET /companies/:companyId/members', () => {
       include: { user: { select: { id: true, email: true, name: true, avatarUrl: true } } },
       orderBy: { createdAt: 'asc' }
     });
-    await app.close();
+    await application.close();
   });
 });
 
@@ -338,22 +319,39 @@ describe('member mutations by roles below ADMIN', () => {
       userInvite: { create },
       $transaction: transaction
     } as unknown as PrismaClient;
-    const app = await buildApp({ logger: false, prismaClient: prisma, householdDatabaseClient: householdDatabase, authConfig });
-    return { app, transaction, create, cookies: { auth_token: signAccessToken(app, tokenPayload) } };
+    const application = await buildApp({ logger: false, prismaClient: prisma, householdDatabaseClient: householdDatabase, authConfig });
+    return { application, transaction, create, cookies: { auth_token: signAccessToken(application, tokenPayload) } };
   };
   const headers = { origin: 'http://localhost:3000' };
 
-  it('returns 403 and changes nothing for PATCH, DELETE and invite creation', async () => {
-    const { app, transaction, create, cookies } = await buildAccountantApp();
+  it('returns 403 and changes nothing for PATCH', async () => {
+    const { application, transaction, cookies } = await buildAccountantApp();
 
-    const patched = await app.inject({ method: 'PATCH', url: '/companies/company-1/members/admin-2', headers, cookies, payload: { role: 'ADMIN' } });
-    const deleted = await app.inject({ method: 'DELETE', url: '/companies/company-1/members/admin-2', headers, cookies });
-    const invited = await app.inject({ method: 'POST', url: '/companies/company-1/invites', headers, cookies, payload: { email: 'new@example.com' } });
+    const response = await application.inject({ method: 'PATCH', url: '/companies/company-1/members/admin-2', headers, cookies, payload: { role: 'ADMIN' } });
 
-    expect([patched.statusCode, deleted.statusCode, invited.statusCode]).toEqual([403, 403, 403]);
+    expect(response.statusCode).toBe(403);
     expect(transaction).not.toHaveBeenCalled();
+    await application.close();
+  });
+
+  it('returns 403 and changes nothing for DELETE', async () => {
+    const { application, transaction, cookies } = await buildAccountantApp();
+
+    const response = await application.inject({ method: 'DELETE', url: '/companies/company-1/members/admin-2', headers, cookies });
+
+    expect(response.statusCode).toBe(403);
+    expect(transaction).not.toHaveBeenCalled();
+    await application.close();
+  });
+
+  it('returns 403 and creates no invite for POST invites', async () => {
+    const { application, create, cookies } = await buildAccountantApp();
+
+    const response = await application.inject({ method: 'POST', url: '/companies/company-1/invites', headers, cookies, payload: { email: 'new@example.com' } });
+
+    expect(response.statusCode).toBe(403);
     expect(create).not.toHaveBeenCalled();
-    await app.close();
+    await application.close();
   });
 });
 
@@ -367,13 +365,13 @@ describe('POST /companies/:companyId/invites', () => {
       user: { findUnique: vi.fn(async () => null) },
       userInvite: { create }
     } as unknown as PrismaClient;
-    const app = await buildApp({ logger: false, prismaClient: prisma, householdDatabaseClient: householdDatabase, authConfig });
+    const application = await buildApp({ logger: false, prismaClient: prisma, householdDatabaseClient: householdDatabase, authConfig });
 
-    const response = await app.inject({
+    const response = await application.inject({
       method: 'POST',
       url: '/companies/company-1/invites',
       headers: { origin: 'http://localhost:3000' },
-      cookies: { auth_token: signAccessToken(app, tokenPayload) },
+      cookies: { auth_token: signAccessToken(application, tokenPayload) },
       payload: { email: 'new@example.com' }
     });
 
@@ -384,7 +382,7 @@ describe('POST /companies/:companyId/invites', () => {
     expect(create).toHaveBeenCalledWith({
       data: { companyId: 'company-1', email: 'new@example.com', role: 'VIEWER', token: expect.stringMatching(/^[0-9a-f]{64}$/), expiresAt: expect.any(Date) }
     });
-    await app.close();
+    await application.close();
   });
 });
 
@@ -392,16 +390,16 @@ describe('own membership protection', () => {
   it('rejects an admin changing their own role or removing themselves with 400', async () => {
     const transaction = vi.fn();
     const prisma = { companyMembership: { findUnique: vi.fn(async () => buildMembership('ADMIN')) }, $transaction: transaction } as unknown as PrismaClient;
-    const app = await buildApp({ logger: false, prismaClient: prisma, householdDatabaseClient: householdDatabase, authConfig });
+    const application = await buildApp({ logger: false, prismaClient: prisma, householdDatabaseClient: householdDatabase, authConfig });
     const headers = { origin: 'http://localhost:3000' };
-    const cookies = { auth_token: signAccessToken(app, tokenPayload) };
+    const cookies = { auth_token: signAccessToken(application, tokenPayload) };
 
-    const patched = await app.inject({ method: 'PATCH', url: '/companies/company-1/members/admin-1', headers, cookies, payload: { role: 'VIEWER' } });
-    const deleted = await app.inject({ method: 'DELETE', url: '/companies/company-1/members/admin-1', headers, cookies });
+    const patched = await application.inject({ method: 'PATCH', url: '/companies/company-1/members/admin-1', headers, cookies, payload: { role: 'VIEWER' } });
+    const deleted = await application.inject({ method: 'DELETE', url: '/companies/company-1/members/admin-1', headers, cookies });
 
     expect(patched.statusCode).toBe(400);
     expect(deleted.statusCode).toBe(400);
     expect(transaction).not.toHaveBeenCalled();
-    await app.close();
+    await application.close();
   });
 });

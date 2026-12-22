@@ -25,7 +25,7 @@ export const authConfig: AuthConfig = {
   google: { enabled: false, missingEnv: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REDIRECT_URI'], providedEnv: [] }
 };
 
-const householdDatabase = { $disconnect: vi.fn(async () => undefined) } as unknown as NonNullable<BuildAppOptions['householdDatabaseClient']>;
+export const householdDatabase = { $disconnect: vi.fn(async () => undefined) } as unknown as NonNullable<BuildAppOptions['householdDatabaseClient']>;
 
 export type TestApplication = Awaited<ReturnType<typeof buildApp>>;
 

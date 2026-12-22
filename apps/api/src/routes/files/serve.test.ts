@@ -28,6 +28,20 @@ describe('GET /files/:fileId', () => {
     await application.close();
   });
 
+  it('returns 404 and never reads bytes for a file owned by a company the user is not a member of', async () => {
+    const application = await buildTestApplication({
+      fileRecord: { findUnique: vi.fn(async () => ({ id: 'file-1', companyId: companyBId, invoice: null, incomingInvoice: null })) },
+      companyMembership: { findUnique: buildMembershipLookup('ADMIN') }
+    });
+
+    const response = await application.inject({ method: 'GET', url: '/files/file-1', cookies: { auth_token: signAccessToken(application) } });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json().message).toBe('File not found');
+    expect(readFile).not.toHaveBeenCalled();
+    await application.close();
+  });
+
   it('returns 404 and never reads bytes when the parent invoice belongs to another company', async () => {
     const application = await buildTestApplication({
       fileRecord: {

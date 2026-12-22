@@ -136,7 +136,19 @@ describe('GET /companies/:companyId/incoming', () => {
       limit: 20
     });
     expect(count).toHaveBeenCalledWith({ where: { companyId: companyAId, environment: 'TEST', status: 'OCR_DONE' } });
-    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { companyId: companyAId, environment: 'TEST', status: 'OCR_DONE' }, skip: 0, take: 20 }));
+    expect(findMany).toHaveBeenCalledWith({
+      where: { companyId: companyAId, environment: 'TEST', status: 'OCR_DONE' },
+      orderBy: [{ issueDate: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }],
+      skip: 0,
+      take: 20,
+      select: {
+        id: true, companyId: true, environment: true, contractorId: true, status: true,
+        sellerName: true, sellerNip: true, invoiceNumber: true,
+        issueDate: true, totalGross: true, currency: true, ocrError: true,
+        ksefReference: true, ksefEnvironment: true, createdAt: true, updatedAt: true,
+        contractor: { select: { id: true, name: true, nip: true } }
+      }
+    });
     await application.close();
   });
 });
