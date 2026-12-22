@@ -682,6 +682,8 @@ pnpm db:migrate:deploy   # Apply committed migrations without migrate-dev drift/
 pnpm db:seed       # Seed initial data
 ```
 
+Tenant isolation of company routes is covered by `fastify.inject` tests with mocked Prisma (`plugins/auth.test.ts`, `routes/files/serve.test.ts`, `routes/invoices/incoming.test.ts`, `routes/reports.test.ts`, `routes/service-templates.test.ts`, `routes/contractor-service-rates.routes.test.ts` and `routes/members.test.ts`, all under `apps/api/src`; shared setup in `apps/api/src/routes/tenant-isolation-fixtures.ts`): 401 without a valid token, 404 for another company's resources, 403 for `VIEWER` mutations.
+
 The Compose API listens on port 3001 inside the container. Use `API_HOST_PORT` to select the host port.
 
 If the API container reports a missing Household Prisma query engine, rebuild it with `docker compose up -d --build api`. The [Household database notes](docs/household-mode.md) describe the Alpine runtime targets.
