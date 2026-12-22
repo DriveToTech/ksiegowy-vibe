@@ -1002,7 +1002,7 @@ All household routes below require a valid JWT and a live `HouseholdMembership` 
 
 The platform supports full KSeF integration:
 
-- **FA(3) format** — XML generation and parsing validated against official XSDs (`@ksiegowy/fa3-xml`)
+- **FA(3) format** — XML generation and parsing validated against official XSDs (`@ksiegowy/fa3-xml`); `validateFa3XmlAgainstXsd()` is async (non-blocking `xmllint`, 30s timeout) and fails closed when `xmllint` is unavailable
 - **Invoice types** — VAT, KOR (corrections)
 - **Session management** — Token-based authentication with encryption at rest
 - **Outgoing flow** — Submit → poll status → store reference number

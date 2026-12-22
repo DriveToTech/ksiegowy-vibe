@@ -1,8 +1,9 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 import {
   FA3_VALIDATION_LIMITATIONS,
@@ -14,6 +15,9 @@ import {
 const SUPPORTED_P_12_VALUES = new Set(['23', '8', '5', '0 KR', 'zw', 'np I', 'oo']);
 const NIP_PATTERN = /^\d{10}$/;
 const AMOUNT_PATTERN = /^-?\d+(?:\.\d{1,2})?$/;
+const execFileAsync = promisify(execFile);
+const XMLLINT_TIMEOUT_MILLISECONDS = 30_000;
+const XMLLINT_MAX_OUTPUT_BYTES = 1024 * 1024;
 const MODULE_DIRECTORY = dirname(fileURLToPath(import.meta.url));
 
 const OFFICIAL_MF_FA3_XSD_PATH = resolve(MODULE_DIRECTORY, 'schema/mf/FA-3_v1-0E.xsd');
@@ -109,32 +113,40 @@ const getContractValidationErrors = (xml: string): string[] => {
   return errors;
 };
 
-const validateXmlAgainstXsdWithXmllint = (
+const validateXmlAgainstXsdWithXmllint = async (
   xml: string,
-  schemaPath: string
-): { valid: boolean; errors: string[] } => {
-  const tempDirectoryPath = mkdtempSync(resolve(tmpdir(), 'fa3-xml-validate-'));
+  schemaPath: string,
+  executableName: string
+): Promise<{ valid: boolean; errors: string[] }> => {
+  const tempDirectoryPath = await mkdtemp(resolve(tmpdir(), 'fa3-xml-validate-'));
   const xmlPath = resolve(tempDirectoryPath, 'document.xml');
 
-  writeFileSync(xmlPath, xml, 'utf8');
-
   try {
-    const result = spawnSync('xmllint', ['--noout', '--schema', schemaPath, xmlPath], {
-      encoding: 'utf8'
-    });
+    await writeFile(xmlPath, xml, 'utf8');
 
-    if (result.error !== undefined) {
-      return {
-        valid: false,
-        errors: [`Failed to execute xmllint: ${result.error.message}`]
-      };
-    }
+    const failure = await execFileAsync(executableName, ['--noout', '--schema', schemaPath, xmlPath], {
+      encoding: 'utf8',
+      timeout: XMLLINT_TIMEOUT_MILLISECONDS,
+      maxBuffer: XMLLINT_MAX_OUTPUT_BYTES
+    }).then(
+      () => undefined,
+      (error: NodeJS.ErrnoException & { stdout?: string; stderr?: string; killed?: boolean }) => error
+    );
 
-    if (result.status === 0) {
+    if (failure === undefined) {
       return { valid: true, errors: [] };
     }
 
-    const combinedOutput = `${result.stdout}\n${result.stderr}`;
+    // Spawn failure (ENOENT, EACCES), timeout kill or output overflow: no validation verdict, fail closed.
+    // A regular validation failure is a clean exit with a numeric status code.
+    if (typeof failure.code !== 'number') {
+      return {
+        valid: false,
+        errors: [`Failed to execute xmllint: ${failure.message}`]
+      };
+    }
+
+    const combinedOutput = `${failure.stdout ?? ''}\n${failure.stderr ?? ''}`;
     const lines = combinedOutput
       .split(/\r?\n/u)
       .map((line) => line.trim())
@@ -146,8 +158,13 @@ const validateXmlAgainstXsdWithXmllint = (
       valid: false,
       errors: lines.length > 0 ? lines : ['XSD validation failed with no detailed xmllint output']
     };
+  } catch (error) {
+    return {
+      valid: false,
+      errors: [`Failed to execute xmllint: ${(error as Error).message}`]
+    };
   } finally {
-    rmSync(tempDirectoryPath, { recursive: true, force: true });
+    await rm(tempDirectoryPath, { recursive: true, force: true });
   }
 };
 
@@ -165,7 +182,11 @@ export const validateFa3Xml = (xml: string): ValidationResult => {
   };
 };
 
-export const validateFa3XmlAgainstXsd = (xml: string, schemaPath?: string): ValidationResult => {
+export const validateFa3XmlAgainstXsd = async (
+  xml: string,
+  schemaPath?: string,
+  xmllintExecutableName = 'xmllint'
+): Promise<ValidationResult> => {
   const resolvedSchemaPath = schemaPath ?? OFFICIAL_MF_FA3_XSD_PATH;
 
   if (xml.trim().length === 0) {
@@ -179,7 +200,7 @@ export const validateFa3XmlAgainstXsd = (xml: string, schemaPath?: string): Vali
     };
   }
 
-  const xsdResult = validateXmlAgainstXsdWithXmllint(xml, resolvedSchemaPath);
+  const xsdResult = await validateXmlAgainstXsdWithXmllint(xml, resolvedSchemaPath, xmllintExecutableName);
 
   return {
     valid: xsdResult.valid,

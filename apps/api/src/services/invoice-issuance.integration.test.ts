@@ -11,7 +11,7 @@ vi.mock('@ksiegowy/pdf-templates', () => ({
 }));
 vi.mock('@ksiegowy/fa3-xml', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  validateFa3XmlAgainstXsd: vi.fn(() => ({ valid: true, errors: [] })),
+  validateFa3XmlAgainstXsd: vi.fn(async () => ({ valid: true, errors: [] })),
 }));
 
 import { createCompanyFixture, createIntegrationDatabase, removeCompanyFixtures, type CompanyFixture } from './integration/company-fixture.js';

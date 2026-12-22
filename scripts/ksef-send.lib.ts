@@ -190,8 +190,8 @@ export const loadInvoiceXml = async (source: InvoiceSourceCli): Promise<LoadedIn
   };
 };
 
-export const preflightInvoiceXml = (xml: string): InvoicePreflightResult => {
-  const validation = validateFa3XmlAgainstXsd(xml);
+export const preflightInvoiceXml = async (xml: string): Promise<InvoicePreflightResult> => {
+  const validation = await validateFa3XmlAgainstXsd(xml);
 
   return {
     validation,
