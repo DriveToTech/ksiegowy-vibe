@@ -404,7 +404,7 @@ flowchart LR
 | `test-unit` | Vitest unit tests for API and shared packages |
 | `build` | Full monorepo build (tsc + swc + Next.js) |
 | `container-build` | Docker image builds; API image runtime smoke test with Prisma, PostgreSQL, `/health`, and `/ready` |
-| `test-integration` | API integration tests against a live PostgreSQL 17 service container |
+| `test-integration` | `*.integration.test.ts` suites of the API and household service (`test:integration`, fail fast when the database URL is missing) plus the statement-import e2e spec, against a live PostgreSQL 17 service container |
 | `test-e2e` | Playwright end-to-end tests (chromium) |
 
 The `test-unit` job refreshes Ubuntu package metadata before installing
