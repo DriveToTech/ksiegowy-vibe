@@ -112,7 +112,7 @@ export function NativeDialog({
       tabIndex={-1}
       className={cn(
         placement === 'side'
-          ? 'mb-0 ml-auto mr-0 mt-0 h-dvh max-h-none w-full max-w-[400px] overflow-hidden rounded-l-[20px] rounded-r-none border border-r-0 border-outline-strong bg-surface-panel p-0 text-foreground'
+          ? 'mb-0 ml-auto mr-0 mt-0 h-dvh max-h-none w-full max-w-[400px] overflow-hidden rounded-l-[20px] rounded-r-none border border-r-0 border-outline-strong bg-surface-panel p-0 pb-[env(safe-area-inset-bottom)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] text-foreground'
           : 'm-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-card border border-outline-strong bg-surface-panel p-0 text-foreground',
         '[&::backdrop]:bg-scrim',
         sheet === 'mobile' && 'max-sm:mb-0 max-sm:mt-auto max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none max-sm:rounded-t-[26px]',
