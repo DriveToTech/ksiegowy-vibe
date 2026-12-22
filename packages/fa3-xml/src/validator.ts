@@ -118,10 +118,12 @@ const validateXmlAgainstXsdWithXmllint = async (
   schemaPath: string,
   executableName: string
 ): Promise<{ valid: boolean; errors: string[] }> => {
-  const tempDirectoryPath = await mkdtemp(resolve(tmpdir(), 'fa3-xml-validate-'));
-  const xmlPath = resolve(tempDirectoryPath, 'document.xml');
+  let tempDirectoryPath: string | undefined;
 
   try {
+    tempDirectoryPath = await mkdtemp(resolve(tmpdir(), 'fa3-xml-validate-'));
+    const xmlPath = resolve(tempDirectoryPath, 'document.xml');
+
     await writeFile(xmlPath, xml, 'utf8');
 
     const failure = await execFileAsync(executableName, ['--noout', '--schema', schemaPath, xmlPath], {
@@ -137,13 +139,14 @@ const validateXmlAgainstXsdWithXmllint = async (
       return { valid: true, errors: [] };
     }
 
-    // Spawn failure (ENOENT, EACCES), timeout kill or output overflow: no validation verdict, fail closed.
+    if (failure.killed === true) {
+      return { valid: false, errors: [`xmllint timed out after ${XMLLINT_TIMEOUT_MILLISECONDS} ms`] };
+    }
+
+    // Spawn failure (ENOENT, EACCES) or output overflow: no validation verdict, fail closed.
     // A regular validation failure is a clean exit with a numeric status code.
     if (typeof failure.code !== 'number') {
-      return {
-        valid: false,
-        errors: [`Failed to execute xmllint: ${failure.message}`]
-      };
+      return { valid: false, errors: [`Failed to execute xmllint: ${failure.message}`] };
     }
 
     const combinedOutput = `${failure.stdout ?? ''}\n${failure.stderr ?? ''}`;
@@ -159,12 +162,12 @@ const validateXmlAgainstXsdWithXmllint = async (
       errors: lines.length > 0 ? lines : ['XSD validation failed with no detailed xmllint output']
     };
   } catch (error) {
-    return {
-      valid: false,
-      errors: [`Failed to execute xmllint: ${(error as Error).message}`]
-    };
+    // Temp directory creation or file write failed: still fail closed, never reject.
+    return { valid: false, errors: [`Failed to execute xmllint: ${(error as Error).message}`] };
   } finally {
-    await rm(tempDirectoryPath, { recursive: true, force: true });
+    if (tempDirectoryPath !== undefined) {
+      await rm(tempDirectoryPath, { recursive: true, force: true });
+    }
   }
 };
 
@@ -182,6 +185,9 @@ export const validateFa3Xml = (xml: string): ValidationResult => {
   };
 };
 
+/**
+ * @param xmllintExecutableName test-only override of the xmllint executable; production callers must omit it.
+ */
 export const validateFa3XmlAgainstXsd = async (
   xml: string,
   schemaPath?: string,

@@ -97,6 +97,7 @@ describe('preflightInvoiceXml', () => {
     assert.equal(result.sendable, false);
     assert.equal(result.validation.valid, false);
     assert.equal(result.validation.validationMode, 'xsd');
+    assert.doesNotMatch(result.validation.errors.join('\n'), /Failed to execute xmllint/);
     assert.match(result.validation.errors.join('\n'), /No matching global declaration|Faktura/i);
   });
 });

@@ -295,6 +295,17 @@ describe('validateFa3XmlAgainstXsd()', () => {
     expect(result.errors[0]).toMatch(/^Failed to execute xmllint: .*ENOENT/);
   });
 
+  it('fails closed with a distinct error when xmllint exits without a validation verdict', async () => {
+    const xml = buildFa3Xml(canonicalFixture);
+    // `false` exits with status 1 and no output: a regular validation failure path
+    const result = await validateFa3XmlAgainstXsd(xml, undefined, 'false');
+
+    expect(result).toMatchObject({
+      valid: false,
+      errors: ['XSD validation failed with no detailed xmllint output']
+    });
+  });
+
   it('does not block the event loop while validation is pending', async () => {
     const xml = buildFa3Xml(canonicalFixture);
     let timerTicks = 0;
