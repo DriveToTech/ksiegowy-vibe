@@ -29,9 +29,9 @@ export const metadata: Metadata = {
   },
 };
 
-// Colors mirror --background in globals.css. The app theme is user-toggled (data-theme), so the
-// prefers-color-scheme media query only approximates the browser chrome tint for users whose
-// stored theme differs from their OS setting.
+// Colors mirror --background in globals.css. The app theme comes from localStorage and defaults to
+// light, so the prefers-color-scheme media query only approximates the browser chrome tint for
+// users whose app theme differs from their OS setting.
 export const viewport: Viewport = {
   viewportFit: 'cover',
   themeColor: [
@@ -45,7 +45,7 @@ export default function RootLayout({
 }: Readonly<{ children: ReactNode }>) {
   return (
     <html lang="pl" data-theme="light" suppressHydrationWarning>
-      <body className={`${sora.variable} ${ibmPlexMono.variable} app-frame flex h-dvh min-h-screen flex-col text-foreground antialiased`}>
+      <body className={`${sora.variable} ${ibmPlexMono.variable} app-frame flex h-dvh min-h-screen flex-col pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] text-foreground antialiased`}>
         <Script id="theme-bootstrap" strategy="beforeInteractive">
           {THEME_BOOTSTRAP_SCRIPT}
         </Script>
