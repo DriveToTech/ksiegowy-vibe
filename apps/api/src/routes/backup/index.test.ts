@@ -133,4 +133,28 @@ describe('Google Drive backup routes', () => {
       await app.close();
     });
   });
+
+  describe('POST /backup/icloud/run', () => {
+    it('returns 404 because the route was removed', async () => {
+      const app = await buildApp({ logger: false, prismaClient: prisma, householdDatabaseClient: {} as never, authConfig: baseAuthConfig });
+      const cookies = { auth_token: signAccessToken(app, { sub: 'test-user-id', email: 'test-user@example.invalid', name: 'Test User' }) };
+
+      const response = await app.inject({ method: 'POST', url: '/backup/icloud/run', cookies, headers: { origin: 'http://localhost:3000' } });
+
+      expect(response.statusCode).toBe(404);
+      await app.close();
+    });
+  });
+
+  describe('GET /backup/status', () => {
+    it('returns 404 because the route was removed', async () => {
+      const app = await buildApp({ logger: false, prismaClient: prisma, householdDatabaseClient: {} as never, authConfig: baseAuthConfig });
+      const cookies = { auth_token: signAccessToken(app, { sub: 'test-user-id', email: 'test-user@example.invalid', name: 'Test User' }) };
+
+      const response = await app.inject({ method: 'GET', url: '/backup/status', cookies });
+
+      expect(response.statusCode).toBe(404);
+      await app.close();
+    });
+  });
 });

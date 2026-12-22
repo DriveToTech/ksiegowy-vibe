@@ -337,16 +337,6 @@ export interface ContractorServiceRate {
   };
 }
 
-export interface BackupRunStatus {
-  provider: string;
-  status: string;
-  filesCount: number;
-  bytesTotal: string;
-  errorMessage: string | null;
-  startedAt: string;
-  finishedAt: string | null;
-}
-
 export type CompanyBackupScheduleMode = 'MANUAL' | 'DAILY' | 'WEEKLY';
 
 export interface CompanyGoogleDriveBackupConnection {
