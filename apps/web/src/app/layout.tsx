@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import Script from 'next/script';
 import { Sora, IBM_Plex_Mono } from 'next/font/google';
 import type { ReactNode } from 'react';
@@ -27,6 +27,17 @@ export const metadata: Metadata = {
   icons: {
     icon: [{ url: brandMark.src, type: 'image/svg+xml' }],
   },
+};
+
+// Colors mirror --background in globals.css. The app theme is user-toggled (data-theme), so the
+// prefers-color-scheme media query only approximates the browser chrome tint for users whose
+// stored theme differs from their OS setting.
+export const viewport: Viewport = {
+  viewportFit: 'cover',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#E4E8F4' },
+    { media: '(prefers-color-scheme: dark)', color: '#080A14' },
+  ],
 };
 
 export default function RootLayout({

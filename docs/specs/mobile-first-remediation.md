@@ -19,6 +19,12 @@
 - Direct PDF and source-file URLs carry the selected environment as a validated query parameter because browser navigations cannot attach the environment header.
 - KSeF credential status is safe to read for company members: only `hasToken` is returned, never the credential value. Missing status fails closed in action controls.
 
+## Implementation notes — viewport and safe areas (issue #57)
+
+- `apps/web/src/app/layout.tsx` exports `viewport` with `viewportFit: 'cover'` so `env(safe-area-inset-*)` resolves to real values on notched iPhones. Without it the bottom-navigation clearance in `DashboardShell`, `HouseholdShell`, `NativeDialog`, and `AdvisorComposer` evaluated to 0.
+- `themeColor` has a light and a dark entry (`#E4E8F4` and `#080A14`, the `--background` tokens). The app theme is user-toggled through `data-theme`, not only OS-driven, so the `prefers-color-scheme` media entries only match the browser chrome tint when the stored theme equals the OS setting.
+- Covered by `apps/web/src/app/layout.test.ts`. Manual device verification is tracked in section 8.
+
 ## 1. Required design constants
 
 These constants describe the contract. Implement them through the existing Aurora Solid CSS variables and Tailwind theme rather than creating a second runtime token system.
@@ -256,3 +262,4 @@ The implemented baseline is not production release sign-off. Complete and record
 - [ ] Exercise authorized live KSeF TEST and controlled PRODUCTION flows, including interrupted submission handling and manual reconciliation. No live KSeF or reconciliation result is claimed here.
 - [ ] Manually verify iOS Safari at the target widths, including software-keyboard focus/scroll behavior, safe-area insets, and bottom-navigation clearance.
 - [ ] Record the rollback decision: an application rollback does not undo a successful Prisma migration. Use a backward-compatible application release or forward migration; if schema or data is unsafe, restore to an isolated instance and cut over rather than resetting production.
+- [ ] TO BE VERIFIED MANUALLY on a notched iPhone (Safari, and home-screen web app if used): the bottom navigation and bottom sheets clear the home indicator, content is not clipped by the notch in landscape, and the browser chrome tint is acceptable in both themes. Not verified by automated tests or by the author of this change.
