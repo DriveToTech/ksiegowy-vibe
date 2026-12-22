@@ -59,6 +59,6 @@ export const buildHouseholdTestApplication = async () => {
     householdMembership: { findUnique: householdMembershipLookup, updateMany: vi.fn() },
     $disconnect: vi.fn(async () => undefined)
   } as unknown as NonNullable<BuildAppOptions['householdDatabaseClient']>;
-  const application = await buildApp({ logger: false, prismaClient: {} as PrismaClient, householdDatabaseClient, authConfig });
+  const application = await buildApp({ logger: false, prismaClient: {} as unknown as PrismaClient, householdDatabaseClient, authConfig });
   return { application, householdMembershipLookup };
 };

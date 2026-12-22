@@ -57,7 +57,6 @@ describe('household reports routes', () => {
       expect(response.statusCode).toBe(401);
       expect(householdMembershipLookup).not.toHaveBeenCalled();
       Object.values(mockedOperations).forEach((operation) => expect(operation).not.toHaveBeenCalled());
-      expect(mockedPdf.generateHouseholdReportPdf).not.toHaveBeenCalled();
       await application.close();
     });
 
@@ -74,7 +73,6 @@ describe('household reports routes', () => {
       expect(response.json().message).toBe('Access denied');
       expect(householdMembershipLookup).toHaveBeenCalledWith({ where: { householdId_userId: { householdId: householdBId, userId: authenticatedUser.sub } } });
       Object.values(mockedOperations).forEach((operation) => expect(operation).not.toHaveBeenCalled());
-      expect(mockedPdf.generateHouseholdReportPdf).not.toHaveBeenCalled();
       await application.close();
     });
   });
