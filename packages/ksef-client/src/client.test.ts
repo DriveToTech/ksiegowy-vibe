@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+
+import { test } from 'vitest';
 
 import { KSEF_BASE_URLS, createKsefClient } from './client.js';
 import { KsefClientError } from './types.js';
