@@ -244,6 +244,16 @@ jobs:
       - name: Build packages for the real API
         run: pnpm --filter @ksiegowy/api^... build
 
+      - name: Run household integration tests against PostgreSQL
+        run: pnpm --filter @ksiegowy/household-service test:integration
+        env:
+          HOUSEHOLD_INTEGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ksiegowy_household_test?connection_limit=5
+
+      - name: Run API integration tests against PostgreSQL
+        run: pnpm --filter @ksiegowy/api test:integration
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ksiegowy_test?connection_limit=10
+
       - name: Install PDF extraction and browser dependencies
         run: |
           sudo apt-get update

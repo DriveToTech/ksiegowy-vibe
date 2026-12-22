@@ -9,6 +9,7 @@
     "build": "prisma generate --schema prisma/schema.prisma && tsc -p tsconfig.json && mkdir -p dist/generated && cp -R src/generated/. dist/generated/",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:watch": "vitest",
     "lint": "eslint .",
     "prisma:generate": "prisma generate --schema prisma/schema.prisma",

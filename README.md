@@ -711,6 +711,42 @@ Set `DATABASE_URL` for Business and `HOUSEHOLD_DATABASE_URL` for Household. See 
 pnpm --filter @ksiegowy/api test -- src/services/<filename>.test.ts
 ```
 
+### Integration tests (real PostgreSQL)
+
+Unit tests (`pnpm test`) mock Prisma and need no database. Files named `*.integration.test.ts` are excluded from `pnpm test` and run only through `test:integration` against a real PostgreSQL, so row locks (`SELECT ... FOR UPDATE`), unique constraints and transactions are actually exercised.
+
+```mermaid
+flowchart LR
+    subgraph unit["pnpm test (no database)"]
+        unitTest["*.test.ts"] --> mockedPrisma["Mocked Prisma and transactions"]
+    end
+    subgraph integration["pnpm test:integration"]
+        integrationTest["*.integration.test.ts"] --> realPrisma["Prisma client"] --> postgres[("PostgreSQL 17")]
+    end
+```
+
+Covered today: invoice numbering under concurrency, issuance (`ISSUING` to `ISSUED`, stale recovery), KSeF incoming upsert (repeated and concurrent runs), household goal tenancy foreign keys. Each test creates its own company/household with unique ids and removes only its own rows; the database is never truncated.
+
+Local run (host port 5432 is the compose default; adjust if you changed `POSTGRES_HOST_PORT`):
+
+```bash
+docker compose up -d postgres
+docker compose exec postgres psql -U ksiegowy -d ksiegowy_dev -c 'CREATE DATABASE ksiegowy_test' -c 'CREATE DATABASE ksiegowy_household_test'
+
+export DATABASE_URL='postgresql://ksiegowy:devpassword@localhost:5432/ksiegowy_test?connection_limit=10'
+export HOUSEHOLD_INTEGRATION_DATABASE_URL=postgresql://ksiegowy:devpassword@localhost:5432/ksiegowy_household_test
+
+pnpm --filter "./packages/*" build
+pnpm --filter @ksiegowy/api prisma:generate
+pnpm --filter @ksiegowy/api exec prisma migrate deploy --schema prisma/schema.prisma
+HOUSEHOLD_DATABASE_URL=$HOUSEHOLD_INTEGRATION_DATABASE_URL pnpm --filter @ksiegowy/household-service exec prisma migrate deploy --schema prisma/schema.prisma
+
+pnpm --filter @ksiegowy/api test:integration
+pnpm --filter @ksiegowy/household-service test:integration
+```
+
+Both integration configs fail immediately when their environment variable is missing, or when the database name does not end with `_test`, so a suite can never be silently skipped or run against a development database. `connection_limit=10` lets the concurrency tests truly overlap (the test client adds it when absent). CI runs the same commands in the `test-integration` job.
+
 ## E2E Tests (Playwright)
 
 End-to-end tests live in `apps/e2e/` and cover authentication, navigation, contractors, invoices, and household Phase 1 flows.
