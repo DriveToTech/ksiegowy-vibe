@@ -252,7 +252,7 @@ jobs:
       - name: Run API integration tests against PostgreSQL
         run: pnpm --filter @ksiegowy/api test:integration
         env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ksiegowy_test
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ksiegowy_test?connection_limit=10
 
       - name: Install PDF extraction and browser dependencies
         run: |

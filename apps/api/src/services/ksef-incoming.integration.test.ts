@@ -1,25 +1,22 @@
 import type { PrismaClient } from '@prisma/client';
-import type * as KsefClient from '@ksiegowy/ksef-client';
 import type { FastifyBaseLogger } from 'fastify';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-const queryIncomingInvoices = vi.fn();
-const fetchInvoiceXml = vi.fn();
-
 // Only the KSeF network edge is replaced; parsing and persistence run for real.
 vi.mock('@ksiegowy/ksef-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof KsefClient>()),
-  createKsefClient: vi.fn(() => ({ queryIncomingInvoices, fetchInvoiceXml })),
+  ...(await importOriginal<Record<string, unknown>>()),
+  createKsefClient: vi.fn(),
 }));
 vi.mock('./ksef.service.js', () => ({
   getOrCreateKsefSession: vi.fn(async () => 'access-token'),
   initKsefSession: vi.fn(async () => 'access-token'),
 }));
 
-import { createCompanyFixture, createIntegrationDatabase, removeCompanyFixture } from './integration/company-fixture.js';
+import { createKsefClient } from '@ksiegowy/ksef-client';
+import { createCompanyFixture, createIntegrationDatabase, removeCompanyFixtures } from './integration/company-fixture.js';
 import { syncIncomingInvoicesFromKsef } from './ksef-incoming.service.js';
 
-describe('syncIncomingInvoicesFromKsef() on PostgreSQL', () => {
+describe('syncIncomingInvoicesFromKsef()', () => {
   let database: PrismaClient;
   const createdCompanyIds: string[] = [];
   const logger = { info: vi.fn(), error: vi.fn() } as unknown as FastifyBaseLogger;
@@ -28,7 +25,7 @@ describe('syncIncomingInvoicesFromKsef() on PostgreSQL', () => {
   const stubKsefInvoices = (): string[] => {
     const uniqueRunId = crypto.randomUUID();
     const ksefReferences = Array.from({ length: invoiceCount }, (_, index) => `${uniqueRunId}-${index}`);
-    queryIncomingInvoices.mockResolvedValue({
+    const queryIncomingInvoices = vi.fn(async () => ({
       hasMore: false,
       invoiceHeaderList: ksefReferences.map((ksefNumber, index) => ({
         ksefNumber,
@@ -36,8 +33,9 @@ describe('syncIncomingInvoicesFromKsef() on PostgreSQL', () => {
         issueDate: '2026-12-01',
         seller: { nip: '5260250995', name: 'Seller Integration' },
       })),
-    });
-    fetchInvoiceXml.mockResolvedValue('<Faktura></Faktura>');
+    }));
+    const fetchInvoiceXml = vi.fn(async () => '<Faktura></Faktura>');
+    vi.mocked(createKsefClient).mockReturnValue({ queryIncomingInvoices, fetchInvoiceXml } as unknown as ReturnType<typeof createKsefClient>);
     return ksefReferences;
   };
 
@@ -49,7 +47,7 @@ describe('syncIncomingInvoicesFromKsef() on PostgreSQL', () => {
 
   afterEach(async () => {
     vi.clearAllMocks();
-    await Promise.all(createdCompanyIds.splice(0).map((companyId) => removeCompanyFixture(database, companyId)));
+    await removeCompanyFixtures(database, createdCompanyIds);
   });
 
   afterAll(async () => {
@@ -57,8 +55,7 @@ describe('syncIncomingInvoicesFromKsef() on PostgreSQL', () => {
   });
 
   it('creates each incoming invoice once and skips them on a repeated run', async () => {
-    const { companyId } = await createCompanyFixture(database);
-    createdCompanyIds.push(companyId);
+    const { companyId } = await createCompanyFixture(database, (createdCompanyId) => createdCompanyIds.push(createdCompanyId));
     const ksefReferences = stubKsefInvoices();
 
     const firstRun = await sync(companyId);
@@ -71,8 +68,7 @@ describe('syncIncomingInvoicesFromKsef() on PostgreSQL', () => {
   });
 
   it('creates no duplicates when several syncs for the same company run concurrently', async () => {
-    const { companyId } = await createCompanyFixture(database);
-    createdCompanyIds.push(companyId);
+    const { companyId } = await createCompanyFixture(database, (createdCompanyId) => createdCompanyIds.push(createdCompanyId));
     const ksefReferences = stubKsefInvoices();
     const concurrentRuns = 4;
 
@@ -87,8 +83,7 @@ describe('syncIncomingInvoicesFromKsef() on PostgreSQL', () => {
   });
 
   it('links an uploaded invoice with the same seller and number instead of creating a duplicate', async () => {
-    const { companyId } = await createCompanyFixture(database);
-    createdCompanyIds.push(companyId);
+    const { companyId } = await createCompanyFixture(database, (createdCompanyId) => createdCompanyIds.push(createdCompanyId));
     const ksefReferences = stubKsefInvoices();
     await database.incomingInvoice.create({
       data: { companyId, environment: 'TEST', source: 'upload', sellerNip: '5260250995', invoiceNumber: 'FV/1' },

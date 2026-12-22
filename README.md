@@ -733,7 +733,7 @@ Local run (host port 5432 is the compose default; adjust if you changed `POSTGRE
 docker compose up -d postgres
 docker compose exec postgres psql -U ksiegowy -d ksiegowy_dev -c 'CREATE DATABASE ksiegowy_test' -c 'CREATE DATABASE ksiegowy_household_test'
 
-export DATABASE_URL=postgresql://ksiegowy:devpassword@localhost:5432/ksiegowy_test
+export DATABASE_URL='postgresql://ksiegowy:devpassword@localhost:5432/ksiegowy_test?connection_limit=10'
 export HOUSEHOLD_INTEGRATION_DATABASE_URL=postgresql://ksiegowy:devpassword@localhost:5432/ksiegowy_household_test
 
 pnpm --filter "./packages/*" build
@@ -745,7 +745,7 @@ pnpm --filter @ksiegowy/api test:integration
 pnpm --filter @ksiegowy/household-service test:integration
 ```
 
-Both integration configs fail immediately when their environment variable is missing, so a suite can never be silently skipped. CI runs the same commands in the `test-integration` job.
+Both integration configs fail immediately when their environment variable is missing, or when the database name does not end with `_test`, so a suite can never be silently skipped or run against a development database. `connection_limit=10` lets the concurrency tests truly overlap (the test client adds it when absent). CI runs the same commands in the `test-integration` job.
 
 ## E2E Tests (Playwright)
 

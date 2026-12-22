@@ -1,18 +1,21 @@
 import type { PrismaClient } from '@prisma/client';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { createCompanyFixture, createIntegrationDatabase, removeCompanyFixture } from './integration/company-fixture.js';
+import { createCompanyFixture, createIntegrationDatabase, removeCompanyFixtures } from './integration/company-fixture.js';
 import { assignNextInvoiceNumber } from './invoice.service.js';
 
-describe('assignNextInvoiceNumber() on PostgreSQL', () => {
+describe('assignNextInvoiceNumber()', () => {
   let database: PrismaClient;
   const createdCompanyIds: string[] = [];
+  const rememberCompany = (companyId: string): void => {
+    createdCompanyIds.push(companyId);
+  };
 
   beforeAll(() => {
     database = createIntegrationDatabase();
   });
 
   afterEach(async () => {
-    await Promise.all(createdCompanyIds.splice(0).map((companyId) => removeCompanyFixture(database, companyId)));
+    await removeCompanyFixtures(database, createdCompanyIds);
   });
 
   afterAll(async () => {
@@ -20,8 +23,7 @@ describe('assignNextInvoiceNumber() on PostgreSQL', () => {
   });
 
   it('assigns unique gapless numbers to concurrent assignments for the same company and period', async () => {
-    const { companyId } = await createCompanyFixture(database);
-    createdCompanyIds.push(companyId);
+    const { companyId } = await createCompanyFixture(database, rememberCompany);
     const concurrentAssignments = 12;
 
     const assignedNumbers = await Promise.all(
@@ -35,9 +37,8 @@ describe('assignNextInvoiceNumber() on PostgreSQL', () => {
   });
 
   it('keeps independent counters per period and per company', async () => {
-    const firstCompany = await createCompanyFixture(database);
-    const secondCompany = await createCompanyFixture(database);
-    createdCompanyIds.push(firstCompany.companyId, secondCompany.companyId);
+    const firstCompany = await createCompanyFixture(database, rememberCompany);
+    const secondCompany = await createCompanyFixture(database, rememberCompany);
 
     const assignedNumbers = await Promise.all([
       assignNextInvoiceNumber(database, firstCompany.companyId, new Date('2026-11-05')),
