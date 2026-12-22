@@ -44,3 +44,21 @@ export const buildMembershipLookup = (role: CompanyMembershipRole) =>
       ? Builder<CompanyMembership>().companyId(companyAId).userId(authenticatedUser.sub).role(role).createdAt(new Date('2026-01-01T00:00:00.000Z')).build()
       : null
   );
+
+export const householdAId = 'household-a';
+export const householdBId = 'household-b';
+
+/** The authenticated user is a member of household A only; household B lookups return no membership. */
+export const buildHouseholdTestApplication = async () => {
+  const householdMembershipLookup = vi.fn(async (query: { where: { householdId_userId: { householdId: string; userId: string } } }) =>
+    query.where.householdId_userId.householdId === householdAId && query.where.householdId_userId.userId === authenticatedUser.sub
+      ? { householdId: householdAId, userId: authenticatedUser.sub, userEmail: authenticatedUser.email, displayName: authenticatedUser.name }
+      : null
+  );
+  const householdDatabaseClient = {
+    householdMembership: { findUnique: householdMembershipLookup, updateMany: vi.fn() },
+    $disconnect: vi.fn(async () => undefined)
+  } as unknown as NonNullable<BuildAppOptions['householdDatabaseClient']>;
+  const application = await buildApp({ logger: false, prismaClient: {} as PrismaClient, householdDatabaseClient, authConfig });
+  return { application, householdMembershipLookup };
+};
