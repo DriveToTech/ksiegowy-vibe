@@ -12,7 +12,7 @@ Backend reference for the household/personal-budgeting bounded context: tenancy,
 
 Every household route calls `requireHouseholdMembership()` (`apps/api/src/routes/household/household-membership-guard.ts`), which does a **live** lookup against `fastify.householdDatabase`'s `HouseholdMembership` unique index (`householdId_userId`) — not a JWT claim. A removed household member loses access immediately; a `companies` JWT claim would have let them keep private-account visibility for up to the access-token TTL (15 minutes).
 
-The same guard call also fires a fire-and-forget `refreshMembershipIdentitySnapshot()` so the caller's own `userEmail`/`displayName` on their membership row stays current without a cross-database sync mechanism.
+When the loaded membership's `userEmail`/`displayName` differ from the authenticated session, the guard also fires a fire-and-forget `refreshMembershipIdentitySnapshot()` (unchanged requests perform no write) so the caller's own identity snapshot on their membership row stays current without a cross-database sync mechanism.
 
 `GET /auth/me` (`apps/api/src/routes/auth/google.ts`) does its own live `listHouseholdsForUser()` query and returns `households: [{ id, role, name }]` alongside the existing `companies` array — `name` is included directly so the frontend session loader doesn't need a second round trip (the `companies` claim has no name, which is why `loadAuthSession` today makes two sequential calls; household should not repeat that).
 

@@ -7,8 +7,9 @@ import type { AccessTokenPayload } from '../../lib/auth-config.js';
  * touching data — no JWT `households` claim (see plan's Cross-Cutting
  * section): a removed member must lose access immediately, not after the
  * access-token TTL expires. Also refreshes the caller's own identity
- * snapshot (email, display name) on each authenticated request, so
- * HouseholdMembership never needs a cross-database sync mechanism.
+ * snapshot (email, display name) when it differs from the authenticated
+ * session, so HouseholdMembership never needs a cross-database sync mechanism
+ * and unchanged requests stay read-only.
  */
 export const requireHouseholdMembership = async (
   fastify: FastifyInstance,
@@ -22,9 +23,14 @@ export const requireHouseholdMembership = async (
     throw fastify.httpErrors.forbidden('Access denied');
   }
 
+  const displayName = user.name ?? null;
+  if (membership.userEmail === user.email && membership.displayName === displayName) {
+    return membership;
+  }
+
   refreshMembershipIdentitySnapshot(fastify.householdDatabase, householdId, user.sub, {
     userEmail: user.email,
-    displayName: user.name ?? null
+    displayName
   }).catch((error: unknown) => {
     fastify.log.error({ err: error, householdId, userId: user.sub }, 'Failed to refresh household membership identity snapshot');
   });
