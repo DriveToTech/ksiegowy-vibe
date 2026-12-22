@@ -933,7 +933,7 @@ erDiagram
         string id PK
         string householdId FK
         string userId "plain string, not a relation — User lives in the business database"
-        string userEmail "identity snapshot, refreshed on the member's own login"
+        string userEmail "identity snapshot, refreshed when the token identity differs"
         string displayName "identity snapshot"
         HouseholdMembershipRole role "OWNER | MEMBER"
     }
