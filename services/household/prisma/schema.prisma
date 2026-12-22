@@ -132,7 +132,7 @@ model Household {
 // Not a Prisma relation to User — User lives in the business database, so no
 // cross-database foreign key is possible. Instead this carries an identity
 // snapshot (userEmail, displayName), written at invite/join time and refreshed
-// on that member's own next authenticated household request.
+// only when the token identity differs from the stored snapshot.
 model HouseholdMembership {
   id          String                  @id @default(cuid())
   householdId String
