@@ -715,6 +715,44 @@ Set `DATABASE_URL` for Business and `HOUSEHOLD_DATABASE_URL` for Household. See 
 pnpm --filter @ksiegowy/api test -- src/services/<filename>.test.ts
 ```
 
+### In-process cron jobs and multi-replica locking
+
+The API schedules seven in-process jobs (`apps/api/src/lib/cron.ts`). Every run goes through `runJobExclusively()` (`apps/api/src/lib/exclusive-job-run.ts`), so with several API replicas only one replica runs a given job at a time. A replica that does not obtain the lock skips that run: no queueing and no retry, the next scheduled tick tries again. Lock failures and job failures are logged with the job name (`operation`) and never crash the process.
+
+```mermaid
+sequenceDiagram
+    participant Cron as node-cron tick (every replica)
+    participant Runner as runJobExclusively()
+    participant Database as PostgreSQL (the job's own database)
+    participant Job as Job body
+
+    Cron->>Runner: job name + job body
+    Runner->>Database: BEGIN (interactive transaction, 6 h timeout)
+    Runner->>Database: SELECT pg_try_advisory_xact_lock(hashtext(job name))
+    alt lock obtained
+        Runner->>Job: run on its own pooled connections
+        Job-->>Runner: done or failed (failure is logged)
+        Runner->>Database: COMMIT (lock released)
+    else held by another replica
+        Runner->>Runner: log "skipped", return
+        Runner->>Database: COMMIT
+    end
+```
+
+Design choice: a transaction-level lock (`pg_try_advisory_xact_lock`) rather than a session-level one (`pg_try_advisory_lock`). Prisma pools connections, so a session lock and its `pg_advisory_unlock` can land on different connections and leak the lock until the process restarts. The transaction lock is released by PostgreSQL itself on commit, rollback or connection loss, so a crashed replica cannot block the job forever. The transaction only holds the lock; the job body runs on other pooled connections (use a pool of at least two connections), and the transaction timeout (6 hours) bounds the longest run.
+
+Advisory locks are per database, so each job locks through the client of the database it works on. Lock key = `hashtext(<job name>)`; a test asserts the seven keys are distinct.
+
+| Job name (lock key source) | Schedule | Database |
+|---|---|---|
+| `cron:daily-backup` | `0 2 * * *` | main |
+| `cron:ksef-offline-queue-retry` | `0 * * * *` | main |
+| `cron:advisor-retention` | `15 * * * *` | main |
+| `cron:household-statement-import-retention` | `*/15 * * * *` | household |
+| `cron:household-commitment-generation` | `0 3 * * *` | household |
+| `cron:household-renewal-reminder-sweep` | `30 3 * * *` | household |
+| `cron:household-goal-automation` | `0 4 * * *` Europe/Warsaw | household |
+
 ### Integration tests (real PostgreSQL)
 
 Unit tests (`pnpm test`) mock Prisma and need no database. Files named `*.integration.test.ts` are excluded from `pnpm test` and run only through `test:integration` against a real PostgreSQL, so row locks (`SELECT ... FOR UPDATE`), unique constraints and transactions are actually exercised.
@@ -729,7 +767,7 @@ flowchart LR
     end
 ```
 
-Covered today: invoice numbering under concurrency, issuance (`ISSUING` to `ISSUED`, stale recovery), KSeF incoming upsert (repeated and concurrent runs), household goal tenancy foreign keys. Each test creates its own company/household with unique ids and removes only its own rows; the database is never truncated.
+Covered today: cron advisory locks with two concurrent runners (main and household database), invoice numbering under concurrency, issuance (`ISSUING` to `ISSUED`, stale recovery), KSeF incoming upsert (repeated and concurrent runs), household goal tenancy foreign keys. Each test creates its own company/household with unique ids and removes only its own rows; the database is never truncated.
 
 Local run (host port 5432 is the compose default; adjust if you changed `POSTGRES_HOST_PORT`):
 
