@@ -11,7 +11,7 @@ if (!householdDatabaseUrl || !new URL(householdDatabaseUrl).pathname.endsWith('_
   throw new Error('HOUSEHOLD_INTEGRATION_DATABASE_URL must point to a database whose name ends with "_test" (see README "Integration tests").');
 }
 
-const createLogger = () => Builder<FastifyBaseLogger>().info(vi.fn()).error(vi.fn()).build();
+const createLogger = () => Builder<FastifyBaseLogger>().debug(vi.fn()).error(vi.fn()).build();
 
 describe('runJobExclusively()', () => {
   let mainDatabase: PrismaClient;
@@ -44,16 +44,25 @@ describe('runJobExclusively()', () => {
         await jobMayFinish;
       };
 
+      const failFastJob = async (): Promise<void> => {
+        if (executions >= 1) {
+          throw new Error('Second runner executed the job while the lock was held');
+        }
+        await job();
+      };
+
       const firstRun = runJobExclusively(database, logger, jobName, job);
-      // Let the first runner take the lock and start the job before the second one tries.
-      await vi.waitFor(() => expect(executions).toBe(1));
-      const secondRun = runJobExclusively(database, logger, jobName, job);
-      await secondRun;
+      try {
+        // Let the first runner take the lock and start the job before the second one tries.
+        await vi.waitFor(() => expect(executions).toBe(1), { timeout: 10_000 });
+        await runJobExclusively(database, logger, jobName, failFastJob);
 
-      expect(executions).toBe(1);
-      expect(logger.info).toHaveBeenCalledWith({ operation: jobName }, 'Cron job skipped: another replica holds the lock');
-
-      releaseJob();
+        expect(executions).toBe(1);
+        expect(logger.error).not.toHaveBeenCalled();
+        expect(logger.debug).toHaveBeenCalledWith({ operation: jobName }, 'Cron job skipped: another replica holds the lock');
+      } finally {
+        releaseJob();
+      }
       await firstRun;
       await runJobExclusively(database, logger, jobName, job);
 
@@ -69,7 +78,7 @@ describe('runJobExclusively()', () => {
     await runJobExclusively(mainDatabase, logger, jobName, () => Promise.reject(new Error('boom')));
     await runJobExclusively(mainDatabase, logger, jobName, succeedingJob);
 
-    expect(logger.error).toHaveBeenCalledWith({ operation: jobName, message: 'boom' }, 'Cron job failed');
+    expect(logger.error).toHaveBeenCalledWith({ err: expect.objectContaining({ message: 'boom' }), operation: jobName }, 'Cron job failed');
     expect(succeedingJob).toHaveBeenCalledTimes(1);
   });
 
@@ -91,8 +100,11 @@ describe('runJobExclusively()', () => {
         await jobsMayFinish;
       })
     );
-    await vi.waitFor(() => expect(executed.length).toBe(names.length));
-    releaseJobs();
+    try {
+      await vi.waitFor(() => expect(executed.length).toBe(names.length), { timeout: 10_000 });
+    } finally {
+      releaseJobs();
+    }
     await Promise.all(runs);
 
     expect(executed.sort()).toEqual([...names].sort());

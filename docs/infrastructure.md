@@ -634,7 +634,7 @@ Use your platform alerting to trigger on non-zero status, cron mail, or error lo
 
 This slice keeps backup scheduling flows separate intentionally:
 
-- platform iCloud backups and KSeF retry: API in-process cron, guarded by PostgreSQL advisory locks so several API replicas do not duplicate runs (see README "In-process cron jobs and multi-replica locking")
+- platform iCloud backups and KSeF retry: API in-process cron (each running job holds one idle-in-transaction connection for its whole run: keep `idle_in_transaction_session_timeout` above the longest job and use `connection_limit=10` or more on the database URLs), guarded by PostgreSQL advisory locks so several API replicas do not duplicate runs (see README "In-process cron jobs and multi-replica locking")
 - scheduled company Google Drive backups: host cron running `docker compose --profile backup run --rm backup-gdrive-scheduled`
 - PostgreSQL backups: host cron running `docker compose --profile backup run --rm backup-postgres` (combined by default; use `DB_BACKUP_DATABASE_LABEL` for a per-database schedule)
 

@@ -739,7 +739,14 @@ sequenceDiagram
     end
 ```
 
-Design choice: a transaction-level lock (`pg_try_advisory_xact_lock`) rather than a session-level one (`pg_try_advisory_lock`). Prisma pools connections, so a session lock and its `pg_advisory_unlock` can land on different connections and leak the lock until the process restarts. The transaction lock is released by PostgreSQL itself on commit, rollback or connection loss, so a crashed replica cannot block the job forever. The transaction only holds the lock; the job body runs on other pooled connections (use a pool of at least two connections), and the transaction timeout (6 hours) bounds the longest run.
+Design choice: a transaction-level lock (`pg_try_advisory_xact_lock`) rather than a session-level one (`pg_try_advisory_lock`). Prisma pools connections, so a session lock and its `pg_advisory_unlock` can land on different connections and leak the lock until the process restarts. The transaction lock is released by PostgreSQL itself on commit, rollback or connection loss, so a crashed replica cannot block the job forever. The transaction only holds the lock; the job body runs on other pooled connections (use a pool of at least two connections), and the transaction timeout is 6 hours.
+
+Operational requirements and known limits:
+
+- **Connection use.** While a job runs, its lock transaction keeps one connection idle-in-transaction for the whole run. The PostgreSQL server, provider or PgBouncer must not set `idle_in_transaction_session_timeout` shorter than the longest job (the backup), and the main `DATABASE_URL` pool must be comfortably larger than twice the number of jobs that can run concurrently. Prisma's default pool (`num_cpus * 2 + 1`, only 3 on one vCPU) is too small, because the 02:00 backup and the KSeF retry overlap. Deployment requirement: `connection_limit=10` or more on the main and household database URLs.
+- **No free connection.** If no pooled connection is available within 10 seconds (`maxWait`), the run is skipped and logged as an error (`Cron job lock failed or no connection was available`); it is not retried until the next tick.
+- **Runs longer than 6 hours.** The Prisma transaction timeout rolls back the lock transaction, which releases the lock, but it does not stop the job body. Another replica may then start the same job while the first still runs. This is a known ceiling and is logged as `Cron job outlived its lock transaction; the lock lapsed`.
+- **Logs.** Skipped runs are logged at debug level; failures at error level with `operation` set to the job name and the error in `err`. Operation names changed to the job names below (previously `advisor.retention` and `household.statementImport.retention`).
 
 Advisory locks are per database, so each job locks through the client of the database it works on. Lock key = `hashtext(<job name>)`; a test asserts the seven keys are distinct.
 

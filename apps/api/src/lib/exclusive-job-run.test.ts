@@ -10,7 +10,7 @@ const createDatabase = (locked: boolean) => {
   return { database: Builder<PrismaClient>().$transaction(transaction as never).build(), transaction };
 };
 
-const createLogger = () => Builder<FastifyBaseLogger>().info(vi.fn()).error(vi.fn()).build();
+const createLogger = () => Builder<FastifyBaseLogger>().debug(vi.fn()).error(vi.fn()).build();
 
 describe('runJobExclusively()', () => {
   it('runs the job inside the lock transaction when the lock is obtained', async () => {
@@ -33,20 +33,46 @@ describe('runJobExclusively()', () => {
     await runJobExclusively(database, logger, exclusiveJobNames.dailyBackup, job);
 
     expect(job).not.toHaveBeenCalled();
-    expect(logger.info).toHaveBeenCalledWith({ operation: 'cron:daily-backup' }, 'Cron job skipped: another replica holds the lock');
+    expect(logger.debug).toHaveBeenCalledWith({ operation: 'cron:daily-backup' }, 'Cron job skipped: another replica holds the lock');
   });
 
   it('logs the job failure with the job name and does not throw', async () => {
     const { database } = createDatabase(true);
     const logger = createLogger();
 
-    await runJobExclusively(database, logger, exclusiveJobNames.advisorRetention, () => Promise.reject(new Error('delete failed')));
+    const error = new Error('delete failed');
 
-    expect(logger.error).toHaveBeenCalledWith({ operation: 'cron:advisor-retention', message: 'delete failed' }, 'Cron job failed');
+    await runJobExclusively(database, logger, exclusiveJobNames.advisorRetention, () => Promise.reject(error));
+
+    expect(logger.error).toHaveBeenCalledWith({ err: error, operation: 'cron:advisor-retention' }, 'Cron job failed');
+  });
+
+  it('handles a synchronously throwing job like a rejected one', async () => {
+    const { database } = createDatabase(true);
+    const logger = createLogger();
+    const error = new Error('sync failure');
+
+    await runJobExclusively(database, logger, exclusiveJobNames.dailyBackup, () => {
+      throw error;
+    });
+
+    expect(logger.error).toHaveBeenCalledWith({ err: error, operation: 'cron:daily-backup' }, 'Cron job failed');
+  });
+
+  it('logs distinctly when the job outlives its lock transaction', async () => {
+    const error = Object.assign(new Error('Transaction already closed'), { code: 'P2028' });
+    const transaction = vi.fn().mockRejectedValue(error);
+    const database = Builder<PrismaClient>().$transaction(transaction as never).build();
+    const logger = createLogger();
+
+    await runJobExclusively(database, logger, exclusiveJobNames.dailyBackup, vi.fn());
+
+    expect(logger.error).toHaveBeenCalledWith({ err: error, operation: 'cron:daily-backup' }, 'Cron job outlived its lock transaction; the lock lapsed');
   });
 
   it('logs a lock failure with the job name and does not run the job', async () => {
-    const transaction = vi.fn().mockRejectedValue(new Error('connection refused'));
+    const error = new Error('connection refused');
+    const transaction = vi.fn().mockRejectedValue(error);
     const database = Builder<PrismaClient>().$transaction(transaction as never).build();
     const logger = createLogger();
     const job = vi.fn();
@@ -54,6 +80,6 @@ describe('runJobExclusively()', () => {
     await runJobExclusively(database, logger, exclusiveJobNames.householdGoalAutomation, job);
 
     expect(job).not.toHaveBeenCalled();
-    expect(logger.error).toHaveBeenCalledWith({ operation: 'cron:household-goal-automation', message: 'connection refused' }, 'Cron job lock failed');
+    expect(logger.error).toHaveBeenCalledWith({ err: error, operation: 'cron:household-goal-automation' }, 'Cron job lock failed or no connection was available');
   });
 });

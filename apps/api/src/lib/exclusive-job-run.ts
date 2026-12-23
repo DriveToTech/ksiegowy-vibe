@@ -20,7 +20,8 @@ export const exclusiveJobNames = {
 
 export type ExclusiveJobName = (typeof exclusiveJobNames)[keyof typeof exclusiveJobNames];
 
-// Upper bound for how long one run may hold its lock; a longer run is aborted on the lock connection only.
+// Prisma transaction timeout. Known ceiling: after it expires the lock transaction is rolled back and the lock lapses,
+// but the job body is NOT aborted, so another replica may start the same job while the first one still runs.
 const maximumJobRunMilliseconds = 6 * 60 * 60 * 1000;
 
 /**
@@ -33,6 +34,7 @@ const maximumJobRunMilliseconds = 6 * 60 * 60 * 1000;
  * transaction-level lock is released by PostgreSQL on commit, rollback or connection loss.
  *
  * A replica that does not obtain the lock skips the run (no queueing, no retry).
+ * If no pool connection is free within maxWait, the run is skipped and logged as an error (no retry until the next tick).
  * Never throws: job and lock failures are logged with the job name.
  */
 export async function runJobExclusively(
@@ -48,16 +50,23 @@ export async function runJobExclusively(
           SELECT pg_try_advisory_xact_lock(hashtext(${jobName})) AS locked
         `;
         if (!lockResult?.locked) {
-          logger.info({ operation: jobName }, 'Cron job skipped: another replica holds the lock');
+          logger.debug({ operation: jobName }, 'Cron job skipped: another replica holds the lock');
           return;
         }
-        await job().catch((error: unknown) => {
-          logger.error({ operation: jobName, message: error instanceof Error ? error.message : String(error) }, 'Cron job failed');
-        });
+        await Promise.resolve()
+          .then(job)
+          .catch((error: unknown) => {
+            logger.error({ err: error, operation: jobName }, 'Cron job failed');
+          });
       },
       { timeout: maximumJobRunMilliseconds, maxWait: 10_000 }
     )
     .catch((error: unknown) => {
-      logger.error({ operation: jobName, message: error instanceof Error ? error.message : String(error) }, 'Cron job lock failed');
+      // Prisma code P2028: the lock transaction expired or closed while the job was still running.
+      const lockLapsed = (error as { code?: string }).code === 'P2028';
+      logger.error(
+        { err: error, operation: jobName },
+        lockLapsed ? 'Cron job outlived its lock transaction; the lock lapsed' : 'Cron job lock failed or no connection was available'
+      );
     });
 }

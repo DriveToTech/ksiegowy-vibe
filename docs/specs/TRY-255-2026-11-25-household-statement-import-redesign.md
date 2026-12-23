@@ -586,8 +586,8 @@ parallel, following the advisor retention pattern:
 - `deleteMany({ where: { confirmedAt: { lte: now minus 24 months } } })` keeps confirmed receipts for
   24 months.
 
-Failures are logged once, as today: `operation: 'household.statementImport.retention'` and
-`message: error.message`.
+Failures are logged once by the cron lock wrapper (`runJobExclusively`): `operation: 'cron:household-statement-import-retention'`
+and `err` (the error with its stack).
 
 ### 5.4 Rollback by batch
 
