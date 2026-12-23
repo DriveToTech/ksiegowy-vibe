@@ -774,7 +774,7 @@ flowchart LR
     end
 ```
 
-Covered today: cron advisory locks with two concurrent runners (main and household database), invoice numbering under concurrency, issuance (`ISSUING` to `ISSUED`, stale recovery), KSeF incoming upsert (repeated and concurrent runs), household goal tenancy foreign keys. Each test creates its own company/household with unique ids and removes only its own rows; the database is never truncated.
+Covered today: cron advisory locks with two concurrent runners (main and household database), invoice numbering under concurrency, issuance (`ISSUING` to `ISSUED`, stale recovery), KSeF submission (overlapping `submitInvoiceToKsef` calls yield one `KsefSubmission` and one KSeF call), KSeF incoming upsert (repeated and concurrent runs), household goal tenancy foreign keys. Each test creates its own company/household with unique ids and removes only its own rows; the database is never truncated.
 
 Local run (host port 5432 is the compose default; adjust if you changed `POSTGRES_HOST_PORT`):
 
