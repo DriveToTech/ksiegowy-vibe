@@ -308,7 +308,7 @@ before task 4 starts.
 - [x] **4.3** Failing route test: `limit=0` and `limit=21` return 400.
 - [x] **4.4** Test first for the cron: unconfirmed and legacy rows expire at `expiresAt <= now`; confirmed rows go after
   24 months. Split the single `deleteMany` into the two parallel deletes. Keep the single log line
-  `operation: 'household.statementImport.retention'`.
+  `operation: 'cron:household-statement-import-retention'`.
 
 **Verify**
 
