@@ -1,8 +1,3 @@
-import fs from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
-import type { PrismaClient } from '@prisma/client';
-import { encrypt } from '@ksiegowy/shared-utils';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // Only the KSeF HTTP client is replaced; the database, row lock and storage are real.
@@ -12,14 +7,50 @@ vi.mock('@ksiegowy/ksef-client', () => ({
   createKsefClient: vi.fn(() => ({ refreshAuthSession, submitInvoice })),
 }));
 
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import type { PrismaClient } from '@prisma/client';
+import { encrypt } from '@ksiegowy/shared-utils';
 import { createCompanyFixture, createIntegrationDatabase, removeCompanyFixtures } from './integration/company-fixture.js';
 import { KsefSubmissionConflictError, submitInvoiceToKsef } from './ksef.service.js';
 import { saveFile } from './storage/local-fs.js';
 
 const ENCRYPTION_KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
-const KSEF_CALL_DURATION_MILLISECONDS = 300;
-// Several overlapping callers make the race reliably observable without the row lock.
 const CONCURRENT_SUBMIT_COUNT = 5;
+const OVERLAP_WAIT_MILLISECONDS = 1_000;
+
+/**
+ * Makes the lock transactions of all callers overlap deterministically: each caller waits, right after its
+ * invoice row read, until every caller has reached that point. With the row lock only one caller can get
+ * there, so the others stay blocked and the wait ends by timeout; without the lock all callers read the same
+ * NOT_SENT state before any of them writes. The losers are rejected at the locked read (the winner's lock
+ * transaction commits before the KSeF call), so the KSeF call duration is irrelevant.
+ */
+const withOverlappingLockTransactions = (database: PrismaClient): PrismaClient => {
+  let arrivedCallers = 0;
+  let allCallersArrived!: () => void;
+  const everyoneArrived = new Promise<void>((resolve) => { allCallersArrived = resolve; });
+
+  return new Proxy(database, {
+    get(target, property) {
+      if (property !== '$transaction') return Reflect.get(target, property) as unknown;
+      return (callback: (transactionClient: PrismaClient) => Promise<unknown>, options?: object) =>
+        target.$transaction(async (transactionClient) => callback(new Proxy(transactionClient as PrismaClient, {
+          get(client, clientProperty) {
+            const value = Reflect.get(client, clientProperty) as unknown;
+            if (clientProperty !== '$queryRaw') return value;
+            return async (...queryArguments: unknown[]) => {
+              const rows = await (value as (...input: unknown[]) => Promise<unknown>).apply(client, queryArguments);
+              if (++arrivedCallers === CONCURRENT_SUBMIT_COUNT) allCallersArrived();
+              await Promise.race([everyoneArrived, new Promise((resolve) => setTimeout(resolve, OVERLAP_WAIT_MILLISECONDS))]);
+              return rows;
+            };
+          },
+        })), options);
+    },
+  });
+};
 
 describe('KSeF submission', () => {
   let database: PrismaClient;
@@ -64,26 +95,23 @@ describe('KSeF submission', () => {
         data: Buffer.from('<Faktura>integration</Faktura>'),
         storageBase,
       });
-      const { enc, iv } = encrypt('refresh-token', ENCRYPTION_KEY);
+      const encryptedRefreshToken = encrypt('refresh-token', ENCRYPTION_KEY);
       await database.ksefSession.create({
         data: {
           companyId: fixture.companyId,
           environment: 'TEST',
-          tokenEnc: enc,
-          tokenIv: iv,
+          tokenEnc: encryptedRefreshToken.enc,
+          tokenIv: encryptedRefreshToken.iv,
           expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
         },
       });
       refreshAuthSession.mockResolvedValue('access-token');
-      // The slow KSeF call keeps the winner in flight, so the loser cannot succeed by running afterwards.
-      submitInvoice.mockImplementation(async () => {
-        await new Promise((resolve) => setTimeout(resolve, KSEF_CALL_DURATION_MILLISECONDS));
-        return { invoiceRef: 'invoice-ref', sessionRef: 'session-ref' };
-      });
+      submitInvoice.mockResolvedValue({ invoiceRef: 'invoice-ref', sessionRef: 'session-ref' });
+      const overlappingDatabase = withOverlappingLockTransactions(database);
 
       const outcomes = await Promise.allSettled(
         Array.from({ length: CONCURRENT_SUBMIT_COUNT }, () =>
-          submitInvoiceToKsef(database, invoice.id, fixture.companyId, ENCRYPTION_KEY, 'TEST')
+          submitInvoiceToKsef(overlappingDatabase, invoice.id, fixture.companyId, ENCRYPTION_KEY, 'TEST')
         )
       );
 

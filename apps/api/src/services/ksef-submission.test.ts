@@ -1,9 +1,3 @@
-import type { PrismaClient } from '@prisma/client';
-import { Builder } from 'builder-pattern';
-import crypto from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const refreshAuthSession = vi.fn();
@@ -19,6 +13,12 @@ vi.mock('@ksiegowy/shared-utils', () => ({
   encrypt: vi.fn((value: string) => ({ enc: `encrypted:${value}`, iv: 'generated-iv' })),
 }));
 
+import type { PrismaClient } from '@prisma/client';
+import { Builder } from 'builder-pattern';
+import crypto from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { KsefSubmissionConflictError, retryOfflineQueue, submitInvoiceToKsef } from './ksef.service.js';
 
 const SUBMITTED_AT = new Date('2026-12-10T10:00:00.000Z');
@@ -27,13 +27,15 @@ const ISSUED_XML = '<Faktura>issued</Faktura>';
 interface SubmissionScenarioInput {
   readonly xmlPath: string;
   /** Existing InvoiceKsefState row and the submission it points to, when the invoice was submitted before. */
+  /** Legacy Invoice.ksefStatus read under the lock; only consulted when no InvoiceKsefState row exists. */
+  readonly legacyKsefStatus?: string;
   readonly previousState?: { status: string; previousSubmission: { status: string; externalMutationStarted: boolean } };
 }
 
 /** Prisma double for one invoice with a stored XML, a live KSeF session and a transaction that shares one client. */
 const createSubmissionScenario = (input: SubmissionScenarioInput) => {
   const transactionClient = {
-    $queryRaw: vi.fn(async () => [{ id: 'invoice-1', ksef_status: 'NOT_SENT' }]),
+    $queryRaw: vi.fn(async () => [{ id: 'invoice-1', ksef_status: input.legacyKsefStatus ?? 'NOT_SENT' }]),
     invoiceKsefState: {
       findUnique: vi.fn(async () => input.previousState
         ? { status: input.previousState.status, lastSubmissionId: 'submission-0' }
@@ -89,6 +91,9 @@ describe('submitInvoiceToKsef()', () => {
   let xmlPath: string;
 
   beforeEach(async () => {
+    refreshAuthSession.mockReset();
+    initAuthSession.mockReset();
+    submitInvoice.mockReset();
     storageDirectory = await mkdtemp(path.join(tmpdir(), 'ksef-submission-'));
     xmlPath = path.join(storageDirectory, 'invoice.xml');
     await writeFile(xmlPath, ISSUED_XML);
@@ -152,6 +157,12 @@ describe('submitInvoiceToKsef()', () => {
         where: { id: 'submission-1' },
         data: { status: 'SUBMITTED', referenceNumber: 'invoice-ref', sessionReferenceNumber: 'session-ref', httpStatusCode: 202 },
       });
+      const queuedState = { status: 'OFFLINE_QUEUED', lastSubmissionId: 'submission-1' };
+      expect(scenario.transactionClient.invoiceKsefState.upsert.mock.calls[0]).toEqual([{
+        where: { invoiceId_environment: { invoiceId: 'invoice-1', environment: 'TEST' } },
+        create: { invoiceId: 'invoice-1', environment: 'TEST', ...queuedState },
+        update: queuedState,
+      }]);
       const submittedState = { status: 'SUBMITTED', submittedAt: SUBMITTED_AT, lastSubmissionId: 'submission-1' };
       expect(scenario.transactionClient.invoiceKsefState.upsert).toHaveBeenLastCalledWith({
         where: { invoiceId_environment: { invoiceId: 'invoice-1', environment: 'TEST' } },
@@ -225,7 +236,7 @@ describe('submitInvoiceToKsef()', () => {
     it('resets the flag, re-initializes the session with a fresh token and resubmits once', async () => {
       const scenario = createSubmissionScenario({ xmlPath });
       submitInvoice
-        .mockRejectedValueOnce(Object.assign(new Error('KSeF request failed with 401'), { statusCode: 401 }))
+        .mockRejectedValueOnce(new Error('KSeF request failed with 401'))
         .mockResolvedValueOnce({ invoiceRef: 'invoice-ref', sessionRef: 'session-ref' });
 
       await submitInvoiceToKsef(scenario.prisma, 'invoice-1', 'company-1', 'encryption-key', 'TEST');
@@ -240,6 +251,29 @@ describe('submitInvoiceToKsef()', () => {
         [{ accessToken: 'access-token', xml: ISSUED_XML }],
         [{ accessToken: 'fresh-access-token', xml: ISSUED_XML }],
       ]);
+    });
+
+    it('records an ambiguous outcome when the resubmit after a successful re-initialization also fails', async () => {
+      const scenario = createSubmissionScenario({ xmlPath });
+      submitInvoice
+        .mockRejectedValueOnce(new Error('KSeF request failed with 401'))
+        .mockRejectedValueOnce(new TypeError('fetch failed'));
+
+      await expect(
+        submitInvoiceToKsef(scenario.prisma, 'invoice-1', 'company-1', 'encryption-key', 'TEST')
+      ).rejects.toThrow('fetch failed');
+
+      expect(scenario.ksefSubmissionUpdate.mock.calls.at(-1)).toEqual([
+        { where: { id: 'submission-1' }, data: { externalMutationStarted: true } },
+      ]);
+      expect(scenario.transactionClient.ksefSubmission.update).toHaveBeenCalledWith({
+        where: { id: 'submission-1' },
+        data: { status: 'PENDING', errorMessage: 'Ambiguous KSeF submission outcome: fetch failed', httpStatusCode: null },
+      });
+      expect(scenario.transactionClient.invoice.update).toHaveBeenCalledWith({
+        where: { id: 'invoice-1' },
+        data: { ksefStatus: 'SUBMITTED' },
+      });
     });
 
     it('leaves the invoice safely retryable when the re-initialization itself fails', async () => {
@@ -303,6 +337,43 @@ describe('submitInvoiceToKsef()', () => {
       });
     });
 
+    it.each([
+      {
+        name: 'a plain submit of a queued invoice, even when the previous attempt never reached KSeF',
+        options: {},
+        previousState: { status: 'OFFLINE_QUEUED', previousSubmission: { status: 'ERROR', externalMutationStarted: false } },
+        legacyKsefStatus: 'NOT_SENT',
+      },
+      {
+        name: 'a retry when the previous submission is still PENDING',
+        options: { retryOfflineQueue: true },
+        previousState: { status: 'OFFLINE_QUEUED', previousSubmission: { status: 'PENDING', externalMutationStarted: false } },
+        legacyKsefStatus: 'NOT_SENT',
+      },
+      {
+        name: 'a retry when the invoice state is not OFFLINE_QUEUED',
+        options: { retryOfflineQueue: true },
+        previousState: { status: 'SUBMITTED', previousSubmission: { status: 'ERROR', externalMutationStarted: false } },
+        legacyKsefStatus: 'NOT_SENT',
+      },
+      {
+        name: 'a submit when only the legacy invoice status shows it was already sent',
+        options: {},
+        previousState: undefined,
+        legacyKsefStatus: 'SUBMITTED',
+      },
+    ])('rejects $name before contacting KSeF', async ({ options, previousState, legacyKsefStatus }) => {
+      const scenario = createSubmissionScenario({ xmlPath, previousState, legacyKsefStatus });
+
+      await expect(
+        submitInvoiceToKsef(scenario.prisma, 'invoice-1', 'company-1', 'encryption-key', 'TEST', options)
+      ).rejects.toBeInstanceOf(KsefSubmissionConflictError);
+
+      expect(scenario.transactionClient.ksefSubmission.create).not.toHaveBeenCalled();
+      expect(refreshAuthSession).not.toHaveBeenCalled();
+      expect(submitInvoice).not.toHaveBeenCalled();
+    });
+
     it('rejects a retry when the previous attempt may already have reached KSeF', async () => {
       const scenario = createSubmissionScenario({
         xmlPath,
@@ -325,6 +396,9 @@ describe('retryOfflineQueue()', () => {
   const logger = { info: vi.fn(), error: vi.fn() };
 
   beforeEach(async () => {
+    refreshAuthSession.mockReset();
+    initAuthSession.mockReset();
+    submitInvoice.mockReset();
     storageDirectory = await mkdtemp(path.join(tmpdir(), 'ksef-retry-'));
     xmlPath = path.join(storageDirectory, 'invoice.xml');
     await writeFile(xmlPath, ISSUED_XML);
