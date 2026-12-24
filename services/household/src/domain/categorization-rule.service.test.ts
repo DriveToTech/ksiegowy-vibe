@@ -1,7 +1,8 @@
 import type { PrismaClient } from '../generated/client/index.js';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createRule, matchCategoryForPayee } from './categorization-rule.service.js';
+import { HouseholdCategoryServiceError } from './household-category.service.js';
+import { createRule, deleteRule, matchCategoryForPayee } from './categorization-rule.service.js';
 
 // ── matchCategoryForPayee() ──────────────────────────────────────────────────
 
@@ -74,5 +75,29 @@ describe('createRule()', () => {
 
     await expect(createRule(prisma, { householdId: 'household-1', matchType: 'EXACT', payeePattern: 'Netflix', categoryId: 'category-other-household' })).rejects.toThrow('Category category-other-household not found in household household-1');
     expect(create).not.toHaveBeenCalled();
+  });
+});
+
+describe('deleteRule()', () => {
+  it('deletes a rule found in the household', async () => {
+    const findFirst = vi.fn(async () => ({ id: 'rule-1' }));
+    const deleteRecord = vi.fn(async () => ({ id: 'rule-1' }));
+    const prisma = { categorizationRule: { findFirst, delete: deleteRecord } } as unknown as PrismaClient;
+
+    await deleteRule(prisma, 'household-1', 'rule-1');
+
+    expect(findFirst).toHaveBeenCalledWith({ where: { id: 'rule-1', householdId: 'household-1' } });
+    expect(deleteRecord).toHaveBeenCalledWith({ where: { id: 'rule-1' } });
+  });
+
+  it('throws RULE_NOT_FOUND without echoing identifiers for a missing or foreign-household rule', async () => {
+    const deleteRecord = vi.fn();
+    const prisma = { categorizationRule: { findFirst: vi.fn(async () => null), delete: deleteRecord } } as unknown as PrismaClient;
+
+    const error = await deleteRule(prisma, 'household-1', 'rule-of-household-2').catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(HouseholdCategoryServiceError);
+    expect(error).toMatchObject({ code: 'RULE_NOT_FOUND', message: 'Categorization rule not found' });
+    expect(deleteRecord).not.toHaveBeenCalled();
   });
 });
