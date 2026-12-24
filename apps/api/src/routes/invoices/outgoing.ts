@@ -14,6 +14,7 @@ import {
   type CreateInvoiceDraftInput,
   type DraftLineInput
 } from '../../services/invoice.service.js';
+import { InvoiceDomainError } from '../../lib/invoice-domain-error.js';
 import { IssuedInvoiceXmlUnavailableError } from '../../services/invoice-ksef-submission.service.js';
 import {
   attachKsefSubmissionReferences,
@@ -451,7 +452,7 @@ export const requireAcceptedKsefReference = (state: {
   ksefReference: string | null;
 }): string => {
   if (state.status !== 'ACCEPTED' || !state.ksefReference?.trim()) {
-    throw new Error('Accepted invoice is missing its KSeF reference');
+    throw new InvoiceDomainError('KSEF_REFERENCE_NOT_ACCEPTED', 'Accepted invoice is missing its KSeF reference');
   }
 
   return state.ksefReference;
@@ -481,7 +482,7 @@ export const normalizeCorrectionRequest = (
   const correctionMode = mapCorrectionModeToDatabase(input.correctionMode);
 
   if (correctionMode === 'FORMAL' && !normalizedCorrectedInvoiceNumber && !normalizedReason) {
-    throw new Error('Formal correction requires correctedInvoiceNumber or reason');
+    throw new InvoiceDomainError('CORRECTION_INPUT_INVALID', 'Formal correction requires correctedInvoiceNumber or reason');
   }
 
   if (
@@ -490,11 +491,11 @@ export const normalizeCorrectionRequest = (
     originalInvoiceNumber !== null &&
     normalizedCorrectedInvoiceNumber === originalInvoiceNumber
   ) {
-    throw new Error('Corrected invoice number must differ from the original invoice number');
+    throw new InvoiceDomainError('CORRECTION_NUMBER_MUST_DIFFER', 'Corrected invoice number must differ from the original invoice number');
   }
 
   if (correctionMode === 'CANCELLATION' && normalizedCorrectedInvoiceNumber !== undefined) {
-    throw new Error('correctedInvoiceNumber is only supported for formal corrections');
+    throw new InvoiceDomainError('CORRECTION_INPUT_INVALID', 'correctedInvoiceNumber is only supported for formal corrections');
   }
 
   const correctionReason = correctionMode === 'FORMAL' && normalizedCorrectedInvoiceNumber !== undefined
@@ -1096,22 +1097,8 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
         return serializeInvoice(storedInvoice);
       }
 
-      let result;
-      try {
-        result = await issueInvoice(fastify.prisma, id, companyId, selectedEnvironment);
-      } catch (err: unknown) {
-        const errorMessage = err instanceof Error ? err.message : String(err);
-        if (errorMessage.includes('not found')) throw fastify.httpErrors.notFound(errorMessage);
-        if (
-          errorMessage.includes('not in DRAFT') ||
-          errorMessage.includes('issuance is already in progress') ||
-          errorMessage.includes('issuance was stale and reset to DRAFT')
-        ) {
-          throw fastify.httpErrors.conflict(errorMessage);
-        }
-        if (errorMessage.includes('must have') || errorMessage === 'Invalid buyer NIP') throw fastify.httpErrors.badRequest(errorMessage);
-        throw fastify.httpErrors.internalServerError(errorMessage);
-      }
+      // Typed InvoiceDomainError values bubble to the global error handler.
+      const result = await issueInvoice(fastify.prisma, id, companyId, selectedEnvironment);
 
       const { invoice, pdfBuffer, xmlString, pdfChecksum, xmlChecksum } = result;
       const issueDate = invoice.issueDate;
@@ -1365,10 +1352,8 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
           { invoiceId: id, companyId, err, cause: err instanceof Error ? err.cause : undefined },
           'KSeF submission failed'
         );
-        if (err instanceof KsefSubmissionConflictError || err instanceof IssuedInvoiceXmlUnavailableError) {
-          throw fastify.httpErrors.conflict(msg);
-        }
-        throw fastify.httpErrors.badGateway(`KSeF submission failed: ${msg}`);
+        if (err instanceof KsefSubmissionConflictError || err instanceof IssuedInvoiceXmlUnavailableError) throw err;
+        throw new InvoiceDomainError('KSEF_SUBMISSION_FAILED', `KSeF submission failed: ${msg}`, { cause: err });
       }
     }
   );
@@ -1411,11 +1396,9 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
         return await pollKsefSubmissionStatus(fastify.prisma, submissionId, companyId, encryptionKey);
       } catch (error: unknown) {
         const message = error instanceof Error ? error.message : String(error);
-        if (error instanceof KsefManualReconciliationRequiredError) {
-          throw fastify.httpErrors.conflict(message);
-        }
         fastify.log.error({ invoiceId: id, companyId, error }, 'Manual KSeF reconciliation failed');
-        throw fastify.httpErrors.badGateway(`KSeF reconciliation failed: ${message}`);
+        if (error instanceof KsefManualReconciliationRequiredError) throw error;
+        throw new InvoiceDomainError('KSEF_RECONCILIATION_FAILED', `KSeF reconciliation failed: ${message}`, { cause: error });
       }
     },
   );
@@ -1465,10 +1448,8 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
         fastify.log.error({ invoiceId: id, submissionId: latestSubmission.id, err }, 'KSeF poll failed');
-        if (err instanceof KsefManualReconciliationRequiredError) {
-          throw fastify.httpErrors.conflict(msg);
-        }
-        throw fastify.httpErrors.badGateway(`KSeF status poll failed: ${msg}`);
+        if (err instanceof KsefManualReconciliationRequiredError) throw err;
+        throw new InvoiceDomainError('KSEF_STATUS_POLL_FAILED', `KSeF status poll failed: ${msg}`, { cause: err });
       }
     }
   );
@@ -1687,34 +1668,10 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
          );
        }
 
-       let originalKsefReference: string;
-       try {
-         originalKsefReference = requireAcceptedKsefReference(originalKsefState);
-       } catch (error) {
-         throw fastify.httpErrors.conflict(error instanceof Error ? error.message : String(error));
-       }
+       const originalKsefReference = requireAcceptedKsefReference(originalKsefState);
 
       const { impactType } = request.body;
-      const normalizedCorrection = (() => {
-        try {
-          return normalizeCorrectionRequest(request.body, original.invoiceNumber);
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-
-          if (message === 'Corrected invoice number must differ from the original invoice number') {
-            throw fastify.httpErrors.conflict(message);
-          }
-
-          if (
-            message === 'Formal correction requires correctedInvoiceNumber or reason' ||
-            message === 'correctedInvoiceNumber is only supported for formal corrections'
-          ) {
-            throw fastify.httpErrors.badRequest(message);
-          }
-
-          throw error;
-        }
-      })();
+      const normalizedCorrection = normalizeCorrectionRequest(request.body, original.invoiceNumber);
 
       // Formal corrections keep the financial values unchanged. Cancellation-style
       // corrections negate them to reverse the original invoice effect.

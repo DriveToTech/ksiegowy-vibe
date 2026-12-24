@@ -6,6 +6,7 @@ import type { AuthConfig } from './lib/auth-config.js';
 import { loadAuthConfig } from './lib/auth-config.js';
 import { authPlugin } from './plugins/auth.js';
 import { corsPlugin } from './plugins/cors.js';
+import { errorHandlerPlugin } from './plugins/error-handler.js';
 import type { PrismaPluginOptions } from './plugins/prisma.js';
 import { prismaPlugin } from './plugins/prisma.js';
 import type { HouseholdDatabasePluginOptions } from './plugins/household-database.js';
@@ -61,6 +62,7 @@ export const buildApp = async (options: BuildAppOptions = {}): Promise<FastifyIn
   const authConfig = options.authConfig ?? loadAuthConfig(process.env);
 
   await app.register(sensible);
+  await app.register(errorHandlerPlugin);
   await app.register(corsPlugin);
   await app.register(multipart, { limits: { fileSize: 20 * 1024 * 1024 } });
   await app.register(prismaPlugin, prismaPluginOptions);

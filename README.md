@@ -100,6 +100,17 @@ ksiegowy-vibe/
 └── PLAN.md               # Implementation roadmap
 ```
 
+## Error response contract
+
+Every API error has the shape `{ statusCode, error, message, code? }`. It is produced by the global handler in `apps/api/src/plugins/error-handler.ts` (flow in `docs/architecture.md`, "API Error Flow").
+
+- 4xx errors from Fastify validation and `httpErrors` pass through unchanged.
+- `InvoiceDomainError` carries a stable `code` and its status comes from one map in `apps/api/src/lib/invoice-domain-error.ts`. Codes: `COMPANY_NOT_FOUND`, `INVOICE_NOT_FOUND`, `INVOICE_NOT_DRAFT`, `INVOICE_ISSUANCE_IN_PROGRESS`, `INVOICE_ISSUANCE_STALE`, `INVOICE_ISSUANCE_ARTIFACTS_MISSING`, `INVOICE_MISSING_LINES`, `INVOICE_MISSING_CONTRACTOR`, `INVOICE_BUYER_NIP_INVALID`, `KOR_REFERENCE_MISSING`, `CORRECTION_INPUT_INVALID`, `CORRECTION_NUMBER_MUST_DIFFER`, `KSEF_REFERENCE_NOT_ACCEPTED`, `KSEF_TOKEN_MISSING`, `INVOICE_SNAPSHOT_INCOMPLETE`, `INVOICE_XML_INVALID`, `INVOICE_TOTALS_MISMATCH`, `KSEF_SUBMISSION_FAILED`, `KSEF_RECONCILIATION_FAILED`, `KSEF_STATUS_POLL_FAILED`.
+- Other typed errors: `KSEF_SUBMISSION_CONFLICT` and `KSEF_MANUAL_RECONCILIATION_REQUIRED` (409), `ISSUED_INVOICE_XML_UNAVAILABLE` (409), `STORED_FILE_INTEGRITY` (500), rate limits (429, `Retry-After`).
+- A `KsefClientError` becomes 502, or 504 when there was no HTTP response; `details`, endpoint URL and cause are logged, never returned.
+- Unknown errors are logged and answered with `500 { message: "Internal server error" }`; the raw message is never exposed.
+- The web app matches some messages by substring (`InvoiceActions.tsx`); `apps/api/src/lib/web-error-message-contract.test.ts` guards them.
+
 ## Frontend Design System
 
 The visual system is **Aurora Solid** — opaque layered surfaces, no `blur()`/`backdrop-filter`, one shadow per page frame, Sora + IBM Plex Mono typography. Tokens live as CSS custom properties in `apps/web/src/app/globals.css` and are exposed to Tailwind v4 via `@theme inline`.

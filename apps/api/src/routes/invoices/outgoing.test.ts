@@ -213,7 +213,7 @@ describe('resolveInvoiceKsefState()', () => {
 describe('requireAcceptedKsefReference()', () => {
   it('rejects ACCEPTED state without a non-empty KSeF reference', () => {
     expect(() => requireAcceptedKsefReference({ status: 'ACCEPTED', ksefReference: null }))
-      .toThrow('Accepted invoice is missing its KSeF reference');
+      .toThrow(expect.objectContaining({ code: 'KSEF_REFERENCE_NOT_ACCEPTED', message: 'Accepted invoice is missing its KSeF reference' }));
     expect(() => requireAcceptedKsefReference({ status: 'ACCEPTED', ksefReference: '  ' }))
       .toThrow('Accepted invoice is missing its KSeF reference');
   });
@@ -264,7 +264,7 @@ describe('normalizeCorrectionRequest()', () => {
 
   it('requires corrected invoice number or reason for formal corrections', () => {
     expect(() => normalizeCorrectionRequest({ correctionMode: 'formal' }, 'FV 1/4/2026')).toThrow(
-      'Formal correction requires correctedInvoiceNumber or reason',
+      expect.objectContaining({ code: 'CORRECTION_INPUT_INVALID', message: 'Formal correction requires correctedInvoiceNumber or reason' }),
     );
   });
 
@@ -272,7 +272,10 @@ describe('normalizeCorrectionRequest()', () => {
     expect(() => normalizeCorrectionRequest(
       { correctionMode: 'formal', correctedInvoiceNumber: 'FV 1/4/2026' },
       'FV 1/4/2026',
-    )).toThrow('Corrected invoice number must differ from the original invoice number');
+    )).toThrow(expect.objectContaining({
+      code: 'CORRECTION_NUMBER_MUST_DIFFER',
+      message: 'Corrected invoice number must differ from the original invoice number',
+    }));
   });
 
   it('rejects corrected invoice number in cancellation mode', () => {

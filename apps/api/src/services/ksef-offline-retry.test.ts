@@ -6,6 +6,7 @@ const submitInvoice = vi.fn();
 
 vi.mock('@ksiegowy/ksef-client', () => ({
   createKsefClient: vi.fn(() => ({ refreshAuthSession, initAuthSession, submitInvoice })),
+  KsefClientError: class extends Error {},
 }));
 
 vi.mock('@ksiegowy/shared-utils', () => ({

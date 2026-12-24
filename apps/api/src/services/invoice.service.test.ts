@@ -93,7 +93,7 @@ describe('assignNextInvoiceNumber()', () => {
 
     await expect(
       assignNextInvoiceNumber(prisma, 'nonexistent', new Date('2025-04-01'))
-    ).rejects.toThrow('Company nonexistent not found');
+    ).rejects.toThrow(expect.objectContaining({ code: 'COMPANY_NOT_FOUND', message: 'Company nonexistent not found' }));
   });
 
   it('uses custom pattern to format the invoice number', async () => {
@@ -359,7 +359,7 @@ describe('issueInvoice()', () => {
     } as unknown as PrismaClient;
 
     await expect(issueInvoice(prisma, 'invoice-1', 'company-1', 'TEST')).rejects.toThrow(
-      'issuance was stale and reset to DRAFT; retry issuance',
+      expect.objectContaining({ code: 'INVOICE_ISSUANCE_STALE', message: 'Invoice invoice-1 issuance was stale and reset to DRAFT; retry issuance' }),
     );
     expect(invoiceUpdate).toHaveBeenCalledWith({
       where: { id: 'invoice-1' },
@@ -389,7 +389,7 @@ describe('issueInvoice()', () => {
     } as unknown as PrismaClient;
 
     await expect(issueInvoice(prisma, 'invoice-1', 'company-1', 'TEST')).rejects.toThrow(
-      'issuance is already in progress',
+      expect.objectContaining({ code: 'INVOICE_ISSUANCE_IN_PROGRESS', message: 'Invoice invoice-1 issuance is already in progress' }),
     );
     expect(invoiceUpdate).not.toHaveBeenCalled();
   });
@@ -409,7 +409,7 @@ describe('issueInvoice()', () => {
       })),
     } as unknown as PrismaClient;
 
-    await expect(issueInvoice(prisma, 'invoice-1', 'company-1', 'TEST')).rejects.toThrow('Invalid buyer NIP');
+    await expect(issueInvoice(prisma, 'invoice-1', 'company-1', 'TEST')).rejects.toThrow(expect.objectContaining({ code: 'INVOICE_BUYER_NIP_INVALID', message: 'Invalid buyer NIP' }));
   });
 
   it('does not apply the NIP checksum to a foreign buyer tax id', async () => {
@@ -476,7 +476,7 @@ describe('finalizeInvoiceIssuance()', () => {
         'expected-pdf-checksum',
         'expected-xml-checksum',
       )
-    ).rejects.toThrow('Invoice artifacts are not both persisted; invoice remains ISSUING');
+    ).rejects.toThrow(expect.objectContaining({ code: 'INVOICE_ISSUANCE_ARTIFACTS_MISSING', message: 'Invoice artifacts are not both persisted; invoice remains ISSUING' }));
     expect(invoiceUpdate).not.toHaveBeenCalled();
   });
 });
