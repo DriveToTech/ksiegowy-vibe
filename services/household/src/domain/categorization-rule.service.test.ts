@@ -79,25 +79,22 @@ describe('createRule()', () => {
 });
 
 describe('deleteRule()', () => {
-  it('deletes a rule found in the household', async () => {
-    const findFirst = vi.fn(async () => ({ id: 'rule-1' }));
-    const deleteRecord = vi.fn(async () => ({ id: 'rule-1' }));
-    const prisma = { categorizationRule: { findFirst, delete: deleteRecord } } as unknown as PrismaClient;
+  it('deletes the rule in a single query scoped by household', async () => {
+    const deleteMany = vi.fn(async () => ({ count: 1 }));
+    const prisma = { categorizationRule: { deleteMany } } as unknown as PrismaClient;
 
     await deleteRule(prisma, 'household-1', 'rule-1');
 
-    expect(findFirst).toHaveBeenCalledWith({ where: { id: 'rule-1', householdId: 'household-1' } });
-    expect(deleteRecord).toHaveBeenCalledWith({ where: { id: 'rule-1' } });
+    expect(deleteMany).toHaveBeenCalledTimes(1);
+    expect(deleteMany).toHaveBeenCalledWith({ where: { id: 'rule-1', householdId: 'household-1' } });
   });
 
-  it('throws RULE_NOT_FOUND without echoing identifiers for a missing or foreign-household rule', async () => {
-    const deleteRecord = vi.fn();
-    const prisma = { categorizationRule: { findFirst: vi.fn(async () => null), delete: deleteRecord } } as unknown as PrismaClient;
+  it('throws RULE_NOT_FOUND without echoing identifiers when nothing was deleted', async () => {
+    const prisma = { categorizationRule: { deleteMany: vi.fn(async () => ({ count: 0 })) } } as unknown as PrismaClient;
 
     const error = await deleteRule(prisma, 'household-1', 'rule-of-household-2').catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(HouseholdCategoryServiceError);
     expect(error).toMatchObject({ code: 'RULE_NOT_FOUND', message: 'Categorization rule not found' });
-    expect(deleteRecord).not.toHaveBeenCalled();
   });
 });

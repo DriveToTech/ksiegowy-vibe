@@ -241,6 +241,7 @@ describe('household categories routes', () => {
 
       expect(response.statusCode).toBe(404);
       expect(response.json()).toMatchObject({ code: 'RULE_NOT_FOUND', message: 'Categorization rule not found' });
+      expect(JSON.stringify(response.json())).not.toContain('rule-of-household-b');
       expect(mockedOperations.deleteRule).toHaveBeenCalledWith(expect.anything(), householdAId, 'rule-of-household-b');
       await application.close();
     });

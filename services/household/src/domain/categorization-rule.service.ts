@@ -84,10 +84,6 @@ export const createRule = async (
 };
 
 export const deleteRule = async (prisma: PrismaClient, householdId: string, ruleId: string): Promise<void> => {
-  const rule = await prisma.categorizationRule.findFirst({ where: { id: ruleId, householdId } });
-  if (!rule) {
-    throw new HouseholdCategoryServiceError('RULE_NOT_FOUND', 'Categorization rule not found');
-  }
-
-  await prisma.categorizationRule.delete({ where: { id: ruleId } });
+  const { count } = await prisma.categorizationRule.deleteMany({ where: { id: ruleId, householdId } });
+  if (count === 0) throw new HouseholdCategoryServiceError('RULE_NOT_FOUND', 'Categorization rule not found');
 };
