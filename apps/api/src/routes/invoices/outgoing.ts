@@ -1557,7 +1557,7 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
 
       if (error) {
         fastify.log.error({ invoiceId: id, error }, 'Resend email failed');
-        throw fastify.httpErrors.badGateway(`Email delivery failed: ${error.message}`);
+        throw fastify.httpErrors.badGateway('Email delivery failed');
       }
 
       fastify.log.info({ invoiceId: id, emailId: data?.id, to: contractor.email }, 'Invoice email sent');

@@ -49,7 +49,7 @@ export const errorHandlerPlugin = fastifyPlugin(async (fastify: FastifyInstance)
     // Fastify validation, FST_ERR_*, 413/429 and 4xx errors keep their own shape. A 5xx passes through only when
     // it is a real http-errors instance (route-authored); a foreign error that merely carries a status cannot spoof it.
     const { statusCode, code } = error as { statusCode?: unknown; code?: unknown };
-    if (typeof statusCode === 'number' && statusCode >= 400 && (statusCode < 500 || error instanceof fastify.httpErrors.HttpError)) {
+    if (typeof statusCode === 'number' && statusCode >= 400 && (statusCode < 500 || (fastify.hasDecorator('httpErrors') && error instanceof fastify.httpErrors.HttpError))) {
       return send(statusCode, error.message, typeof code === 'string' ? code : undefined);
     }
 
