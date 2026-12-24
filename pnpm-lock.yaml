@@ -386,6 +386,12 @@ importers:
         specifier: workspace:*
         version: link:../types
     devDependencies:
+      ajv:
+        specifier: 8.18.0
+        version: 8.18.0
+      ajv-formats:
+        specifier: 3.0.1
+        version: 3.0.1(ajv@8.18.0)
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@22.19.15)(vite@7.3.8(@types/node@22.19.15)(jiti@2.6.1)(tsx@4.21.0))
