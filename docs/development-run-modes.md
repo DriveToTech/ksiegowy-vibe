@@ -142,8 +142,8 @@ docker compose --profile tools up -d
 |----------|---------------------|
 | `API_URL` | `http://localhost:3001` |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:3001` |
-| `DATABASE_URL` | `postgresql://<user>:<password>@localhost:5432/<database>` |
-| `HOUSEHOLD_DATABASE_URL` | `postgresql://<user>:<password>@localhost:5432/<household-database>?connection_limit=5` |
+| `DATABASE_URL` | `postgresql://<user>:<password>@localhost:5432/<database>?connection_limit=10` |
+| `HOUSEHOLD_DATABASE_URL` | `postgresql://<user>:<password>@localhost:5432/<household-database>?connection_limit=10` |
 | `POSTGRESQL_BACKUP_ARTIFACTS_PATH` | Use an absolute path to repo `backups/postgresql` |
 
 Recommended local API setting:

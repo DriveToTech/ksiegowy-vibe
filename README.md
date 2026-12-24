@@ -351,8 +351,8 @@ pnpm dev
 
 | Variable | Description |
 |----------|-------------|
-| `DATABASE_URL` | Business PostgreSQL connection string for `apps/api/prisma/schema.prisma` |
-| `HOUSEHOLD_DATABASE_URL` | Household (personal mode) PostgreSQL connection string — separate database, read by `@ksiegowy/household-service` |
+| `DATABASE_URL` | Business PostgreSQL connection string (needs `connection_limit=10` or more, see [cron connection use](#in-process-cron-jobs-and-multi-replica-locking)) for `apps/api/prisma/schema.prisma` |
+| `HOUSEHOLD_DATABASE_URL` | Household (personal mode) PostgreSQL connection string (same `connection_limit` requirement) — separate database, read by `@ksiegowy/household-service` |
 | `GOOGLE_CLIENT_ID` | Google OAuth2 client ID |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth2 client secret |
 | `GOOGLE_REDIRECT_URI` | Google OAuth2 redirect URI (e.g. `http://localhost:3001/auth/google/callback`) |
