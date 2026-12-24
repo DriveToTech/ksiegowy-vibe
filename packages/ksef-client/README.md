@@ -2,6 +2,19 @@
 
 HTTP client for the KSeF v2 API (token authentication, online sessions, invoice submission, incoming invoice query).
 
+## Error semantics
+
+`KsefClientError.statusCode` is always the HTTP status of the response. KSeF processing outcomes arrive inside a 200 response
+body and are exposed separately as `ksefStatusCode`. A failed authentication (`KSEF_AUTH_FAILED`, processing codes 400, 415, 425, 450,
+460, 470, 480, 500, 550) therefore has `statusCode === undefined`, so callers that retry on `statusCode === 401` never mistake it
+for an expired token. Codes 100 (pending) and 200 (success) and unknown codes keep polling / resolve as before.
+`submitInvoice` stops polling on any code in the exported `invoiceRejectionStatusCodes` (400, 410, 415, 430, 435, 440, 450);
+`pollInvoiceStatus` returns that code as `statusCode`.
+Codes 405 (processing cancelled because of a session error), 500 (unknown error) and 550 (cancelled by the system, "try again")
+are deliberately non-terminal: the specification marks them recoverable or unknown, and `apps/api` maps a rejection to `REJECTED`,
+which blocks resubmission. Their behaviour is unchanged from before. The `KSEF_AUTH_FAILED` message includes the KSeF description
+(for example the 550 retry hint); the client adds no retry logic.
+
 ## Contract tests
 
 `src/ksef-contract.*.test.ts` drive the real client against a fake KSeF server (`src/ksef-openapi-contract-server.ts`)
@@ -36,9 +49,6 @@ the suite stays green; they turn red when the client is fixed, then change `it.f
 | Polls deprecated `GET /auth/{referenceNumber}` | `deprecated: true`; `GET /auth/rev2/{referenceNumber}` is the replacement |
 | `POST /auth/challenge` sends a JSON body | operation declares no `requestBody` |
 | `contextIdentifier.type` is `nip` | enum is `Nip`, `InternalId`, `NipVatUe`, `PeppolId` |
-| Auth poll treats only status 400 as failure | failures are 415/425/450/460/470/480/500/550, so the client waits for the 60 s timeout |
-| Invoice status poll stops only on status 400 | rejections are 405/410/415/430/435/440/450/500/550 |
-| `fetchInvoiceXml` sends `Accept: application/octet-stream` | 200 documents only `application/xml` |
 
 ### Refreshing the specification snapshot
 
