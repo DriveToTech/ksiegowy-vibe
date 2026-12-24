@@ -10,9 +10,14 @@
     "build": "tsc -p tsconfig.json",
     "test": "tsx --test src/**/*.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist",
+    "contract:refresh": "node contract/refresh-openapi-snapshot.mjs"
   },
   "dependencies": {
     "@ksiegowy/types": "workspace:*"
+  },
+  "devDependencies": {
+    "ajv": "8.18.0",
+    "ajv-formats": "3.0.1"
   }
 }
