@@ -86,7 +86,7 @@ ksiegowy-vibe/
 ├── packages/
 │   ├── types/            # Shared TypeScript types
 │   ├── shared-utils/     # Utility functions
-│   ├── ksef-client/      # KSeF HTTP client
+│   ├── ksef-client/      # KSeF HTTP client (OpenAPI contract tests: see its README)
 │   ├── fa3-xml/          # FA(3) XML builder, parser + XSD validation
 │   └── pdf-templates/    # HTML → PDF templates (Puppeteer)
 ├── scripts/              # DB seeding, KSeF CLI
