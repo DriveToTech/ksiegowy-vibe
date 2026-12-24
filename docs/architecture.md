@@ -340,7 +340,21 @@ flowchart LR
 
 ### Shared API contracts (DTOs)
 
-Request/response DTOs live in `packages/types/src/<domain>.ts` as a Zod schema plus its `z.infer` type (`authMeResponseSchema` / `AuthMeResponse`). `packages/types` is **source-only for the web app**: Next.js compiles it through `transpilePackages` and the `@ksiegowy/types/*` tsconfig path, and the web Vitest config aliases the same source files; only the API Docker image builds its `dist/`. The web app imports per-domain entries (`@ksiegowy/types/auth`), never the barrel: the barrel uses NodeNext `./x.js` specifiers (required by the API's Node ESM `dist/`), which Turbopack does not map to `./x.ts`. Domain DTO files therefore import only `zod`, no sibling files.
+Request/response DTOs live in `packages/types/src/<domain>.ts` as a Zod schema plus its `z.infer` type (`authMeResponseSchema` / `AuthMeResponse`). `packages/types` is **source-only for the web app**: Next.js compiles it through `transpilePackages` and the `@ksiegowy/types/*` tsconfig path, and the web Vitest config aliases the same source files. Its `dist/` is still built for the API: by the CI `typecheck`, `test-unit`, `build` and `test-e2e` jobs ("Build shared packages") and by the API Docker image.
+
+The web app imports per-domain entries (`@ksiegowy/types/auth`), never the barrel. `packages/types` compiles to ESM with NodeNext resolution (the API itself compiles to CommonJS and loads that `dist/`), so the barrel needs explicit `./x.js` specifiers, and Turbopack does not map them to `./x.ts`. Importing the barrel from web reproduces it with `pnpm --filter @ksiegowy/web build`:
+
+```
+Error: Turbopack build failed with 6 errors:
+Error: Module not found: Can't resolve './advisor.js'
+Error: Module not found: Can't resolve './auth.js'
+...
+./packages/types/src/index.ts:5:1
+```
+
+Domain DTO files therefore import only `zod`, no sibling files. ESLint enforces both rules (`no-restricted-imports` in `eslint.config.mjs`). `scripts/smoke-api-image.sh` checks that the API runner image resolves `zod` from `packages/types/dist`. The runner image copies `packages/types/node_modules` for this, because the root `node_modules` holds only `.pnpm`. `apps/api/src/routes/auth/google.test.ts` parses the real `GET /auth/me` response with `authMeResponseSchema`, so drift between the route's inline JSON schema and the shared DTO fails CI.
+
+Status: `getCurrentUser()` in `apps/web/src/lib/api.ts` is the only call that parses, and it has **no callers yet**; the session loader (`getAuthSession` in `apps/web/src/lib/auth.ts`) still reads `/auth/me` unvalidated. The PR that wires parsing into the login/session flow (#33 PR 2) must decide how a `RESPONSE_CONTRACT_VIOLATION` surfaces there (redirect to login vs. error page / 500).
 
 Response parsing is **hard**: when a schema is passed to `apiFetch` (server) or `clientFetch` (browser), a payload that misses or mistypes a required field throws `ApiClientError` with code `RESPONSE_CONTRACT_VIOLATION` and the Zod issue paths only (no payload dump). Response schemas are never `.strict()`: unknown fields are stripped, so additive API changes stay compatible. Parse server-side first; reserve browser parsing for critical calls so Zod stays out of the client bundle.
 
