@@ -338,6 +338,31 @@ flowchart LR
     PDF --> TYPES
 ```
 
+### Shared API contracts (DTOs)
+
+Request/response DTOs live in `packages/types/src/<domain>.ts` as a Zod schema plus its `z.infer` type (`authMeResponseSchema` / `AuthMeResponse`). `packages/types` is **source-only for the web app**: Next.js compiles it through `transpilePackages` and the `@ksiegowy/types/*` tsconfig path, and the web Vitest config aliases the same source files; only the API Docker image builds its `dist/`. The web app imports per-domain entries (`@ksiegowy/types/auth`), never the barrel: the barrel uses NodeNext `./x.js` specifiers (required by the API's Node ESM `dist/`), which Turbopack does not map to `./x.ts`. Domain DTO files therefore import only `zod`, no sibling files.
+
+Response parsing is **hard**: when a schema is passed to `apiFetch` (server) or `clientFetch` (browser), a payload that misses or mistypes a required field throws `ApiClientError` with code `RESPONSE_CONTRACT_VIOLATION` and the Zod issue paths only (no payload dump). Response schemas are never `.strict()`: unknown fields are stripped, so additive API changes stay compatible. Parse server-side first; reserve browser parsing for critical calls so Zod stays out of the client bundle.
+
+```mermaid
+flowchart LR
+    DTO["packages/types/src/domain.ts\nZod schema + z.infer type"]
+    API["apps/api\nroute handlers"]
+    WEBSERVER["apps/web apiFetch\n(Server Components)"]
+    WEBCLIENT["apps/web clientFetch\n(browser, critical calls)"]
+    MOCK["mock API\n(contract test, #34)"]
+    ERROR["ApiClientError\nRESPONSE_CONTRACT_VIOLATION"]
+
+    DTO -. "handler types from z.infer (planned)" .-> API
+    DTO -- "schema.parse(json)" --> WEBSERVER
+    DTO -- "schema.parse(json)" --> WEBCLIENT
+    DTO -. "contract test (planned)" .-> MOCK
+    WEBSERVER -- "required field missing" --> ERROR
+    WEBCLIENT -- "required field missing" --> ERROR
+```
+
+Roadmap (issue #33): move the remaining `apps/web/src/lib/api-types.ts` interfaces into domain DTO files and delete it, type API handlers from `z.infer` with contract tests, and add the mock-API contract test (#34). Today only `GET /auth/me` is covered.
+
 ## Contextual advisor
 
 The advisor runs inside the existing Fastify API and Next.js shell. It adds authenticated read-only context assembly, provider transports, validated answer persistence and an optional MCP resource endpoint. No additional microservice is required. An external maintained OAuth issuer is needed for ChatGPT/Claude connectors; browser sign-in remains the existing Google OAuth flow. See [advisor contracts and deployment](specs/tax-advisor.md).

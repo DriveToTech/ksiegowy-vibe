@@ -335,6 +335,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@ksiegowy/types':
+        specifier: workspace:*
+        version: link:../../packages/types
       next:
         specifier: 16.4.6
         version: 16.4.6(@babel/core@7.29.0(supports-color@7.2.0))(@playwright/test@1.59.1)(@types/node@22.19.15)(react-dom@19.0.0(react@19.0.0))(react@19.0.0)
@@ -344,6 +347,9 @@ importers:
       react-dom:
         specifier: 19.0.0
         version: 19.0.0(react@19.0.0)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@tailwindcss/postcss':
         specifier: ^4.2.2
@@ -418,7 +424,18 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@22.19.15)(vite@7.3.8(@types/node@22.19.15)(jiti@2.6.1)(tsx@4.21.0))
 
-  packages/types: {}
+  packages/types:
+    dependencies:
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      builder-pattern:
+        specifier: 2.2.0
+        version: 2.2.0
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@22.19.15)(vite@7.3.8(@types/node@22.19.15)(jiti@2.6.1)(tsx@4.21.0))
 
   services/household:
     dependencies:
