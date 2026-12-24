@@ -56,8 +56,12 @@ const FA3_FORM_CODE = {
 /** KSeF processing codes (not HTTP statuses) that end an authentication attempt. 400 is kept from the legacy behaviour. */
 const authenticationFailureStatusCodes: ReadonlySet<number> = new Set([400, 415, 425, 450, 460, 470, 480, 500, 550]);
 
-/** KSeF invoice processing codes that mean the invoice was rejected. 400 is kept from the legacy behaviour. */
-export const invoiceRejectionStatusCodes: ReadonlySet<number> = new Set([400, 405, 410, 415, 430, 435, 440, 450, 500, 550]);
+/**
+ * KSeF invoice processing codes that mean the invoice was rejected for good. 400 is kept from the legacy behaviour.
+ * 405 (session error), 500 (unknown error) and 550 (cancelled by the system, "try again") are deliberately absent:
+ * the specification describes them as recoverable or unknown, so they must not block resubmission.
+ */
+export const invoiceRejectionStatusCodes: ReadonlySet<number> = new Set([400, 410, 415, 430, 435, 440, 450]);
 
 const AUTH_POLL_INTERVAL_MS = 2000;
 const AUTH_POLL_TIMEOUT_MS = 60000;
@@ -305,7 +309,7 @@ const pollAuthStatus = async (
           ksefStatusCode: code,
           details: description,
           message: buildErrorMessage({
-            summary: 'KSeF authentication failed',
+            summary: `KSeF authentication failed (code ${code})`,
             environment,
             endpointUrl,
             details: description

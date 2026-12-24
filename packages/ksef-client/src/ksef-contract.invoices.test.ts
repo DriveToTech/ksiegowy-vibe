@@ -64,7 +64,7 @@ describe('fetchInvoiceXml()', () => {
 
     assert.equal(xml, fixtureInvoiceXmlResponse.body);
     assert.deepEqual(server.exchanges.map((exchange) => exchange.operation), [xmlOperation]);
-    assert.deepEqual(server.exchanges.flatMap((exchange) => exchange.requestViolations).filter((violation) => !violation.startsWith('Accept ')), []);
+    assert.deepEqual(server.exchanges.flatMap((exchange) => exchange.requestViolations), []);
     assert.deepEqual(server.responseViolations, []);
   });
 
@@ -87,7 +87,7 @@ describe('fetchInvoiceXml()', () => {
       assert.equal(error.statusCode, 401);
       return true;
     });
-    assert.deepEqual(server.exchanges.flatMap((exchange) => exchange.requestViolations).filter((violation) => !violation.startsWith('Accept ')), []);
+    assert.deepEqual(server.exchanges.flatMap((exchange) => exchange.requestViolations), []);
     assert.deepEqual(server.responseViolations, []);
   });
 });
