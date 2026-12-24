@@ -404,7 +404,7 @@ flowchart LR
 | `test-unit` | Vitest unit tests for API and shared packages |
 | `build` | Full monorepo build (tsc + swc + Next.js) |
 | `container-build` | Docker image builds; API image runtime smoke test with Prisma, PostgreSQL, `/health`, and `/ready` |
-| `test-integration` | API integration tests against a live PostgreSQL 17 service container |
+| `test-integration` | `*.integration.test.ts` suites of the API and household service (`test:integration`, fail fast when the database URL is missing) plus the statement-import e2e spec, against a live PostgreSQL 17 service container |
 | `test-e2e` | Playwright end-to-end tests (chromium) |
 
 The `test-unit` job refreshes Ubuntu package metadata before installing
@@ -634,7 +634,7 @@ Use your platform alerting to trigger on non-zero status, cron mail, or error lo
 
 This slice keeps backup scheduling flows separate intentionally:
 
-- platform iCloud backups and KSeF retry: API in-process cron
+- platform iCloud backups and KSeF retry: API in-process cron (each running job holds one idle-in-transaction connection for its whole run: keep `idle_in_transaction_session_timeout` above the longest job and use `connection_limit=10` or more on the database URLs), guarded by PostgreSQL advisory locks so several API replicas do not duplicate runs (see README "In-process cron jobs and multi-replica locking")
 - scheduled company Google Drive backups: host cron running `docker compose --profile backup run --rm backup-gdrive-scheduled`
 - PostgreSQL backups: host cron running `docker compose --profile backup run --rm backup-postgres` (combined by default; use `DB_BACKUP_DATABASE_LABEL` for a per-database schedule)
 

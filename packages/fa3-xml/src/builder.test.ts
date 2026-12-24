@@ -82,9 +82,9 @@ describe('buildFa3Xml()', () => {
     expect(xml).toContain('<WariantFormularza>3</WariantFormularza>');
   });
 
-  it('passes official MF FA(3) XSD validation', () => {
+  it('passes official MF FA(3) XSD validation', async () => {
     const xml = buildFa3Xml(canonicalFixture);
-    const result = validateFa3XmlAgainstXsd(xml);
+    const result = await validateFa3XmlAgainstXsd(xml);
 
     expect(result.valid).toBe(true);
     expect(result.errors).toHaveLength(0);
@@ -221,7 +221,7 @@ describe('buildFa3Xml()', () => {
     expect(() => buildFa3Xml(invoice)).toThrowError(/paymentBankAccount/);
   });
 
-  it('builds schema-valid FA(3) KOR output when original KSeF reference is provided', () => {
+  it('builds schema-valid FA(3) KOR output when original KSeF reference is provided', async () => {
     const invoice: InvoiceData = {
       ...canonicalFixture,
       invoiceType: 'KOR',
@@ -238,7 +238,7 @@ describe('buildFa3Xml()', () => {
     };
 
     const xml = buildFa3Xml(invoice);
-    const result = validateFa3XmlAgainstXsd(xml);
+    const result = await validateFa3XmlAgainstXsd(xml);
 
     expect(xml).toContain('<RodzajFaktury>KOR</RodzajFaktury>');
     expect(xml).toContain('<PrzyczynaKorekty>Korekta terminu płatności</PrzyczynaKorekty>');
@@ -282,5 +282,41 @@ describe('buildFa3Xml()', () => {
     expect(() => buildFa3Xml(invoice)).toThrowError(
       /schema-valid correction\.originalKsefReferenceNumber/
     );
+  });
+});
+
+describe('validateFa3XmlAgainstXsd()', () => {
+  it('fails closed when the xmllint executable is missing', async () => {
+    const xml = buildFa3Xml(canonicalFixture);
+    const result = await validateFa3XmlAgainstXsd(xml, undefined, 'xmllint-does-not-exist');
+
+    expect(result.valid).toBe(false);
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]).toMatch(/^Failed to execute xmllint: .*ENOENT/);
+  });
+
+  it('fails closed with a distinct error when xmllint exits without a validation verdict', async () => {
+    const xml = buildFa3Xml(canonicalFixture);
+    // `false` exits with status 1 and no output: a regular validation failure path
+    const result = await validateFa3XmlAgainstXsd(xml, undefined, 'false');
+
+    expect(result).toMatchObject({
+      valid: false,
+      errors: ['XSD validation failed with no detailed xmllint output']
+    });
+  });
+
+  it('does not block the event loop while validation is pending', async () => {
+    const xml = buildFa3Xml(canonicalFixture);
+    let timerTicks = 0;
+    const interval = setInterval(() => {
+      timerTicks += 1;
+    }, 1);
+
+    const result = await validateFa3XmlAgainstXsd(xml);
+    clearInterval(interval);
+
+    expect(result.valid).toBe(true);
+    expect(timerTicks).toBeGreaterThan(0);
   });
 });

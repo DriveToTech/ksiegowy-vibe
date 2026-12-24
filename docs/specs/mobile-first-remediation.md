@@ -19,6 +19,13 @@
 - Direct PDF and source-file URLs carry the selected environment as a validated query parameter because browser navigations cannot attach the environment header.
 - KSeF credential status is safe to read for company members: only `hasToken` is returned, never the credential value. Missing status fails closed in action controls.
 
+## Implementation notes — viewport and safe areas (issue #57)
+
+- `apps/web/src/app/layout.tsx` exports `viewport` with `viewportFit: 'cover'` so `env(safe-area-inset-*)` resolves to real values on notched iPhones. Without it the bottom-navigation clearance in `DashboardShell`, `HouseholdShell`, `NativeDialog`, and `AdvisorComposer` evaluated to 0.
+- `themeColor` has a light and a dark entry (`#E4E8F4` and `#080A14`, the `--background` tokens). The app theme is not OS-driven: `THEME_BOOTSTRAP_SCRIPT` falls back to `light` when no preference is stored in localStorage. A dark-OS user with no stored preference therefore gets a light app with a dark browser tint by default, not only after toggling. The `prefers-color-scheme` entries are an approximation until the tint follows the app theme.
+- Insets: the `<body>` in `layout.tsx` applies `pt/pl/pr-[env(safe-area-inset-top|left|right)]`, so the sticky `AppHeader` sits below the status bar or Dynamic Island and content clears the notch in landscape. The body is `h-dvh` with border-box sizing, so the padding shrinks the content area rather than adding height, and it resolves to 0 where no inset exists. The side-placement `NativeDialog` renders in the top layer outside the body, so it carries its own `pt/pr/pb-[env(safe-area-inset-top|right|bottom)]`. The advisor drawer composer (`AdvisorComposer`, `sheet` false) keeps plain `pb-4` and sits above the dialog's bottom inset, so the inset is not doubled; the bottom-sheet variant keeps its own composer inset and does not use the side branch.
+- `apps/web/src/app/layout.test.ts` asserts only the `viewport` export. The body and dialog inset classes have no automated coverage (web tests are node-only, no component rendering); they rely on the manual check below. Manual device verification is tracked in section 8.
+
 ## 1. Required design constants
 
 These constants describe the contract. Implement them through the existing Aurora Solid CSS variables and Tailwind theme rather than creating a second runtime token system.
@@ -256,3 +263,4 @@ The implemented baseline is not production release sign-off. Complete and record
 - [ ] Exercise authorized live KSeF TEST and controlled PRODUCTION flows, including interrupted submission handling and manual reconciliation. No live KSeF or reconciliation result is claimed here.
 - [ ] Manually verify iOS Safari at the target widths, including software-keyboard focus/scroll behavior, safe-area insets, and bottom-navigation clearance.
 - [ ] Record the rollback decision: an application rollback does not undo a successful Prisma migration. Use a backward-compatible application release or forward migration; if schema or data is unsafe, restore to an isolated instance and cut over rather than resetting production.
+- [ ] TO BE VERIFIED MANUALLY on a notched iPhone, in portrait and landscape, in Safari and as a standalone home-screen web app: the sticky header sits below the status bar/Dynamic Island, the bottom navigation and bottom sheets clear the home indicator, content is not clipped by the notch or side insets, the side sheet header clears the status bar, and the browser chrome tint is acceptable in both themes. Not verified by automated tests or by the author of this change.

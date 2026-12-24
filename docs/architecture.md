@@ -366,7 +366,7 @@ C4Component
   Container_Boundary(api, "apps/api") {
     Component(householdRoutes, "routes/household/*", "Fastify plugins", "Schema validation, live membership guard, HTTP mapping — no business logic")
     Component(householdPlugin, "plugins/household-database.ts", "Fastify plugin", "Decorates fastify.householdDatabase from the package's factory")
-     Component(cronJobs, "lib/cron.ts", "node-cron", "Every 15 min: statement import retention. Daily: commitment generation, renewal reminder sweep, and 04:00 Europe/Warsaw goal automation")
+     Component(cronJobs, "lib/cron.ts", "node-cron", "Every job runs under a PostgreSQL advisory lock (runJobExclusively). Every 15 min: statement import retention. Daily: commitment generation, renewal reminder sweep, and 04:00 Europe/Warsaw goal automation")
   }
 
   Container_Boundary(pkg, "@ksiegowy/household-service") {
@@ -413,6 +413,7 @@ Key backend decisions (full detail in [`docs/household-mode.md`](./household-mod
 - **No JWT `households` claim** — every household route does a live `HouseholdMembership` lookup instead, so a removed member loses access immediately rather than after the access-token TTL.
 - **Private-account visibility** is enforced by one function, `visibleAccountIds()`, used by every list and aggregate query — a private account owned by someone else is omitted, never returned with a redacted balance.
 - **Transfers** between accounts are two `HouseholdTransaction` rows sharing `transferGroupId` (not a `type` enum), so every income/expense/envelope aggregate stays a plain `SUM(amount)` with one `transferGroupId IS NULL` predicate.
+- **Cron jobs are exclusive across replicas** via PostgreSQL advisory locks taken on each job's own database (see README "In-process cron jobs and multi-replica locking").
 - **Commitment-generation cron is idempotent** at the database level via `@@unique([commitmentId, date])` — a retry or double-run cannot double-charge a commitment.
 
 ### Phase 3 investment and report flow

@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "composite": false,
+    "rootDir": "../..",
+    "noEmit": true,
+    "tsBuildInfoFile": null
+  },
+  "include": ["src/**/integration/**/*.ts", "src/**/*.integration.test.ts", "src/**/tenant-isolation-fixtures.ts"],
+  "exclude": []
+}

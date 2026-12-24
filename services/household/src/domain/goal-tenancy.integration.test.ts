@@ -5,7 +5,7 @@ import { createHouseholdDatabase } from '../index.js';
 
 const integrationDatabaseUrl = process.env.HOUSEHOLD_INTEGRATION_DATABASE_URL;
 
-describe.skipIf(!integrationDatabaseUrl)('goal tenant-aware foreign keys', () => {
+describe('goal tenant-aware foreign keys', () => {
   let database: PrismaClient;
   let householdA: { id: string };
   let householdB: { id: string };
@@ -19,7 +19,7 @@ describe.skipIf(!integrationDatabaseUrl)('goal tenant-aware foreign keys', () =>
   let transactionB: { id: string };
 
   beforeAll(async () => {
-    database = createHouseholdDatabase(integrationDatabaseUrl!);
+    database = createHouseholdDatabase(integrationDatabaseUrl as string);
     householdA = await database.household.create({ data: { name: 'Tenant A' } });
     householdB = await database.household.create({ data: { name: 'Tenant B' } });
     accountA = await database.householdAccount.create({ data: { householdId: householdA.id, name: 'A account', type: 'CURRENT' } });

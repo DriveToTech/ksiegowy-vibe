@@ -82,21 +82,22 @@ describe('formatDurationMs', () => {
 });
 
 describe('preflightInvoiceXml', () => {
-  it('accepts canonical FA(3) XML through the official validation path', () => {
+  it('accepts canonical FA(3) XML through the official validation path', async () => {
     const xml = buildFa3Xml(canonicalFa3Fixture);
-    const result = preflightInvoiceXml(xml);
+    const result = await preflightInvoiceXml(xml);
 
     assert.equal(result.sendable, true);
     assert.equal(result.validation.valid, true);
     assert.equal(result.validation.validationMode, 'xsd');
   });
 
-  it('fails fast for XML that does not pass the official validation path', () => {
-    const result = preflightInvoiceXml('<invoice />');
+  it('fails fast for XML that does not pass the official validation path', async () => {
+    const result = await preflightInvoiceXml('<invoice />');
 
     assert.equal(result.sendable, false);
     assert.equal(result.validation.valid, false);
     assert.equal(result.validation.validationMode, 'xsd');
+    assert.doesNotMatch(result.validation.errors.join('\n'), /Failed to execute xmllint/);
     assert.match(result.validation.errors.join('\n'), /No matching global declaration|Faktura/i);
   });
 });
