@@ -19,7 +19,7 @@ import { KsefClientError } from './types.js';
 const tokenAuthenticationInput = { ksefToken: 'contract-fixture-ksef-token', nip: '1234563218' };
 
 const createAuthenticationServer = (statusCode: number, description: string): KsefOpenApiContractServer =>
-  new KsefOpenApiContractServer('/api/v2', (operation) => {
+  new KsefOpenApiContractServer((operation) => {
     if (operation === 'GET /security/public-key-certificates') return fixturePublicKeyCertificates;
     if (operation === 'POST /auth/challenge') return fixtureChallengeResponse;
     if (operation === 'POST /auth/ksef-token') return fixtureAuthenticationInitResponse;
@@ -90,7 +90,7 @@ describe('initAuthSession()', () => {
 
 describe('refreshAuthSession()', () => {
   it('posts to the documented refresh operation and returns the new access token', async () => {
-    const server = new KsefOpenApiContractServer('/api/v2', () => fixtureAuthenticationRefreshResponse);
+    const server = new KsefOpenApiContractServer(() => fixtureAuthenticationRefreshResponse);
     const client = createKsefClient({ environment: 'test', fetchImplementation: server.fetchImplementation });
 
     const accessToken = await client.refreshAuthSession('contract-fixture-refresh-token');
@@ -102,7 +102,7 @@ describe('refreshAuthSession()', () => {
   });
 
   it('surfaces the documented 401 problem details as a KsefClientError', async () => {
-    const server = new KsefOpenApiContractServer('/api/v2', () => fixtureProblem(401, 'Unauthorized'));
+    const server = new KsefOpenApiContractServer(() => fixtureProblem(401, 'Unauthorized'));
     const client = createKsefClient({ environment: 'test', fetchImplementation: server.fetchImplementation });
 
     await assert.rejects(client.refreshAuthSession('expired'), (error: unknown) => {
@@ -112,6 +112,7 @@ describe('refreshAuthSession()', () => {
       assert.equal(JSON.parse(error.details ?? '{}').title, 'Unauthorized');
       return true;
     });
+    assert.deepEqual(server.requestViolationsOf('POST /auth/token/refresh'), []);
     assert.deepEqual(server.responseViolations, []);
   });
 });

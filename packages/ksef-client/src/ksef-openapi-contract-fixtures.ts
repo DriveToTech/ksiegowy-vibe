@@ -110,7 +110,7 @@ export const fixtureOpenSessionResponse = fixtureJson(
 
 export const fixtureSendInvoiceResponse = fixtureJson({ referenceNumber: fixtureInvoiceReferenceNumber }, 202);
 
-export const fixtureCloseSessionResponse: ContractResponse = { status: 204, contentType: 'application/json' };
+export const fixtureCloseSessionResponse: ContractResponse = { status: 204 };
 
 export const fixtureInvoiceStatus = (statusCode: number, description: string, ksefNumber: string | null): ContractResponse =>
   fixtureJson({
@@ -175,5 +175,6 @@ export const settleWithSimulatedWaiting = async <Value>(
     await new Promise((resolve) => setImmediate(resolve));
     context.mock.timers.tick(2000);
   }
+  if (!finished) return { reason: new Error('Flow did not settle within 120 simulated seconds') };
   return outcome;
 };

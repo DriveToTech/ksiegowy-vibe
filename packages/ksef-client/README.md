@@ -7,8 +7,8 @@ HTTP client for the KSeF v2 API (token authentication, online sessions, invoice 
 `src/ksef-contract.*.test.ts` drive the real client against a fake KSeF server (`src/ksef-openapi-contract-server.ts`)
 that is built from the official OpenAPI document. For every request the client makes, the fake server checks that:
 
-- the path and method exist in the specification and the operation is not deprecated,
-- a Bearer token is sent where the operation requires one, query parameters are declared and valid,
+- the path and method exist in the specification (use of a deprecated operation is recorded and asserted by its own `todo` test),
+- a Bearer token is sent where the operation requires one, path, query and required header parameters are present and valid against their schemas,
 - the JSON body validates against the specification request schema (`nullable` handled, formats checked with Ajv),
 - the `Accept` header is among the documented 200 content types.
 
@@ -43,7 +43,7 @@ fail the suite; remove the `todo` option when the client is fixed. Current list:
 ### Refreshing the specification snapshot
 
 `contract/ksef-openapi.snapshot.json` is a verbatim, trimmed copy of <https://api.ksef.mf.gov.pl/docs/v2/openapi.json>
-(only the paths the client uses plus every transitively referenced schema). Source version, build and fetch date are in its `x-snapshot` field.
+(the paths the client calls, the related legacy and UPO paths, and every transitively referenced schema). Source version, build and fetch date are in its `x-snapshot` field.
 
 ```sh
 pnpm --filter @ksiegowy/ksef-client contract:refresh
