@@ -83,16 +83,27 @@ describe('initAuthSession()', () => {
     );
   });
 
-  // Known spec mismatch (runs, expected to fail until the client is fixed): client only treats status 400 as failure, the spec documents 415/425/450/460/470/480/500/550
-
-  it.fails('fails fast with KSEF_AUTH_FAILED when KSeF reports a documented authentication failure', async () => {
-    const server = createAuthenticationServer(450, 'Authentication failed because of an invalid token');
+  it.each([415, 425, 450, 460, 470, 480, 500, 550])('fails fast with KSEF_AUTH_FAILED for documented failure code %i', async (ksefStatusCode) => {
+    const server = createAuthenticationServer(ksefStatusCode, 'Authentication failed because of an invalid token');
     const client = createKsefClient({ environment: 'test', fetchImplementation: server.fetchImplementation });
 
     const outcome = await settleWithSimulatedWaiting(client.initAuthSession(tokenAuthenticationInput));
 
     assert.ok(outcome.reason instanceof KsefClientError);
     assert.equal(outcome.reason.code, 'KSEF_AUTH_FAILED');
+    assert.equal(outcome.reason.ksefStatusCode, ksefStatusCode);
+    assert.equal(outcome.reason.statusCode, undefined);
+    assert.equal(outcome.reason.details, 'Authentication failed because of an invalid token');
+  });
+
+  it('keeps polling while KSeF reports 100 until the timeout', async () => {
+    const server = createAuthenticationServer(100, 'Authentication in progress');
+    const client = createKsefClient({ environment: 'test', fetchImplementation: server.fetchImplementation });
+
+    const outcome = await settleWithSimulatedWaiting(client.initAuthSession(tokenAuthenticationInput));
+
+    assert.ok(outcome.reason instanceof KsefClientError);
+    assert.equal(outcome.reason.code, 'KSEF_AUTH_POLL_TIMEOUT');
   });
 });
 

@@ -68,9 +68,7 @@ describe('fetchInvoiceXml()', () => {
     assert.deepEqual(server.responseViolations, []);
   });
 
-  // Known spec mismatch (runs, expected to fail until the client is fixed): client sends Accept application/octet-stream, the spec documents only application/xml
-
-  it.fails('asks for a content type the operation documents', async () => {
+  it('asks for a content type the operation documents', async () => {
     const server = new KsefOpenApiContractServer(() => fixtureInvoiceXmlResponse);
     const client = createKsefClient({ environment: 'test', fetchImplementation: server.fetchImplementation });
 

@@ -22,7 +22,10 @@ export class KsefClientError extends Error {
   readonly code: string;
   readonly environment: KsefEnvironment;
   readonly endpointUrl: string | undefined;
+  /** HTTP status of the failed response. Never set for KSeF processing failures such as KSEF_AUTH_FAILED. */
   readonly statusCode: number | undefined;
+  /** KSeF processing code (status.code in a 200 response body), e.g. 450 for a failed authentication. */
+  readonly ksefStatusCode: number | undefined;
   readonly details: string | undefined;
 
   public constructor(input: {
@@ -31,6 +34,7 @@ export class KsefClientError extends Error {
     readonly environment: KsefEnvironment;
     readonly endpointUrl?: string;
     readonly statusCode?: number;
+    readonly ksefStatusCode?: number;
     readonly details?: string;
     readonly cause?: unknown;
   }) {
@@ -40,6 +44,7 @@ export class KsefClientError extends Error {
     this.environment = input.environment;
     this.endpointUrl = input.endpointUrl;
     this.statusCode = input.statusCode;
+    this.ksefStatusCode = input.ksefStatusCode;
     this.details = input.details;
   }
 }

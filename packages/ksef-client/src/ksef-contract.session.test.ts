@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 
-import { createKsefClient } from './client.js';
+import { createKsefClient, invoiceRejectionStatusCodes } from './client.js';
 import {
   fixtureCloseSessionResponse,
   fixtureInvoiceReferenceNumber,
@@ -67,10 +67,8 @@ describe('submitInvoice()', () => {
     assert.deepEqual(server.responseViolations, []);
   });
 
-  // Known spec mismatch (runs, expected to fail until the client is fixed): client only stops on status 400, the spec documents 405/410/415/430/435/440/450/500/550
-
-  it.fails('stops polling once KSeF reports a documented terminal rejection', async () => {
-    const server = createSubmissionServer(fixtureInvoiceStatus(450, 'Invoice semantic validation failed', null));
+  it.each([...invoiceRejectionStatusCodes])('stops polling once KSeF reports rejection code %i', async (rejectionCode) => {
+    const server = createSubmissionServer(fixtureInvoiceStatus(rejectionCode, 'Invoice rejected', null));
     const client = createKsefClient({ environment: 'test', fetchImplementation: server.fetchImplementation });
 
     await settleWithSimulatedWaiting(client.submitInvoice(submissionInput));
