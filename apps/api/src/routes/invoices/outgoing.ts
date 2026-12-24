@@ -15,6 +15,8 @@ import {
   type DraftLineInput
 } from '../../services/invoice.service.js';
 import { InvoiceDomainError } from '../../lib/invoice-domain-error.js';
+import { summarizeKsefClientError } from '../../lib/ksef-client-error-summary.js';
+import { KsefClientError } from '@ksiegowy/ksef-client';
 import { IssuedInvoiceXmlUnavailableError } from '../../services/invoice-ksef-submission.service.js';
 import {
   attachKsefSubmissionReferences,
@@ -1347,13 +1349,17 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
       try {
         return await submitInvoiceToKsef(fastify.prisma, id, companyId, encryptionKey, selectedEnvironment);
       } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : String(err);
         fastify.log.error(
           { invoiceId: id, companyId, err, cause: err instanceof Error ? err.cause : undefined },
           'KSeF submission failed'
         );
-        if (err instanceof KsefSubmissionConflictError || err instanceof IssuedInvoiceXmlUnavailableError) throw err;
-        throw new InvoiceDomainError('KSEF_SUBMISSION_FAILED', `KSeF submission failed: ${msg}`, { cause: err });
+        if (err instanceof KsefSubmissionConflictError || err instanceof IssuedInvoiceXmlUnavailableError || err instanceof InvoiceDomainError) throw err;
+        // Only the sanitized KSeF summary reaches the client; Prisma, filesystem and crypto text stays in the log.
+        throw new InvoiceDomainError(
+          'KSEF_SUBMISSION_FAILED',
+          err instanceof KsefClientError ? `KSeF submission failed: ${summarizeKsefClientError(err)}` : 'KSeF submission failed',
+          { cause: err },
+        );
       }
     }
   );
@@ -1395,10 +1401,13 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
         );
         return await pollKsefSubmissionStatus(fastify.prisma, submissionId, companyId, encryptionKey);
       } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : String(error);
         fastify.log.error({ invoiceId: id, companyId, error }, 'Manual KSeF reconciliation failed');
-        if (error instanceof KsefManualReconciliationRequiredError) throw error;
-        throw new InvoiceDomainError('KSEF_RECONCILIATION_FAILED', `KSeF reconciliation failed: ${message}`, { cause: error });
+        if (error instanceof KsefManualReconciliationRequiredError || error instanceof InvoiceDomainError) throw error;
+        throw new InvoiceDomainError(
+          'KSEF_RECONCILIATION_FAILED',
+          error instanceof KsefClientError ? `KSeF reconciliation failed: ${summarizeKsefClientError(error)}` : 'KSeF reconciliation failed',
+          { cause: error },
+        );
       }
     },
   );
@@ -1446,10 +1455,13 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
           encryptionKey
         );
       } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : String(err);
         fastify.log.error({ invoiceId: id, submissionId: latestSubmission.id, err }, 'KSeF poll failed');
-        if (err instanceof KsefManualReconciliationRequiredError) throw err;
-        throw new InvoiceDomainError('KSEF_STATUS_POLL_FAILED', `KSeF status poll failed: ${msg}`, { cause: err });
+        if (err instanceof KsefManualReconciliationRequiredError || err instanceof InvoiceDomainError) throw err;
+        throw new InvoiceDomainError(
+          'KSEF_STATUS_POLL_FAILED',
+          err instanceof KsefClientError ? `KSeF status poll failed: ${summarizeKsefClientError(err)}` : 'KSeF status poll failed',
+          { cause: err },
+        );
       }
     }
   );

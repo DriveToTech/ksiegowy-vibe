@@ -4,15 +4,9 @@ const refreshAuthSession = vi.fn();
 const initAuthSession = vi.fn();
 const submitInvoice = vi.fn();
 
-vi.mock('@ksiegowy/ksef-client', () => ({
+vi.mock('@ksiegowy/ksef-client', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   createKsefClient: vi.fn(() => ({ refreshAuthSession, initAuthSession, submitInvoice })),
-  KsefClientError: class extends Error {
-    statusCode: number | undefined;
-    constructor(input: { message: string; statusCode?: number }) {
-      super(input.message);
-      this.statusCode = input.statusCode;
-    }
-  },
 }));
 
 vi.mock('@ksiegowy/shared-utils', () => ({

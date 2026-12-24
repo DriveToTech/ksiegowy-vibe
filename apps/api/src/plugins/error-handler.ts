@@ -3,6 +3,7 @@ import { KsefClientError } from '@ksiegowy/ksef-client';
 import { STATUS_CODES } from 'node:http';
 import type { FastifyError, FastifyInstance } from 'fastify';
 import { InvoiceDomainError } from '../lib/invoice-domain-error.js';
+import { summarizeKsefClientError } from '../lib/ksef-client-error-summary.js';
 import { RegistryLimitError } from '../services/company-registry.service.js';
 import { IssuedInvoiceXmlUnavailableError } from '../services/invoice-ksef-submission.service.js';
 import { KsefManualReconciliationRequiredError, KsefSubmissionConflictError } from '../services/ksef.service.js';
@@ -42,14 +43,13 @@ export const errorHandlerPlugin = fastifyPlugin(async (fastify: FastifyInstance)
     if (error instanceof KsefClientError) {
       // details, endpointUrl and cause stay in the log only.
       request.log.error({ err: error }, 'KSeF request failed');
-      return send(error.statusCode === undefined ? 504 : 502, error.message, 'KSEF_REQUEST_FAILED');
+      return send(error.statusCode === undefined ? 504 : 502, summarizeKsefClientError(error), 'KSEF_REQUEST_FAILED');
     }
 
-    // Fastify validation, FST_ERR_*, 413/429 and 4xx httpErrors keep their own shape. A 5xx passes through only when
-    // a route authored it on purpose: httpErrors (marked by `expose`) or an error with an explicit UPPER_SNAKE `code`.
-    const { statusCode, expose, code } = error as { statusCode?: unknown; expose?: unknown; code?: unknown };
-    const isRouteAuthored = typeof expose === 'boolean' || (typeof code === 'string' && /^[A-Z][A-Z0-9_]+$/.test(code));
-    if (typeof statusCode === 'number' && statusCode >= 400 && (statusCode < 500 || isRouteAuthored)) {
+    // Fastify validation, FST_ERR_*, 413/429 and 4xx errors keep their own shape. A 5xx passes through only when
+    // it is a real http-errors instance (route-authored); a foreign error that merely carries a status cannot spoof it.
+    const { statusCode, code } = error as { statusCode?: unknown; code?: unknown };
+    if (typeof statusCode === 'number' && statusCode >= 400 && (statusCode < 500 || error instanceof fastify.httpErrors.HttpError)) {
       return send(statusCode, error.message, typeof code === 'string' ? code : undefined);
     }
 

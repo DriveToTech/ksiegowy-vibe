@@ -1,7 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import Fastify from 'fastify';
+import { KsefClientError } from '@ksiegowy/ksef-client';
 import { describe, expect, it } from 'vitest';
+import { errorHandlerPlugin } from '../plugins/error-handler.js';
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 
@@ -44,5 +47,22 @@ describe('web error message contract', () => {
     ]);
     const missingFragments = [...new Set(matchedFragments)].filter((fragment) => !serverSources.includes(fragment));
     expect(missingFragments).toEqual([]);
+  });
+
+  it('delivers the network fragments the web matches through the real error handler', async () => {
+    const application = Fastify({ logger: false });
+    await application.register((await import('@fastify/sensible')).default);
+    await application.register(errorHandlerPlugin);
+    application.get('/fail', async () => {
+      throw new KsefClientError({
+        message: 'KSeF send invoice request failed before receiving a response; environment=TEST; endpoint=https://x.example/y; details=Check network connectivity.',
+        code: 'NETWORK_ERROR',
+        environment: 'TEST',
+      });
+    });
+
+    const response = await application.inject({ method: 'GET', url: '/fail' });
+
+    expect(response.json().message).toContain('failed before receiving a response');
   });
 });

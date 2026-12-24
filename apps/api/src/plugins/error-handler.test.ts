@@ -42,16 +42,25 @@ describe('errorHandlerPlugin()', () => {
     expect(unknownRoute.statusCode).toBe(404);
   });
 
-  it('keeps route-authored 5xx httpErrors but not foreign errors that merely carry a status', async () => {
+  it('keeps route-authored 5xx httpErrors', async () => {
     const application = await buildApplication(() => { throw application.httpErrors.badGateway('Company registry unavailable'); });
-    const foreign = await buildApplication(() => { throw Object.assign(new Error('disk path /var/secret'), { statusCode: 503 }); });
 
-    const authoredResponse = await application.inject({ method: 'GET', url: '/fail' });
-    const foreignResponse = await foreign.inject({ method: 'GET', url: '/fail' });
+    const response = await application.inject({ method: 'GET', url: '/fail' });
 
-    expect(authoredResponse.json()).toEqual({ statusCode: 502, error: 'Bad Gateway', message: 'Company registry unavailable' });
-    expect(foreignResponse.statusCode).toBe(500);
-    expect(foreignResponse.body).not.toContain('/var/secret');
+    expect(response.json()).toEqual({ statusCode: 502, error: 'Bad Gateway', message: 'Company registry unavailable' });
+  });
+
+  it.each([
+    ['a foreign 5xx with expose false', { statusCode: 500, expose: false }],
+    ['a foreign 5xx claiming expose true', { statusCode: 503, expose: true }],
+    ['a foreign 5xx with an UPPER_SNAKE code', { statusCode: 503, code: 'ECONNREFUSED' }],
+  ])('turns %s into a generic 500 without its message', async (_label, properties) => {
+    const application = await buildApplication(() => { throw Object.assign(new Error('connect ECONNREFUSED 10.0.0.5:5432'), properties); });
+
+    const response = await application.inject({ method: 'GET', url: '/fail' });
+
+    expect(response.statusCode).toBe(500);
+    expect(response.json()).toEqual({ statusCode: 500, error: 'Internal Server Error', message: 'Internal server error' });
   });
 
   it('maps InvoiceDomainError to its status with a stable code', async () => {
@@ -88,16 +97,17 @@ describe('errorHandlerPlugin()', () => {
   });
 
   it.each([
-    ['an HTTP failure', 401, 502],
-    ['a network failure without status code', undefined, 504],
-  ])('maps KsefClientError for %s without leaking details', async (_label, upstreamStatus, expectedStatus) => {
+    ['an HTTP failure', 401, 502, 'Bad Gateway', 'KSeF send invoice request rejected'],
+    ['a network failure without status code', undefined, 504, 'Gateway Timeout', 'KSeF send invoice request failed before receiving a response'],
+  ])('maps KsefClientError for %s to a sanitized summary', async (_label, upstreamStatus, expectedStatus, expectedError, summary) => {
     const application = await buildApplication(() => {
+      // Same layout as buildErrorMessage in packages/ksef-client: summary; environment=; endpoint=; status=; details=
       throw new KsefClientError({
-        message: 'KSeF request failed',
+        message: `${summary}; environment=TEST; endpoint=https://secret.internal/api; details=token=abc123 raw KSeF body`,
         code: 'HTTP_ERROR',
         environment: 'TEST',
         endpointUrl: 'https://secret.internal/api',
-        details: 'token=abc123',
+        details: 'token=abc123 raw KSeF body',
         cause: new Error('socket hang up'),
         ...(upstreamStatus === undefined ? {} : { statusCode: upstreamStatus }),
       });
@@ -106,14 +116,10 @@ describe('errorHandlerPlugin()', () => {
     const response = await application.inject({ method: 'GET', url: '/fail' });
 
     expect(response.statusCode).toBe(expectedStatus);
-    expect(response.json()).toEqual({
-      statusCode: expectedStatus,
-      error: expectedStatus === 502 ? 'Bad Gateway' : 'Gateway Timeout',
-      message: 'KSeF request failed',
-      code: 'KSEF_REQUEST_FAILED',
-    });
+    expect(response.json()).toEqual({ statusCode: expectedStatus, error: expectedError, message: summary, code: 'KSEF_REQUEST_FAILED' });
     expect(response.body).not.toContain('secret.internal');
     expect(response.body).not.toContain('abc123');
+    expect(response.body).not.toContain('environment=');
   });
 
   it('hides the message of unknown errors behind a generic 500', async () => {
