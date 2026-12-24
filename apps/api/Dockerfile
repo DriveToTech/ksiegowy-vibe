@@ -171,6 +171,7 @@ COPY --from=production-deps /app/node_modules ./node_modules
 COPY --from=production-deps /app/apps/api/node_modules ./apps/api/node_modules
 COPY --from=production-deps /app/services/household/node_modules ./services/household/node_modules
 COPY --from=production-deps /app/packages/pdf-templates/node_modules ./packages/pdf-templates/node_modules
+COPY --from=production-deps /app/packages/types/node_modules ./packages/types/node_modules
 
 COPY --from=builder /app/packages/types/package.json          ./packages/types/package.json
 COPY --from=builder /app/packages/types/dist                  ./packages/types/dist

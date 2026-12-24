@@ -21,6 +21,7 @@ COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 
 # Copy only the package manifests so pnpm can resolve the workspace graph.
 COPY apps/web/package.json apps/web/package.json
+COPY packages/types/package.json packages/types/package.json
 
 RUN for attempt in 1 2 3 4 5; do \
       pnpm install --frozen-lockfile && exit 0; \
@@ -38,7 +39,7 @@ ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
 
 COPY tsconfig.base.json ./
 COPY apps/web/ apps/web/
-COPY packages/types/src/advisor.ts packages/types/src/advisor.ts
+COPY packages/types/src/ packages/types/src/
 
 WORKDIR /app/apps/web
 

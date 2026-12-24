@@ -70,6 +70,11 @@ docker run --rm --network "$network_name" "${database_environment[@]}" "$applica
     .catch((error) => { console.error(error); process.exitCode = 1; });
 '
 
+# packages/types/dist imports zod at runtime; fails if the runner misses packages/types/node_modules.
+docker run --rm "$application_image_name" node -e '
+  require("@ksiegowy/types").authUserSchema.parse({ id: "user", email: "user@example.com", name: null, avatarUrl: null });
+'
+
 docker run --detach --name "$application_container" --network "$network_name" \
   --publish 127.0.0.1::3001 "${database_environment[@]}" "${application_environment[@]}" \
   "$application_image_name" >/dev/null

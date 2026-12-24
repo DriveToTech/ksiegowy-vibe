@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { authMeResponseSchema } from '@ksiegowy/types';
 import { buildApp } from '../../app.js';
 import type { AccessTokenPayload, AuthConfig, RefreshTokenPayload } from '../../lib/auth-config.js';
 import type { BuildAppOptions } from '../../app.js';
@@ -138,6 +139,22 @@ describe('auth routes', () => {
       companies: [{ id: 'company_1', role: 'ADMIN' }],
       households: [{ id: 'household_1', role: 'OWNER', name: 'Kowalski Family' }]
     });
+
+    await app.close();
+  });
+
+  it('serves an auth me response that satisfies the shared authMeResponseSchema contract', async () => {
+    const app = await buildApp({
+      logger: false,
+      prismaClient: prisma,
+      householdDatabaseClient: householdDatabase,
+      authConfig: baseAuthConfig
+    });
+    const authToken = signAccessToken(app, { sub: 'user_123', email: 'maciej@example.com', name: 'Maciej' });
+
+    const response = await app.inject({ method: 'GET', url: '/auth/me', cookies: { auth_token: authToken } });
+
+    expect(authMeResponseSchema.safeParse(response.json())).toEqual({ success: true, data: response.json() });
 
     await app.close();
   });

@@ -8,7 +8,15 @@
   "scripts": {
     "lint": "eslint .",
     "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.test.json",
     "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "builder-pattern": "2.2.0",
+    "vitest": "^5.1.2"
   }
 }

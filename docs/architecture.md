@@ -338,6 +338,45 @@ flowchart LR
     PDF --> TYPES
 ```
 
+### Shared API contracts (DTOs)
+
+Request/response DTOs live in `packages/types/src/<domain>.ts` as a Zod schema plus its `z.infer` type (`authMeResponseSchema` / `AuthMeResponse`). `packages/types` is **source-only for the web app**: Next.js compiles it through `transpilePackages` and the `@ksiegowy/types/*` tsconfig path, and the web Vitest config aliases the same source files. Its `dist/` is still built for the API: by the CI `typecheck`, `test-unit`, `build` and `test-e2e` jobs ("Build shared packages") and by the API Docker image.
+
+The web app imports per-domain entries (`@ksiegowy/types/auth`), never the barrel. `packages/types` compiles to ESM with NodeNext resolution (the API itself compiles to CommonJS and loads that `dist/`), so the barrel needs explicit `./x.js` specifiers, and Turbopack does not map them to `./x.ts`. Importing the barrel from web reproduces it with `pnpm --filter @ksiegowy/web build`:
+
+```
+Error: Turbopack build failed with 6 errors:
+Error: Module not found: Can't resolve './advisor.js'
+Error: Module not found: Can't resolve './auth.js'
+...
+./packages/types/src/index.ts:5:1
+```
+
+Domain DTO files therefore import only `zod`, no sibling files. ESLint enforces both rules (`no-restricted-imports` in `eslint.config.mjs`). `scripts/smoke-api-image.sh` checks that the API runner image resolves `zod` from `packages/types/dist`. The runner image copies `packages/types/node_modules` for this, because the root `node_modules` holds only `.pnpm`. `apps/api/src/routes/auth/google.test.ts` parses the real `GET /auth/me` response with `authMeResponseSchema`, so drift between the route's inline JSON schema and the shared DTO fails CI.
+
+Status: `getCurrentUser()` in `apps/web/src/lib/api.ts` is the only call that parses, and it has **no callers yet**; the session loader (`getAuthSession` in `apps/web/src/lib/auth.ts`) still reads `/auth/me` unvalidated. The PR that wires parsing into the login/session flow (#33 PR 2) must decide how a `RESPONSE_CONTRACT_VIOLATION` surfaces there (redirect to login vs. error page / 500).
+
+Response parsing is **hard**: when a schema is passed to `apiFetch` (server) or `clientFetch` (browser), a payload that misses or mistypes a required field throws `ApiClientError` with code `RESPONSE_CONTRACT_VIOLATION` and the Zod issue paths only (no payload dump). Response schemas are never `.strict()`: unknown fields are stripped, so additive API changes stay compatible. Parse server-side first; reserve browser parsing for critical calls so Zod stays out of the client bundle.
+
+```mermaid
+flowchart LR
+    DTO["packages/types/src/domain.ts\nZod schema + z.infer type"]
+    API["apps/api\nroute handlers"]
+    WEBSERVER["apps/web apiFetch\n(Server Components)"]
+    WEBCLIENT["apps/web clientFetch\n(browser, critical calls)"]
+    MOCK["mock API\n(contract test, #34)"]
+    ERROR["ApiClientError\nRESPONSE_CONTRACT_VIOLATION"]
+
+    DTO -. "handler types from z.infer (planned)" .-> API
+    DTO -- "schema.parse(json)" --> WEBSERVER
+    DTO -- "schema.parse(json)" --> WEBCLIENT
+    DTO -. "contract test (planned)" .-> MOCK
+    WEBSERVER -- "required field missing" --> ERROR
+    WEBCLIENT -- "required field missing" --> ERROR
+```
+
+Roadmap (issue #33): move the remaining `apps/web/src/lib/api-types.ts` interfaces into domain DTO files and delete it, type API handlers from `z.infer` with contract tests, and add the mock-API contract test (#34). Today only `GET /auth/me` is covered.
+
 ## Contextual advisor
 
 The advisor runs inside the existing Fastify API and Next.js shell. It adds authenticated read-only context assembly, provider transports, validated answer persistence and an optional MCP resource endpoint. No additional microservice is required. An external maintained OAuth issuer is needed for ChatGPT/Claude connectors; browser sign-in remains the existing Google OAuth flow. See [advisor contracts and deployment](specs/tax-advisor.md).

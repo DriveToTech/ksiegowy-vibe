@@ -1,3 +1,4 @@
+import type { ZodType } from 'zod';
 import { API_BASE } from './api-base';
 import { householdGoalErrorMessage } from './household-goal-errors';
 import { householdInvestmentErrorMessage, householdReportErrorMessage } from './household-financial-errors';
@@ -67,6 +68,19 @@ export class ApiClientError extends Error {
   }
 }
 
+// Hard response-contract check: a payload that no longer matches its shared DTO
+// fails loudly instead of leaking undefined fields into the UI. Only issue paths
+// and messages are reported, never the payload itself.
+export function parseResponseContract<T>(schema: ZodType<T>, payload: unknown, path: string, statusCode: number): T {
+  const result = schema.safeParse(payload);
+  if (result.success) return result.data;
+
+  const issues = result.error.issues
+    .map((issue) => `${issue.path.join('.') || '(root)'}: ${issue.message}`)
+    .join('; ');
+  throw new ApiClientError(`Response of ${path} violates its contract: ${issues}`, statusCode, 'RESPONSE_CONTRACT_VIOLATION');
+}
+
 interface ApiClientErrorResponseBody {
   message?: unknown;
   code?: unknown;
@@ -124,7 +138,7 @@ export type {
   VatRate,
 } from './api-types';
 
-export async function clientFetch<T>(path: string, options?: RequestInit): Promise<T> {
+export async function clientFetch<T>(path: string, options?: RequestInit, schema?: ZodType<T>): Promise<T> {
   // A FormData body needs the browser to add its own multipart Content-Type with the boundary.
   const hasJsonBody = options?.body !== undefined && !(options.body instanceof FormData);
   const requestHeaders = options?.headers as Record<string, string> | undefined;
@@ -175,7 +189,9 @@ export async function clientFetch<T>(path: string, options?: RequestInit): Promi
 
   if (response.status === 204) return undefined as T;
 
-  return response.json() as Promise<T>;
+  if (!schema) return response.json() as Promise<T>;
+
+  return parseResponseContract(schema, await response.json(), path, response.status);
 }
 
 function getKsefEnvironmentHeaders(environment: KsefEnvironment): Record<string, string> {
