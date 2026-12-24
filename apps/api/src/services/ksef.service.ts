@@ -1,5 +1,5 @@
 import type { KsefEnvironment, PrismaClient } from '@prisma/client';
-import { createKsefClient, KsefClientError } from '@ksiegowy/ksef-client';
+import { createKsefClient, invoiceRejectionStatusCodes, KsefClientError } from '@ksiegowy/ksef-client';
 import { decrypt, encrypt } from '@ksiegowy/shared-utils';
 import { InvoiceDomainError } from '../lib/invoice-domain-error.js';
 import { IssuedInvoiceXmlUnavailableError, loadIssuedInvoiceXml } from './invoice-ksef-submission.service.js';
@@ -876,11 +876,11 @@ export const pollKsefSubmissionStatus = async (
     return { status: 'accepted', ...(ksefRef ? { ksefReferenceNumber: ksefRef } : {}) };
   }
 
-  if (statusResult.statusCode === 400) {
+  if (invoiceRejectionStatusCodes.has(statusResult.statusCode)) {
     await prisma.$transaction(async (transactionClient) => {
       await transactionClient.ksefSubmission.update({
         where: { id: submissionId },
-        data: { status: 'REJECTED', errorMessage: 'Rejected by KSeF (status 400)' }
+        data: { status: 'REJECTED', errorMessage: `Rejected by KSeF (status ${statusResult.statusCode})` }
       });
       await transactionClient.invoice.update({
         where: { id: submission.invoiceId },

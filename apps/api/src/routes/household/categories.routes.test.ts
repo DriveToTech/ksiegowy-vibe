@@ -232,5 +232,18 @@ describe('household categories routes', () => {
       expect(mockedOperations.deleteRule).toHaveBeenCalledWith(expect.anything(), householdAId, 'rule-1');
       await application.close();
     });
+
+    it('maps a missing or foreign-household rule to 404 without echoing identifiers', async () => {
+      mockedOperations.deleteRule.mockRejectedValue(new HouseholdCategoryServiceError('RULE_NOT_FOUND', 'Categorization rule not found'));
+      const { application } = await buildHouseholdTestApplication();
+
+      const response = await application.inject({ method: 'DELETE', url: `/households/${householdAId}/categorization-rules/rule-of-household-b`, headers: mutationHeaders, cookies: { auth_token: signAccessToken(application) } });
+
+      expect(response.statusCode).toBe(404);
+      expect(response.json()).toMatchObject({ code: 'RULE_NOT_FOUND', message: 'Categorization rule not found' });
+      expect(JSON.stringify(response.json())).not.toContain('rule-of-household-b');
+      expect(mockedOperations.deleteRule).toHaveBeenCalledWith(expect.anything(), householdAId, 'rule-of-household-b');
+      await application.close();
+    });
   });
 });

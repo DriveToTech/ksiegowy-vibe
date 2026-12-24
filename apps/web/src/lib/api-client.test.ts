@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { clientFetch, confirmHouseholdStatement, previewHouseholdStatement } from './api-client';
+import { authUserSchema } from '@ksiegowy/types/auth';
+import { ApiClientError, clientFetch, confirmHouseholdStatement, previewHouseholdStatement } from './api-client';
 
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
@@ -24,6 +25,22 @@ describe('clientFetch()', () => {
     await clientFetch('/upload', { method: 'POST', body: '{}' });
 
     expect(fetchMock.mock.calls[0][1].headers).toEqual({ 'Content-Type': 'application/json' });
+  });
+
+  it('returns the parsed payload when it matches the given response schema', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ id: 'user-1', email: 'owner@example.com', name: null, avatarUrl: null, locale: 'pl' })));
+
+    await expect(clientFetch('/auth/me', undefined, authUserSchema)).resolves.toEqual({ id: 'user-1', email: 'owner@example.com', name: null, avatarUrl: null });
+  });
+
+  it('throws a contract violation when the payload misses a required field of the response schema', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ id: 'user-1', name: null, avatarUrl: null })));
+
+    await expect(clientFetch('/auth/me', undefined, authUserSchema)).rejects.toEqual(new ApiClientError(
+      'Response of /auth/me violates its contract: email: Invalid input: expected string, received undefined',
+      200,
+      'RESPONSE_CONTRACT_VIOLATION',
+    ));
   });
 });
 

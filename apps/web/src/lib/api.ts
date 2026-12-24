@@ -1,4 +1,7 @@
 import { cookies } from 'next/headers';
+import type { ZodType } from 'zod';
+import { authMeResponseSchema } from '@ksiegowy/types/auth';
+import { parseResponseContract } from './api-client';
 import { API_BASE, forwardedSessionHeaders } from './api-base';
 import type { KsefEnvironment } from './ksef-environment';
 import { KSEF_ENVIRONMENT_HEADER_NAME } from './ksef-environment';
@@ -76,7 +79,7 @@ export type {
 
 // ─── Core fetch helper ───────────────────────────────────────────────────────
 
-async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
+async function apiFetch<T>(path: string, options?: RequestInit, schema?: ZodType<T>): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options?.headers as Record<string, string> | undefined),
@@ -112,7 +115,9 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
     throw new Error(`API ${options?.method ?? 'GET'} ${path} failed ${response.status}: ${body}`);
   }
 
-  return response.json() as Promise<T>;
+  if (!schema) return response.json() as Promise<T>;
+
+  return parseResponseContract(schema, await response.json(), path, response.status);
 }
 
 // ─── API helpers (Server Components) ────────────────────────────────────────
@@ -139,7 +144,7 @@ export async function getActiveCompany(): Promise<{ companies: Company[]; active
 }
 
 export async function getCurrentUser(): Promise<AuthUser> {
-  const data = await apiFetch<{ authenticated: boolean; user: AuthUser }>('/auth/me');
+  const data = await apiFetch('/auth/me', undefined, authMeResponseSchema);
   return data.user;
 }
 

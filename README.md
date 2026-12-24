@@ -75,6 +75,10 @@ Private design reference files stay on the developer's machine and are excluded 
 - Package scripts are defined in each workspace package such as `apps/api/package.json`, `apps/web/package.json`, `packages/*/package.json`, and `services/*/package.json`.
 - `services/*` holds framework-agnostic domain/business-logic packages (one per bounded context, e.g. `@ksiegowy/household-service`) — no Fastify import, consumed by `apps/api` as a thin HTTP layer. Distinct from `packages/*` (generic cross-cutting utilities).
 
+### Shared API DTOs
+
+API request/response contracts live in `packages/types/src/<domain>.ts` as a Zod schema plus its inferred type (for example `authMeResponseSchema` and `AuthMeResponse` in `auth.ts`). To add one: write the schema with `z.object` (never `.strict()` on responses; dates and decimals as `z.string()`), export `type <Name> = z.infer<typeof <name>Schema>`, re-export the file from `packages/types/src/index.ts` (for the API), add a test next to it, and in `apps/web` import it as `@ksiegowy/types/<domain>` (not the barrel; keep DTO files free of sibling imports, Turbopack cannot resolve their `.js` specifiers) and pass the schema as the third argument of `apiFetch`/`clientFetch`. A mismatching payload throws `ApiClientError` with code `RESPONSE_CONTRACT_VIOLATION`. `packages/types` is source-only for the web app (`transpilePackages` + tsconfig path, no `dist/`). Flow and roadmap: [docs/architecture.md](docs/architecture.md#shared-api-contracts-dtos).
+
 ## Project Structure
 
 ```
@@ -84,7 +88,7 @@ ksiegowy-vibe/
 │   │   └── prisma/       # Schema & migrations
 │   └── web/              # Next.js frontend (port 3000)
 ├── packages/
-│   ├── types/            # Shared TypeScript types
+│   ├── types/            # Shared types + Zod API DTOs (source-only for web)
 │   ├── shared-utils/     # Utility functions
 │   ├── ksef-client/      # KSeF HTTP client (OpenAPI contract tests: see its README)
 │   ├── fa3-xml/          # FA(3) XML builder, parser + XSD validation
@@ -363,8 +367,8 @@ pnpm dev
 
 | Variable | Description |
 |----------|-------------|
-| `DATABASE_URL` | Business PostgreSQL connection string for `apps/api/prisma/schema.prisma` |
-| `HOUSEHOLD_DATABASE_URL` | Household (personal mode) PostgreSQL connection string — separate database, read by `@ksiegowy/household-service` |
+| `DATABASE_URL` | Business PostgreSQL connection string (needs `connection_limit=10` or more, see [cron connection use](#in-process-cron-jobs-and-multi-replica-locking)) for `apps/api/prisma/schema.prisma` |
+| `HOUSEHOLD_DATABASE_URL` | Household (personal mode) PostgreSQL connection string (same `connection_limit` requirement) — separate database, read by `@ksiegowy/household-service` |
 | `GOOGLE_CLIENT_ID` | Google OAuth2 client ID |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth2 client secret |
 | `GOOGLE_REDIRECT_URI` | Google OAuth2 redirect URI (e.g. `http://localhost:3001/auth/google/callback`) |

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const refreshAuthSession = vi.fn();
 const initAuthSession = vi.fn();
 const submitInvoice = vi.fn();
+const pollInvoiceStatus = vi.fn();
 
 vi.mock('@ksiegowy/ksef-client', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -17,7 +18,9 @@ vi.mock('@ksiegowy/ksef-client', async (importOriginal) => ({
     refreshAuthSession,
     initAuthSession,
     submitInvoice,
+    pollInvoiceStatus,
   })),
+  invoiceRejectionStatusCodes: new Set([400, 410, 415, 430, 435, 440, 450]),
 }));
 
 vi.mock('@ksiegowy/shared-utils', () => ({
@@ -360,6 +363,59 @@ describe('pollKsefSubmissionStatus()', () => {
         acceptedAt: new Date('2026-04-11T09:33:32.400Z')
       }
     });
+  });
+});
+
+describe('pollKsefSubmissionStatus() status mapping', () => {
+  const buildPrisma = (): { prisma: PrismaClient; transaction: ReturnType<typeof vi.fn> } => {
+    const transaction = vi.fn(async () => undefined);
+    const prisma = {
+      ksefSubmission: {
+        findUnique: vi.fn(async () => ({
+          id: 'submission-1',
+          environment: 'TEST',
+          companyId: 'company-1',
+          invoiceId: 'invoice-1',
+          referenceNumber: 'invoice-reference',
+          sessionReferenceNumber: 'session-reference',
+          invoice: { id: 'invoice-1', companyId: 'company-1', environment: 'TEST', ksefStatus: 'SUBMITTED', ksefReference: null, ksefAcceptedAt: null }
+        })),
+        findFirst: vi.fn(async () => null)
+      },
+      ksefSession: {
+        findUnique: vi.fn(async () => ({ expiresAt: new Date('2099-01-01T10:00:00.000Z'), tokenEnc: 'enc', tokenIv: 'iv' })),
+        update: vi.fn(async () => ({}))
+      },
+      $transaction: transaction
+    } as unknown as PrismaClient;
+    return { prisma, transaction };
+  };
+  const encryptionKey = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it.each([405, 500, 550])('keeps the submission pending for recoverable KSeF code %i', async (statusCode) => {
+    refreshAuthSession.mockResolvedValue('access-token');
+    pollInvoiceStatus.mockResolvedValue({ statusCode });
+    const { prisma, transaction } = buildPrisma();
+
+    const result = await pollKsefSubmissionStatus(prisma, 'submission-1', 'company-1', encryptionKey);
+
+    expect(result).toEqual({ status: 'pending' });
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('marks the submission rejected for a terminal rejection code', async () => {
+    refreshAuthSession.mockResolvedValue('access-token');
+    pollInvoiceStatus.mockResolvedValue({ statusCode: 450 });
+    const { prisma, transaction } = buildPrisma();
+
+    const result = await pollKsefSubmissionStatus(prisma, 'submission-1', 'company-1', encryptionKey);
+
+    expect(result).toEqual({ status: 'rejected' });
+    expect(transaction).toHaveBeenCalledTimes(1);
   });
 });
 

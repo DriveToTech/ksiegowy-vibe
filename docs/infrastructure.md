@@ -426,8 +426,8 @@ Copy `.env.example` to `.env` and fill in the values before starting.
 
 | Variable | Description |
 |----------|-------------|
-| `DATABASE_URL` | PostgreSQL connection string, e.g. `postgresql://user:pass@localhost:5432/ksiegowy` |
-| `HOUSEHOLD_DATABASE_URL` | Household (personal mode) PostgreSQL connection string — separate database, read by `@ksiegowy/household-service`, e.g. `postgresql://user:pass@localhost:5432/ksiegowy_household?connection_limit=5` |
+| `DATABASE_URL` | PostgreSQL connection string, e.g. `postgresql://user:pass@localhost:5432/ksiegowy?connection_limit=10` (`connection_limit` >= 10 is required, as on `HOUSEHOLD_DATABASE_URL`: see README "In-process cron jobs and multi-replica locking") |
+| `HOUSEHOLD_DATABASE_URL` | Household (personal mode) PostgreSQL connection string — separate database, read by `@ksiegowy/household-service`, e.g. `postgresql://user:pass@localhost:5432/ksiegowy_household?connection_limit=10` |
 | `GOOGLE_CLIENT_ID` | Google OAuth2 client ID |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth2 client secret |
 | `GOOGLE_REDIRECT_URI` | OAuth2 redirect URI, e.g. `http://localhost:3001/auth/google/callback` |

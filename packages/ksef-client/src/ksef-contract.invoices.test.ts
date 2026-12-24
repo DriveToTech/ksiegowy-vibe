@@ -64,13 +64,11 @@ describe('fetchInvoiceXml()', () => {
 
     assert.equal(xml, fixtureInvoiceXmlResponse.body);
     assert.deepEqual(server.exchanges.map((exchange) => exchange.operation), [xmlOperation]);
-    assert.deepEqual(server.exchanges.flatMap((exchange) => exchange.requestViolations).filter((violation) => !violation.startsWith('Accept ')), []);
+    assert.deepEqual(server.exchanges.flatMap((exchange) => exchange.requestViolations), []);
     assert.deepEqual(server.responseViolations, []);
   });
 
-  // Known spec mismatch (runs, expected to fail until the client is fixed): client sends Accept application/octet-stream, the spec documents only application/xml
-
-  it.fails('asks for a content type the operation documents', async () => {
+  it('asks for a content type the operation documents', async () => {
     const server = new KsefOpenApiContractServer(() => fixtureInvoiceXmlResponse);
     const client = createKsefClient({ environment: 'test', fetchImplementation: server.fetchImplementation });
 
@@ -89,7 +87,7 @@ describe('fetchInvoiceXml()', () => {
       assert.equal(error.statusCode, 401);
       return true;
     });
-    assert.deepEqual(server.exchanges.flatMap((exchange) => exchange.requestViolations).filter((violation) => !violation.startsWith('Accept ')), []);
+    assert.deepEqual(server.exchanges.flatMap((exchange) => exchange.requestViolations), []);
     assert.deepEqual(server.responseViolations, []);
   });
 });

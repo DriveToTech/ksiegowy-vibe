@@ -53,6 +53,16 @@ const FA3_FORM_CODE = {
   value: 'FA'
 };
 
+/** KSeF processing codes (not HTTP statuses) that end an authentication attempt. 400 is kept from the legacy behaviour. */
+const authenticationFailureStatusCodes: ReadonlySet<number> = new Set([400, 415, 425, 450, 460, 470, 480, 500, 550]);
+
+/**
+ * KSeF invoice processing codes that mean the invoice was rejected for good. 400 is kept from the legacy behaviour.
+ * 405 (session error), 500 (unknown error) and 550 (cancelled by the system, "try again") are deliberately absent:
+ * the specification describes them as recoverable or unknown, so they must not block resubmission.
+ */
+export const invoiceRejectionStatusCodes: ReadonlySet<number> = new Set([400, 410, 415, 430, 435, 440, 450]);
+
 const AUTH_POLL_INTERVAL_MS = 2000;
 const AUTH_POLL_TIMEOUT_MS = 60000;
 
@@ -288,7 +298,7 @@ const pollAuthStatus = async (
       const code = processingCode ?? nestedCode;
 
       if (code === 200) return;
-      if (code === 400) {
+      if (code !== undefined && authenticationFailureStatusCodes.has(code)) {
         const description = isRecord(data.status) && typeof data.status.description === 'string'
           ? data.status.description
           : (typeof data.processingDescription === 'string' ? data.processingDescription : '');
@@ -296,8 +306,10 @@ const pollAuthStatus = async (
           code: 'KSEF_AUTH_FAILED',
           environment,
           endpointUrl,
+          ksefStatusCode: code,
+          details: description,
           message: buildErrorMessage({
-            summary: 'KSeF authentication failed',
+            summary: `KSeF authentication failed (code ${code})`,
             environment,
             endpointUrl,
             details: description
@@ -619,7 +631,7 @@ export const createKsefClient = (config: KsefClientConfig): KsefClient => {
           break;
         }
 
-        if (statusCode === 400) break;
+        if (invoiceRejectionStatusCodes.has(statusCode)) break;
       }
 
       return { sessionRef, invoiceRef, ...(ksefReferenceNumber !== undefined ? { ksefReferenceNumber } : {}) };
@@ -627,7 +639,7 @@ export const createKsefClient = (config: KsefClientConfig): KsefClient => {
 
     /**
      * Polls the status of a submitted invoice.
-     * Status codes: 100 = processing, 200 = accepted, 400 = rejected
+     * Status codes: 100 = processing, 200 = accepted, codes in invoiceRejectionStatusCodes = rejected
      */
     async pollInvoiceStatus(input: {
       accessToken: string;
@@ -768,7 +780,7 @@ export const createKsefClient = (config: KsefClientConfig): KsefClient => {
           method: 'GET',
           headers: {
             Authorization: `Bearer ${input.accessToken}`,
-            'Accept': 'application/octet-stream',
+            'Accept': 'application/xml',
             'X-KSeF-APIVersion': '2.0'
           }
         });

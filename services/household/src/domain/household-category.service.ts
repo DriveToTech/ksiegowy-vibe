@@ -15,7 +15,7 @@ export interface UpdateHouseholdCategoryInput {
   cashFlowTreatment?: HouseholdCategoryCashFlowTreatment;
 }
 
-export type HouseholdCategoryServiceErrorCode = 'CATEGORY_NOT_FOUND' | 'PARENT_CATEGORY_NOT_FOUND' | 'INVALID_HIERARCHY' | 'VALIDATION_ERROR';
+export type HouseholdCategoryServiceErrorCode = 'CATEGORY_NOT_FOUND' | 'RULE_NOT_FOUND' | 'PARENT_CATEGORY_NOT_FOUND' | 'INVALID_HIERARCHY' | 'VALIDATION_ERROR';
 
 export class HouseholdCategoryServiceError extends Error {
   public readonly code: HouseholdCategoryServiceErrorCode;

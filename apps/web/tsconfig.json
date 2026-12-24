@@ -17,6 +17,11 @@
     "isolatedModules": true,
     "jsx": "react-jsx",
     "incremental": true,
+    "paths": {
+      "@ksiegowy/types/*": [
+        "../../packages/types/src/*.ts"
+      ]
+    },
     "types": [
       "node"
     ],

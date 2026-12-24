@@ -33,6 +33,21 @@ export default tseslint.config(
       ...nextPlugin.configs.recommended.rules,
       'react/react-in-jsx-scope': 'off',
       'react/prop-types': 'off',
+      // Turbopack cannot resolve the barrel's NodeNext `./x.js` specifiers; web imports per-domain entries.
+      'no-restricted-imports': ['error', {
+        paths: [{ name: '@ksiegowy/types', message: 'Import a per-domain entry such as @ksiegowy/types/auth, not the barrel.' }],
+        patterns: [{ regex: 'packages/types/src(/index(\\.(js|ts))?)?$', message: 'Import a per-domain entry such as @ksiegowy/types/auth, not the barrel.' }],
+      }],
+    },
+  },
+  {
+    // DTO files are consumed from source by the web app, so they must stay self-contained.
+    files: ['packages/types/src/**/*.ts'],
+    ignores: ['packages/types/src/index.ts', 'packages/types/src/**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{ regex: '^(?!zod$)', message: 'packages/types DTO files may import only zod (no sibling files).' }],
+      }],
     },
   },
 );

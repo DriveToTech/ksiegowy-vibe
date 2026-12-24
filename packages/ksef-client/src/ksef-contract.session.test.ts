@@ -67,15 +67,22 @@ describe('submitInvoice()', () => {
     assert.deepEqual(server.responseViolations, []);
   });
 
-  // Known spec mismatch (runs, expected to fail until the client is fixed): client only stops on status 400, the spec documents 405/410/415/430/435/440/450/500/550
-
-  it.fails('stops polling once KSeF reports a documented terminal rejection', async () => {
-    const server = createSubmissionServer(fixtureInvoiceStatus(450, 'Invoice semantic validation failed', null));
+  it.each([400, 410, 415, 430, 435, 440, 450])('stops polling once KSeF reports rejection code %i', async (rejectionCode) => {
+    const server = createSubmissionServer(fixtureInvoiceStatus(rejectionCode, 'Invoice rejected', null));
     const client = createKsefClient({ environment: 'test', fetchImplementation: server.fetchImplementation });
 
     await settleWithSimulatedWaiting(client.submitInvoice(submissionInput));
 
     assert.equal(server.exchanges.filter((exchange) => exchange.operation === invoiceStatusOperation).length, 1);
+  });
+
+  it.each([405, 500, 550])('does not treat recoverable code %i as a rejection and keeps polling', async (recoverableCode) => {
+    const server = createSubmissionServer(fixtureInvoiceStatus(recoverableCode, 'Recoverable', null));
+    const client = createKsefClient({ environment: 'test', fetchImplementation: server.fetchImplementation });
+
+    await settleWithSimulatedWaiting(client.submitInvoice(submissionInput));
+
+    assert.ok(server.exchanges.filter((exchange) => exchange.operation === invoiceStatusOperation).length > 1);
   });
 
   it('surfaces the documented 400 problem details when the session cannot be opened', async () => {

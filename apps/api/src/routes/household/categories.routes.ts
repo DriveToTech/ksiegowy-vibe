@@ -132,7 +132,7 @@ const serializeRule = (rule: { id: string; householdId: string; matchType: strin
 
 const runCategoryOperation = async <Result>(fastify: Parameters<FastifyPluginAsync>[0], operation: () => Promise<Result>): Promise<Result> => operation().catch((error: unknown) => {
   if (!(error instanceof HouseholdCategoryServiceError)) throw error;
-  const statusCode = error.code === 'CATEGORY_NOT_FOUND' || error.code === 'PARENT_CATEGORY_NOT_FOUND' ? 404 : error.code === 'VALIDATION_ERROR' ? 400 : 409;
+  const statusCode = error.code === 'CATEGORY_NOT_FOUND' || error.code === 'RULE_NOT_FOUND' || error.code === 'PARENT_CATEGORY_NOT_FOUND' ? 404 : error.code === 'VALIDATION_ERROR' ? 400 : 409;
   const httpError = fastify.httpErrors.createError(statusCode, error.message);
   httpError.code = error.code;
   throw httpError;
@@ -207,7 +207,7 @@ export const categoriesRoutes: FastifyPluginAsync = async (fastify): Promise<voi
     schema: { params: ruleParamsSchema, response: { 204: { type: 'null' } } }
   }, async (request, reply) => {
     await requireHouseholdMembership(fastify, request, request.params.householdId);
-    await deleteRule(fastify.householdDatabase, request.params.householdId, request.params.ruleId);
+    await runCategoryOperation(fastify, () => deleteRule(fastify.householdDatabase, request.params.householdId, request.params.ruleId));
     return reply.code(204).send();
   });
 };

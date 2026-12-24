@@ -31,12 +31,7 @@ export interface Company {
   updatedAt: string;
 }
 
-export interface AuthUser {
-  id: string;
-  email: string;
-  name: string | null;
-  avatarUrl: string | null;
-}
+export type { AuthUser } from '@ksiegowy/types/auth';
 
 export interface CompanyLookupResult {
   name: string;
