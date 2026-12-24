@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { describe, it } from 'vitest';
 
 import { createKsefClient } from './client.js';
 import {
@@ -68,7 +68,9 @@ describe('fetchInvoiceXml()', () => {
     assert.deepEqual(server.responseViolations, []);
   });
 
-  it('asks for a content type the operation documents', { todo: 'client sends Accept application/octet-stream, the spec documents only application/xml' }, async () => {
+  // Known spec mismatch (runs, expected to fail until the client is fixed): client sends Accept application/octet-stream, the spec documents only application/xml
+
+  it.fails('asks for a content type the operation documents', async () => {
     const server = new KsefOpenApiContractServer(() => fixtureInvoiceXmlResponse);
     const client = createKsefClient({ environment: 'test', fetchImplementation: server.fetchImplementation });
 

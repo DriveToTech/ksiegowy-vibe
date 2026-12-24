@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
 
+import { vi } from 'vitest';
+
 import type { ContractResponse } from './ksef-openapi-contract-server.js';
 
 // Throwaway self-signed RSA-2048 public certificate generated only for these tests (private key discarded).
@@ -159,10 +161,9 @@ export const fixtureInvoiceXmlResponse: ContractResponse = {
  * Drives the client's retry waits (setTimeout, Date) with a simulated clock so polling flows finish instantly.
  */
 export const settleWithSimulatedWaiting = async <Value>(
-  context: { readonly mock: { readonly timers: { enable(options: { apis: ('setTimeout' | 'Date')[] }): void; tick(milliseconds: number): void } } },
   pending: Promise<Value>
 ): Promise<{ readonly value?: Value; readonly reason?: unknown }> => {
-  context.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] });
   let finished = false;
   const outcome = pending.then(
     (value) => ({ value }),
@@ -171,10 +172,14 @@ export const settleWithSimulatedWaiting = async <Value>(
   void outcome.then(() => {
     finished = true;
   });
-  for (let step = 0; step < 60 && !finished; step++) {
-    await new Promise((resolve) => setImmediate(resolve));
-    context.mock.timers.tick(2000);
+  try {
+    for (let step = 0; step < 60 && !finished; step++) {
+      await new Promise((resolve) => setImmediate(resolve));
+      vi.advanceTimersByTime(2000);
+    }
+    if (!finished) return { reason: new Error('Flow did not settle within 120 simulated seconds') };
+    return outcome;
+  } finally {
+    vi.useRealTimers();
   }
-  if (!finished) return { reason: new Error('Flow did not settle within 120 simulated seconds') };
-  return outcome;
 };

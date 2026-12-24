@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { describe, it } from 'vitest';
 
 import { createKsefClient } from './client.js';
 import {
@@ -34,11 +34,11 @@ const createSubmissionServer = (invoiceStatus: ContractResponse, openSession: Co
   });
 
 describe('submitInvoice()', () => {
-  it('opens a session, sends the encrypted invoice, closes it and returns the accepted KSeF number', async (context) => {
+  it('opens a session, sends the encrypted invoice, closes it and returns the accepted KSeF number', async () => {
     const server = createSubmissionServer(fixtureInvoiceStatus(200, 'Success', fixtureKsefNumber));
     const client = createKsefClient({ environment: 'test', fetchImplementation: server.fetchImplementation });
 
-    const outcome = await settleWithSimulatedWaiting(context, client.submitInvoice(submissionInput));
+    const outcome = await settleWithSimulatedWaiting(client.submitInvoice(submissionInput));
 
     assert.deepEqual(outcome.value, {
       sessionRef: fixtureReferenceNumber,
@@ -56,22 +56,24 @@ describe('submitInvoice()', () => {
     assert.deepEqual(server.responseViolations, []);
   });
 
-  it('returns without a KSeF number while the invoice is still processing (nullable ksefNumber)', async (context) => {
+  it('returns without a KSeF number while the invoice is still processing (nullable ksefNumber)', async () => {
     const server = createSubmissionServer(fixtureInvoiceStatus(150, 'Processing', null));
     const client = createKsefClient({ environment: 'test', fetchImplementation: server.fetchImplementation });
 
-    const outcome = await settleWithSimulatedWaiting(context, client.submitInvoice(submissionInput));
+    const outcome = await settleWithSimulatedWaiting(client.submitInvoice(submissionInput));
 
     assert.deepEqual(outcome.value, { sessionRef: fixtureReferenceNumber, invoiceRef: fixtureInvoiceReferenceNumber });
     assert.deepEqual(server.exchanges.flatMap((exchange) => exchange.requestViolations), []);
     assert.deepEqual(server.responseViolations, []);
   });
 
-  it('stops polling once KSeF reports a documented terminal rejection', { todo: 'client only stops on status 400, the spec documents 405/410/415/430/435/440/450/500/550' }, async (context) => {
+  // Known spec mismatch (runs, expected to fail until the client is fixed): client only stops on status 400, the spec documents 405/410/415/430/435/440/450/500/550
+
+  it.fails('stops polling once KSeF reports a documented terminal rejection', async () => {
     const server = createSubmissionServer(fixtureInvoiceStatus(450, 'Invoice semantic validation failed', null));
     const client = createKsefClient({ environment: 'test', fetchImplementation: server.fetchImplementation });
 
-    await settleWithSimulatedWaiting(context, client.submitInvoice(submissionInput));
+    await settleWithSimulatedWaiting(client.submitInvoice(submissionInput));
 
     assert.equal(server.exchanges.filter((exchange) => exchange.operation === invoiceStatusOperation).length, 1);
   });

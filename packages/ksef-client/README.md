@@ -7,7 +7,7 @@ HTTP client for the KSeF v2 API (token authentication, online sessions, invoice 
 `src/ksef-contract.*.test.ts` drive the real client against a fake KSeF server (`src/ksef-openapi-contract-server.ts`)
 that is built from the official OpenAPI document. For every request the client makes, the fake server checks that:
 
-- the path and method exist in the specification (use of a deprecated operation is recorded and asserted by its own `todo` test),
+- the path and method exist in the specification (use of a deprecated operation is recorded and asserted by its own `it.fails` test),
 - a Bearer token is sent where the operation requires one, path, query and required header parameters are present and valid against their schemas,
 - the JSON body validates against the specification request schema (`nullable` handled, formats checked with Ajv),
 - the `Accept` header is among the documented 200 content types.
@@ -25,10 +25,10 @@ flowchart LR
   Server -- schema-valid fixture response --> Client
 ```
 
-### Known deviations (`todo` tests)
+### Known deviations (`it.fails` tests)
 
-Tests marked `todo` describe documented behaviour the client does not meet yet. They run and report their failure but do not
-fail the suite; remove the `todo` option when the client is fixed. Current list:
+Tests marked `it.fails` describe documented behaviour the client does not meet yet. Their body runs and is expected to fail, so
+the suite stays green; they turn red when the client is fixed, then change `it.fails` to `it`. Current list:
 
 | Deviation | Specification evidence |
 | --- | --- |
@@ -50,6 +50,6 @@ pnpm --filter @ksiegowy/ksef-client contract:refresh
 pnpm --filter @ksiegowy/ksef-client test
 ```
 
-Review the snapshot diff: failing non-`todo` contract tests mean KSeF changed an operation the client relies on.
+Review the snapshot diff: failing contract tests that are not `it.fails` mean KSeF changed an operation the client relies on.
 When you add a client call, add its path to `includedPaths` in `contract/refresh-openapi-snapshot.mjs` first.
 The test environment (`api-test.ksef.mf.gov.pl`) is not listed in the specification, which only declares the production server.

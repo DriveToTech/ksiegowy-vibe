@@ -709,6 +709,26 @@ Set `DATABASE_URL` for Business and `HOUSEHOLD_DATABASE_URL` for Household. See 
 - KSeF submission and offline retry (including KOR) send the exact checksum-verified XML archived at issuance; correction metadata is already inside that XML, so nothing is rebuilt at submit time.
 - If the archived XML is missing or fails its checksum/size check, submission is blocked with `409`. A queued retry stays `OFFLINE_QUEUED` and `GET /companies/:companyId/ksef/queue` reports `blockedReason` (`no checksummed XML record exists`, `stored file missing`, `size mismatch` or `checksum mismatch`). Legacy remediation: restore the file from backup or regenerate the issued artifact and backfill its `FileRecord.checksum`/`sizeBytes`; the next hourly retry then proceeds.
 
+### Package test convention
+
+The following packages (`shared-utils`, `fa3-xml`, `pdf-templates`, `ksef-client`) run tests with Vitest and the same layout:
+
+- `vitest.config.ts` includes only `src/**/*.test.ts`, so compiled `dist/` output is never executed as tests.
+- `tsconfig.json` excludes `src/**/*.test.ts`, so `build` never emits test files to `dist/`.
+- `tsconfig.test.json` covers all of `src/**/*.ts` (tests included) with `noEmit`; the package `typecheck` script uses it, so tests stay type-checked.
+
+```mermaid
+flowchart LR
+  Source["src/**/*.ts"] -->|tsconfig.json build| Dist["dist/ (no test files)"]
+  Tests["src/**/*.test.ts"] -->|vitest.config.ts| Vitest["vitest run"]
+  Source -->|tsconfig.test.json noEmit| Typecheck["typecheck"]
+  Tests -->|tsconfig.test.json noEmit| Typecheck
+```
+
+```bash
+pnpm --filter @ksiegowy/ksef-client test -- src/auth.test.ts
+```
+
 ### Running unit tests
 
 ```bash

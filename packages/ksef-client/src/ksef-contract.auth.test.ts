@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { describe, it } from 'vitest';
 
 import { KSEF_BASE_URLS, createKsefClient } from './client.js';
 import {
@@ -47,7 +47,9 @@ describe('initAuthSession()', () => {
     assert.deepEqual(server.requestViolationsOf('POST /auth/token/redeem'), []);
   });
 
-  it('sends the challenge request exactly as documented', { todo: 'POST /auth/challenge declares no request body, the client sends contextIdentifier' }, async () => {
+  // Known spec mismatch (runs, expected to fail until the client is fixed): POST /auth/challenge declares no request body, the client sends contextIdentifier
+
+  it.fails('sends the challenge request exactly as documented', async () => {
     const server = createAuthenticationServer(200, 'Authentication succeeded');
     const client = createKsefClient({ environment: 'test', fetchImplementation: server.fetchImplementation });
 
@@ -56,7 +58,9 @@ describe('initAuthSession()', () => {
     assert.deepEqual(server.requestViolationsOf('POST /auth/challenge'), []);
   });
 
-  it('sends the ksef-token request with documented enum values', { todo: 'contextIdentifier.type must be "Nip", the client sends "nip"' }, async () => {
+  // Known spec mismatch (runs, expected to fail until the client is fixed): contextIdentifier.type must be "Nip", the client sends "nip"
+
+  it.fails('sends the ksef-token request with documented enum values', async () => {
     const server = createAuthenticationServer(200, 'Authentication succeeded');
     const client = createKsefClient({ environment: 'test', fetchImplementation: server.fetchImplementation });
 
@@ -65,7 +69,9 @@ describe('initAuthSession()', () => {
     assert.deepEqual(server.requestViolationsOf('POST /auth/ksef-token'), []);
   });
 
-  it('polls the authentication status through a non-deprecated operation', { todo: 'client polls deprecated GET /auth/{referenceNumber}, spec offers GET /auth/rev2/{referenceNumber}' }, async () => {
+  // Known spec mismatch (runs, expected to fail until the client is fixed): client polls deprecated GET /auth/{referenceNumber}, spec offers GET /auth/rev2/{referenceNumber}
+
+  it.fails('polls the authentication status through a non-deprecated operation', async () => {
     const server = createAuthenticationServer(200, 'Authentication succeeded');
     const client = createKsefClient({ environment: 'test', fetchImplementation: server.fetchImplementation });
 
@@ -77,11 +83,13 @@ describe('initAuthSession()', () => {
     );
   });
 
-  it('fails fast with KSEF_AUTH_FAILED when KSeF reports a documented authentication failure', { todo: 'client only treats status 400 as failure, the spec documents 415/425/450/460/470/480/500/550' }, async (context) => {
+  // Known spec mismatch (runs, expected to fail until the client is fixed): client only treats status 400 as failure, the spec documents 415/425/450/460/470/480/500/550
+
+  it.fails('fails fast with KSEF_AUTH_FAILED when KSeF reports a documented authentication failure', async () => {
     const server = createAuthenticationServer(450, 'Authentication failed because of an invalid token');
     const client = createKsefClient({ environment: 'test', fetchImplementation: server.fetchImplementation });
 
-    const outcome = await settleWithSimulatedWaiting(context, client.initAuthSession(tokenAuthenticationInput));
+    const outcome = await settleWithSimulatedWaiting(client.initAuthSession(tokenAuthenticationInput));
 
     assert.ok(outcome.reason instanceof KsefClientError);
     assert.equal(outcome.reason.code, 'KSEF_AUTH_FAILED');
@@ -124,7 +132,9 @@ describe('getEnvironmentDetails()', () => {
     assert.equal(new URL(KSEF_BASE_URLS.production).origin, specificationServer.origin);
   });
 
-  it('uses the base path of the specification server', { todo: 'spec server is https://api.ksef.mf.gov.pl/v2, the client base URL contains /api/v2' }, () => {
+  // Known spec mismatch (runs, expected to fail until the client is fixed): spec server is https://api.ksef.mf.gov.pl/v2, the client base URL contains /api/v2
+
+  it.fails('uses the base path of the specification server', () => {
     const specificationServer = new URL(ksefOpenApiDocument.servers[0]?.url ?? '');
 
     assert.equal(KSEF_BASE_URLS.production, specificationServer.toString());

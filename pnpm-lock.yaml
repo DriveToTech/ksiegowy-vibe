@@ -316,7 +316,7 @@ importers:
         version: 2.1.0
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@22.19.15)(vite@7.3.8(@types/node@22.19.15)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.21.0))
+        version: 5.1.2(@types/node@22.19.15)(vite@7.3.8(@types/node@22.19.15)(jiti@2.6.1)(tsx@4.21.0))
 
   apps/e2e:
     devDependencies:
@@ -368,7 +368,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@22.19.15)(vite@7.3.8(@types/node@22.19.15)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.21.0))
+        version: 5.1.2(@types/node@22.19.15)(vite@7.3.8(@types/node@22.19.15)(jiti@2.6.1)(tsx@4.21.0))
 
   packages/fa3-xml:
     dependencies:
@@ -378,7 +378,7 @@ importers:
     devDependencies:
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@22.19.15)(vite@7.3.8(@types/node@22.19.15)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.21.0))
+        version: 5.1.2(@types/node@22.19.15)(vite@7.3.8(@types/node@22.19.15)(jiti@2.6.1)(tsx@4.21.0))
 
   packages/ksef-client:
     dependencies:
@@ -392,6 +392,9 @@ importers:
       ajv-formats:
         specifier: 3.0.1
         version: 3.0.1(ajv@8.18.0)
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@22.19.15)(vite@7.3.8(@types/node@22.19.15)(jiti@2.6.1)(tsx@4.21.0))
 
   packages/pdf-templates:
     dependencies:
@@ -407,13 +410,13 @@ importers:
     devDependencies:
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@22.19.15)(vite@7.3.8(@types/node@22.19.15)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.21.0))
+        version: 5.1.2(@types/node@22.19.15)(vite@7.3.8(@types/node@22.19.15)(jiti@2.6.1)(tsx@4.21.0))
 
   packages/shared-utils:
     devDependencies:
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@22.19.15)(vite@7.3.8(@types/node@22.19.15)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.21.0))
+        version: 5.1.2(@types/node@22.19.15)(vite@7.3.8(@types/node@22.19.15)(jiti@2.6.1)(tsx@4.21.0))
 
   packages/types: {}
 
@@ -434,7 +437,7 @@ importers:
         version: 6.19.2(typescript@5.9.3)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@22.19.15)(vite@7.3.8(@types/node@22.19.15)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.21.0))
+        version: 5.1.2(@types/node@22.19.15)(vite@7.3.8(@types/node@22.19.15)(jiti@2.6.1)(tsx@4.21.0))
 
 packages:
 
@@ -5173,7 +5176,7 @@ snapshots:
       '@typescript-eslint/types': 8.58.0
       eslint-visitor-keys: 5.0.1
 
-  '@vitest/mocker@5.1.2(vite@7.3.8(@types/node@22.19.15)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.21.0))':
+  '@vitest/mocker@5.1.2(vite@7.3.8(@types/node@22.19.15)(jiti@2.6.1)(tsx@4.21.0))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.1.2
@@ -7793,10 +7796,10 @@ snapshots:
       lightningcss: 1.32.0
       tsx: 4.21.0
 
-  vitest@5.1.2(@types/node@22.19.15)(vite@7.3.8(@types/node@22.19.15)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.21.0)):
+  vitest@5.1.2(@types/node@22.19.15)(vite@7.3.8(@types/node@22.19.15)(jiti@2.6.1)(tsx@4.21.0)):
     dependencies:
       '@types/chai': 5.2.3
-      '@vitest/mocker': 5.1.2(vite@7.3.8(@types/node@22.19.15)(jiti@2.6.1)(lightningcss@1.32.0)(tsx@4.21.0))
+      '@vitest/mocker': 5.1.2(vite@7.3.8(@types/node@22.19.15)(jiti@2.6.1)(tsx@4.21.0))
       chai: 6.3.0
       es-module-lexer: 2.3.2
       expect-type: 1.4.0
