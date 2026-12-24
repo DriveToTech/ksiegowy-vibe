@@ -1,7 +1,8 @@
 import type { PrismaClient } from '../generated/client/index.js';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createRule, matchCategoryForPayee } from './categorization-rule.service.js';
+import { HouseholdCategoryServiceError } from './household-category.service.js';
+import { createRule, deleteRule, matchCategoryForPayee } from './categorization-rule.service.js';
 
 // ── matchCategoryForPayee() ──────────────────────────────────────────────────
 
@@ -74,5 +75,26 @@ describe('createRule()', () => {
 
     await expect(createRule(prisma, { householdId: 'household-1', matchType: 'EXACT', payeePattern: 'Netflix', categoryId: 'category-other-household' })).rejects.toThrow('Category category-other-household not found in household household-1');
     expect(create).not.toHaveBeenCalled();
+  });
+});
+
+describe('deleteRule()', () => {
+  it('deletes the rule in a single query scoped by household', async () => {
+    const deleteMany = vi.fn(async () => ({ count: 1 }));
+    const prisma = { categorizationRule: { deleteMany } } as unknown as PrismaClient;
+
+    await deleteRule(prisma, 'household-1', 'rule-1');
+
+    expect(deleteMany).toHaveBeenCalledTimes(1);
+    expect(deleteMany).toHaveBeenCalledWith({ where: { id: 'rule-1', householdId: 'household-1' } });
+  });
+
+  it('throws RULE_NOT_FOUND without echoing identifiers when nothing was deleted', async () => {
+    const prisma = { categorizationRule: { deleteMany: vi.fn(async () => ({ count: 0 })) } } as unknown as PrismaClient;
+
+    const error = await deleteRule(prisma, 'household-1', 'rule-of-household-2').catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(HouseholdCategoryServiceError);
+    expect(error).toMatchObject({ code: 'RULE_NOT_FOUND', message: 'Categorization rule not found' });
   });
 });

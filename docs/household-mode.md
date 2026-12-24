@@ -233,6 +233,8 @@ flowchart LR
 
 Every route (except the household-creation `POST /households` itself) runs `requireHouseholdMembership()` before touching data.
 
+`DELETE .../categorization-rules/:ruleId` returns `404 RULE_NOT_FOUND` ("Categorization rule not found") for a rule that does not exist or belongs to another household; the lookup is scoped by the URL household, so the two cases are indistinguishable.
+
 ## Manual investing (Phase 3)
 
 Investing is a small, household-scoped bounded context inside the household
