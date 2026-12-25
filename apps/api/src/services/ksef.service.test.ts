@@ -11,7 +11,8 @@ const initAuthSession = vi.fn();
 const submitInvoice = vi.fn();
 const pollInvoiceStatus = vi.fn();
 
-vi.mock('@ksiegowy/ksef-client', () => ({
+vi.mock('@ksiegowy/ksef-client', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   createKsefClient: vi.fn((input: { environment: 'test' | 'production' }) => ({
     environment: input.environment,
     refreshAuthSession,

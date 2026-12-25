@@ -1,6 +1,7 @@
 import type { KsefEnvironment, PrismaClient } from '@prisma/client';
-import { createKsefClient, invoiceRejectionStatusCodes } from '@ksiegowy/ksef-client';
+import { createKsefClient, invoiceRejectionStatusCodes, KsefClientError } from '@ksiegowy/ksef-client';
 import { decrypt, encrypt } from '@ksiegowy/shared-utils';
+import { InvoiceDomainError } from '../lib/invoice-domain-error.js';
 import { IssuedInvoiceXmlUnavailableError, loadIssuedInvoiceXml } from './invoice-ksef-submission.service.js';
 
 // ── Session management ─────────────────────────────────────────────────────────
@@ -99,7 +100,7 @@ export const loadCompanyKsefAuthConfiguration = async (
   const ksefToken = selectedEnvironmentToken ?? legacyToken ?? environmentVariableToken;
 
   if (!ksefToken) {
-    throw new Error(`Company ${companyId} has no KSeF token configured for ${selectedEnvironment}`);
+    throw new InvoiceDomainError('KSEF_TOKEN_MISSING', `Company ${companyId} has no KSeF token configured for ${selectedEnvironment}`);
   }
 
   return {
@@ -349,10 +350,12 @@ export const submitInvoiceToKsef = async (
       externalMutationStarted = true;
       sendResult = await doSubmit(accessToken);
     } catch (err: unknown) {
-      const isUnauth = err instanceof Error &&
-        (err.message.includes('401') || err.message.toLowerCase().includes('unauthori'));
+      // Only a definite HTTP 401 proves KSeF rejected the request before processing it, so
+      // re-authenticating and resending is safe. A missing statusCode (network failure) is an
+      // ambiguous outcome: the invoice may already be accepted, so externalMutationStarted stays true.
+      const isUnauthorized = err instanceof KsefClientError && err.statusCode === 401;
 
-      if (isUnauth) {
+      if (isUnauthorized) {
         await prisma.ksefSubmission.update({
           where: { id: submissionRecord.id },
           data: { externalMutationStarted: false },

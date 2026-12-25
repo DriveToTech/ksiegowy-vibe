@@ -4,7 +4,8 @@ const refreshAuthSession = vi.fn();
 const initAuthSession = vi.fn();
 const submitInvoice = vi.fn();
 
-vi.mock('@ksiegowy/ksef-client', () => ({
+vi.mock('@ksiegowy/ksef-client', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   createKsefClient: vi.fn(() => ({ refreshAuthSession, initAuthSession, submitInvoice })),
 }));
 
@@ -13,6 +14,7 @@ vi.mock('@ksiegowy/shared-utils', () => ({
   encrypt: vi.fn((value: string) => ({ enc: `encrypted:${value}`, iv: 'generated-iv' })),
 }));
 
+import { KsefClientError } from '@ksiegowy/ksef-client';
 import crypto from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -170,7 +172,7 @@ describe('submitInvoiceToKsef()', () => {
     it('resets the flag, re-initializes the session with a fresh token and resubmits once', async () => {
       const scenario = createSubmissionScenario({ xmlPath });
       submitInvoice
-        .mockRejectedValueOnce(new Error('KSeF request failed with 401'))
+        .mockRejectedValueOnce(new KsefClientError({ message: 'KSeF request failed with 401', statusCode: 401, code: 'HTTP_ERROR', environment: 'TEST' }))
         .mockResolvedValueOnce({ invoiceRef: 'invoice-ref', sessionRef: 'session-ref' });
 
       await submitInvoiceToKsef(scenario.prisma, 'invoice-1', 'company-1', 'encryption-key', 'TEST');
@@ -190,7 +192,7 @@ describe('submitInvoiceToKsef()', () => {
     it('records an ambiguous outcome when the resubmit after a successful re-initialization also fails', async () => {
       const scenario = createSubmissionScenario({ xmlPath });
       submitInvoice
-        .mockRejectedValueOnce(new Error('KSeF request failed with 401'))
+        .mockRejectedValueOnce(new KsefClientError({ message: 'KSeF request failed with 401', statusCode: 401, code: 'HTTP_ERROR', environment: 'TEST' }))
         .mockRejectedValueOnce(new TypeError('fetch failed'));
 
       await expect(
@@ -212,7 +214,7 @@ describe('submitInvoiceToKsef()', () => {
 
     it('leaves the invoice safely retryable when the re-initialization itself fails', async () => {
       const scenario = createSubmissionScenario({ xmlPath });
-      submitInvoice.mockRejectedValue(new Error('Unauthorized'));
+      submitInvoice.mockRejectedValue(new KsefClientError({ message: 'Unauthorized', statusCode: 401, code: 'HTTP_ERROR', environment: 'TEST' }));
       initAuthSession.mockRejectedValue(new Error('KSeF auth unavailable'));
 
       await expect(
@@ -227,6 +229,24 @@ describe('submitInvoiceToKsef()', () => {
         where: { id: 'submission-1' },
         data: { status: 'ERROR', errorMessage: 'KSeF auth unavailable', httpStatusCode: null },
       });
+    });
+
+    it.each([
+      ['a plain error mentioning 401', new Error('proxy said 401 Unauthorized')],
+      ['a network failure without status code', new KsefClientError({ message: 'KSeF request failed before receiving a response', code: 'NETWORK_ERROR', environment: 'TEST' })],
+    ])('does not retry %s because the outcome is ambiguous', async (_label, failure) => {
+      const scenario = createSubmissionScenario({ xmlPath });
+      submitInvoice.mockRejectedValue(failure);
+
+      await expect(
+        submitInvoiceToKsef(scenario.prisma, 'invoice-1', 'company-1', 'encryption-key', 'TEST')
+      ).rejects.toBe(failure);
+
+      expect(initAuthSession).not.toHaveBeenCalled();
+      expect(submitInvoice).toHaveBeenCalledTimes(1);
+      expect(scenario.ksefSubmissionUpdate.mock.calls).toEqual([
+        [{ where: { id: 'submission-1' }, data: { externalMutationStarted: true } }],
+      ]);
     });
 
     it('rethrows a non-401 error without re-initializing the session or resubmitting', async () => {

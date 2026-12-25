@@ -2,9 +2,10 @@ import type { KsefEnvironment, Prisma, PrismaClient } from '@prisma/client';
 import { calculateInvoiceTotals } from '@ksiegowy/fa3-xml';
 import type { InvoiceData, InvoiceLineInput, InvoiceParty, VatRate } from '@ksiegowy/types';
 import { generateInvoicePdf } from '@ksiegowy/pdf-templates';
-import { buildFa3Xml, validateFa3XmlAgainstXsd } from '@ksiegowy/fa3-xml';
+import { buildFa3Xml, Fa3ContractError, validateFa3XmlAgainstXsd } from '@ksiegowy/fa3-xml';
 import { isValidNip } from '@ksiegowy/shared-utils';
 import crypto from 'node:crypto';
+import { InvoiceDomainError } from '../lib/invoice-domain-error.js';
 import { readAndVerifyStoredFile } from './storage/local-fs.js';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -146,7 +147,7 @@ const assignNextInvoiceNumberInTransaction = async (
       FOR UPDATE
     `;
 
-  if (rows.length === 0) throw new Error(`Company ${companyId} not found`);
+  if (rows.length === 0) throw new InvoiceDomainError('COMPANY_NOT_FOUND', `Company ${companyId} not found`);
 
   const seqMap = (rows[0]!.invoice_seq ?? {}) as Record<string, number>;
   const nextSeq = (seqMap[periodKey] ?? 0) + 1;
@@ -241,8 +242,18 @@ const hasCompleteValidIssuanceArtifacts = async (
   return validArtifacts.every(Boolean);
 };
 
+// FA(3) contract failures are server-side defects: they stay 500 but keep their message for the web client.
+const rethrowFa3ContractErrorAsInvoiceDomainError = (error: unknown): never => {
+  if (!(error instanceof Fa3ContractError)) throw error;
+  throw new InvoiceDomainError(
+    error.code === 'INVOICE_TOTALS_MISMATCH' ? 'INVOICE_TOTALS_MISMATCH' : 'INVOICE_XML_INVALID',
+    error.message,
+    { cause: error },
+  );
+};
+
 const ensureSnapshotValue = (value: string | null, fieldName: string): string => {
-  if (!value) throw new Error(`Issued invoice snapshot is missing ${fieldName}`);
+  if (!value) throw new InvoiceDomainError('INVOICE_SNAPSHOT_INCOMPLETE', `Issued invoice snapshot is missing ${fieldName}`);
   return value;
 };
 
@@ -272,7 +283,7 @@ const buildInvoiceDataFromSnapshot = (
 
   const isKor = invoice.invoiceType === 'KOR';
   if (isKor && !invoice.correctedKsefRef) {
-    throw new Error('KOR invoice is missing correctedKsefRef (original KSeF reference)');
+    throw new InvoiceDomainError('KOR_REFERENCE_MISSING', 'KOR invoice is missing correctedKsefRef (original KSeF reference)');
   }
 
   if (isKor && (
@@ -281,7 +292,7 @@ const buildInvoiceDataFromSnapshot = (
     invoice.correctedInvoice.environment !== invoice.environment ||
     !invoice.correctedInvoice.invoiceNumber
   )) {
-    throw new Error('Original invoice is missing or belongs to another environment');
+    throw new InvoiceDomainError('KOR_REFERENCE_MISSING', 'Original invoice is missing or belongs to another environment');
   }
 
   const invoiceDataForCalculation: InvoiceData = {
@@ -315,7 +326,12 @@ const buildInvoiceDataFromSnapshot = (
     totalGross: '0',
   };
 
-  const totals = calculateInvoiceTotals(invoiceDataForCalculation).totals;
+  let totals: ReturnType<typeof calculateInvoiceTotals>['totals'];
+  try {
+    totals = calculateInvoiceTotals(invoiceDataForCalculation).totals;
+  } catch (error) {
+    return rethrowFa3ContractErrorAsInvoiceDomainError(error);
+  }
 
   return {
     invoiceData: {
@@ -430,7 +446,7 @@ export const issueInvoice = async (
     `;
 
     if (lockedInvoice.length === 0) {
-      throw new Error(`Invoice ${invoiceId} not found for company ${companyId}`);
+      throw new InvoiceDomainError('INVOICE_NOT_FOUND', `Invoice ${invoiceId} not found for company ${companyId}`);
     }
 
     const invoice = await transactionClient.invoice.findUnique({
@@ -438,9 +454,9 @@ export const issueInvoice = async (
       include: invoiceIssuanceInclude,
     });
 
-    if (!invoice) throw new Error(`Invoice ${invoiceId} not found for company ${companyId}`);
+    if (!invoice) throw new InvoiceDomainError('INVOICE_NOT_FOUND', `Invoice ${invoiceId} not found for company ${companyId}`);
     if (invoice.status === 'ISSUED') {
-      throw new Error(`Invoice ${invoiceId} is already ISSUED; use its stored artifacts`);
+      throw new InvoiceDomainError('INVOICE_NOT_DRAFT', `Invoice ${invoiceId} is already ISSUED; use its stored artifacts`);
     }
 
     let canRetryStaleIssuingInvoice = false;
@@ -449,7 +465,7 @@ export const issueInvoice = async (
       const isStale = Date.now() - issuingStartedAt.getTime() >= ISSUING_STALE_AFTER_MILLISECONDS;
 
       if (!isStale) {
-        throw new Error(`Invoice ${invoiceId} issuance is already in progress`);
+        throw new InvoiceDomainError('INVOICE_ISSUANCE_IN_PROGRESS', `Invoice ${invoiceId} issuance is already in progress`);
       }
 
       const hasValidArtifacts = await hasCompleteValidIssuanceArtifacts(
@@ -471,17 +487,17 @@ export const issueInvoice = async (
     }
 
     if (invoice.status !== 'DRAFT' && !canRetryStaleIssuingInvoice) {
-      throw new Error(`Invoice ${invoiceId} is not in DRAFT status (current: ${invoice.status})`);
+      throw new InvoiceDomainError('INVOICE_NOT_DRAFT', `Invoice ${invoiceId} is not in DRAFT status (current: ${invoice.status})`);
     }
-    if (invoice.lines.length === 0) throw new Error('Invoice must have at least one line item');
-    if (!invoice.contractor) throw new Error('Invoice must have a contractor before issuing');
+    if (invoice.lines.length === 0) throw new InvoiceDomainError('INVOICE_MISSING_LINES', 'Invoice must have at least one line item');
+    if (!invoice.contractor) throw new InvoiceDomainError('INVOICE_MISSING_CONTRACTOR', 'Invoice must have a contractor before issuing');
     // Trust boundary: legacy or imported Polish contractors may carry a NIP that fails the checksum; foreign tax ids have no NIP checksum.
-    if (invoice.contractor.countryCode === 'PL' && invoice.contractor.nip && !isValidNip(invoice.contractor.nip)) throw new Error('Invalid buyer NIP');
+    if (invoice.contractor.countryCode === 'PL' && invoice.contractor.nip && !isValidNip(invoice.contractor.nip)) throw new InvoiceDomainError('INVOICE_BUYER_NIP_INVALID', 'Invalid buyer NIP');
 
     const isKor = invoice.invoiceType === 'KOR';
-    if (isKor && !invoice.correctedInvoiceId) throw new Error('KOR invoice is missing correctedInvoiceId');
+    if (isKor && !invoice.correctedInvoiceId) throw new InvoiceDomainError('KOR_REFERENCE_MISSING', 'KOR invoice is missing correctedInvoiceId');
     if (isKor && !invoice.correctedKsefRef) {
-      throw new Error('KOR invoice is missing correctedKsefRef (original KSeF reference)');
+      throw new InvoiceDomainError('KOR_REFERENCE_MISSING', 'KOR invoice is missing correctedKsefRef (original KSeF reference)');
     }
     if (isKor && (
       !invoice.correctedInvoice ||
@@ -489,7 +505,7 @@ export const issueInvoice = async (
       invoice.correctedInvoice.environment !== environment ||
       !invoice.correctedInvoice.invoiceNumber
     )) {
-      throw new Error('Original invoice is missing or belongs to another environment');
+      throw new InvoiceDomainError('KOR_REFERENCE_MISSING', 'Original invoice is missing or belongs to another environment');
     }
 
     // A recovered DRAFT keeps the number reserved by its earlier ISSUING run.
@@ -527,7 +543,7 @@ export const issueInvoice = async (
   });
 
   if ('recovery' in reservedInvoice) {
-    throw new Error(`Invoice ${invoiceId} issuance was stale and reset to DRAFT; retry issuance`);
+    throw new InvoiceDomainError('INVOICE_ISSUANCE_STALE', `Invoice ${invoiceId} issuance was stale and reset to DRAFT; retry issuance`);
   }
 
   const { invoiceData, totals } = buildInvoiceDataFromSnapshot(reservedInvoice);
@@ -541,10 +557,15 @@ export const issueInvoice = async (
     include: invoiceIssuanceInclude,
   });
 
-  const xmlString = buildFa3Xml(invoiceData);
+  let xmlString: string;
+  try {
+    xmlString = buildFa3Xml(invoiceData);
+  } catch (error) {
+    return rethrowFa3ContractErrorAsInvoiceDomainError(error);
+  }
   const validationResult = await validateFa3XmlAgainstXsd(xmlString);
   if (!validationResult.valid) {
-    throw new Error(`FA(3) XML validation failed: ${validationResult.errors.join('; ')}`);
+    throw new InvoiceDomainError('INVOICE_XML_INVALID', `FA(3) XML validation failed: ${validationResult.errors.join('; ')}`);
   }
 
   const pdfBuffer = await generateInvoicePdf(invoiceData);
@@ -571,10 +592,10 @@ export const finalizeInvoiceIssuance = async (
       FOR UPDATE
   `;
 
-  if (lockedInvoice.length === 0) throw new Error(`Invoice ${invoiceId} not found for company ${companyId}`);
+  if (lockedInvoice.length === 0) throw new InvoiceDomainError('INVOICE_NOT_FOUND', `Invoice ${invoiceId} not found for company ${companyId}`);
 
   if (lockedInvoice[0]!.status !== 'ISSUING' && lockedInvoice[0]!.status !== 'ISSUED') {
-    throw new Error(`Invoice ${invoiceId} is not ready to finalize (current status: ${lockedInvoice[0]!.status})`);
+    throw new InvoiceDomainError('INVOICE_NOT_DRAFT', `Invoice ${invoiceId} is not ready to finalize (current status: ${lockedInvoice[0]!.status})`);
   }
 
   const matchingFiles = await transactionClient.fileRecord.findMany({
@@ -595,7 +616,7 @@ export const finalizeInvoiceIssuance = async (
   const hasXml = validFiles.some((file) => file?.type === 'outgoing_xml' && file.checksum === xmlChecksum);
 
   if (!hasPdf || !hasXml) {
-    throw new Error('Invoice artifacts are not both persisted; invoice remains ISSUING');
+    throw new InvoiceDomainError('INVOICE_ISSUANCE_ARTIFACTS_MISSING', 'Invoice artifacts are not both persisted; invoice remains ISSUING');
   }
 
   if (lockedInvoice[0]!.status === 'ISSUED') {
@@ -603,7 +624,7 @@ export const finalizeInvoiceIssuance = async (
       where: { id: invoiceId },
       include: invoiceIssuanceInclude,
     });
-    if (!issuedInvoice) throw new Error(`Invoice ${invoiceId} not found for company ${companyId}`);
+    if (!issuedInvoice) throw new InvoiceDomainError('INVOICE_NOT_FOUND', `Invoice ${invoiceId} not found for company ${companyId}`);
     return issuedInvoice;
   }
 

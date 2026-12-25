@@ -4,7 +4,8 @@ const refreshAuthSession = vi.fn();
 const initAuthSession = vi.fn();
 const submitInvoice = vi.fn();
 
-vi.mock('@ksiegowy/ksef-client', () => ({
+vi.mock('@ksiegowy/ksef-client', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   createKsefClient: vi.fn(() => ({ refreshAuthSession, initAuthSession, submitInvoice })),
 }));
 

@@ -3,7 +3,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 // Only the KSeF HTTP client is replaced; the database, row lock and storage are real.
 const refreshAuthSession = vi.fn();
 const submitInvoice = vi.fn();
-vi.mock('@ksiegowy/ksef-client', () => ({
+vi.mock('@ksiegowy/ksef-client', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   createKsefClient: vi.fn(() => ({ refreshAuthSession, submitInvoice })),
 }));
 

@@ -2,7 +2,14 @@ import type { PrismaClient } from '@prisma/client';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { Fa3ContractError } from '@ksiegowy/fa3-xml';
+import * as Fa3Xml from '@ksiegowy/fa3-xml';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('@ksiegowy/fa3-xml', async (importOriginal) => {
+  const original = await importOriginal<typeof Fa3Xml>();
+  return { ...original, buildFa3Xml: vi.fn(original.buildFa3Xml) };
+});
 
 import {
   assignNextInvoiceNumber,
@@ -93,7 +100,7 @@ describe('assignNextInvoiceNumber()', () => {
 
     await expect(
       assignNextInvoiceNumber(prisma, 'nonexistent', new Date('2025-04-01'))
-    ).rejects.toThrow('Company nonexistent not found');
+    ).rejects.toThrow(expect.objectContaining({ code: 'COMPANY_NOT_FOUND', message: 'Company nonexistent not found' }));
   });
 
   it('uses custom pattern to format the invoice number', async () => {
@@ -336,6 +343,63 @@ describe('createInvoiceDraft()', () => {
 });
 
 describe('issueInvoice()', () => {
+  const buildPrismaWithReservedInvoice = (lineQuantity: string) => {
+    const reservedInvoice = {
+      id: 'invoice-1',
+      companyId: 'company-1',
+      environment: 'TEST',
+      status: 'ISSUING',
+      invoiceType: 'VAT',
+      invoiceNumber: 'FV 1/1/2026',
+      issueDate: new Date('2026-01-10'),
+      sellerName: 'Seller',
+      sellerNip: '8990001122',
+      sellerAddress1: 'Street 1',
+      buyerName: 'Buyer',
+      buyerNip: null,
+      buyerAddress1: 'Street 2',
+      paymentMethod: 'CASH',
+      lines: [{ name: 'Service', quantity: lineQuantity, unitNetPrice: '100.00', vatRate: '23', unit: 'szt' }],
+    };
+    const prisma = {
+      $transaction: vi.fn(async (callback: (transactionClient: unknown) => Promise<unknown>) => callback({
+        $queryRaw: vi.fn(async () => [{ id: 'invoice-1' }]),
+        invoice: {
+          findUnique: vi.fn(async () => ({
+            ...reservedInvoice,
+            status: 'DRAFT',
+            invoiceNumber: 'FV 1/1/2026',
+            company: { invoiceNumberPattern: null },
+            contractor: { nip: null, countryCode: 'DE' },
+          })),
+          update: vi.fn(async () => reservedInvoice),
+        },
+      })),
+      invoice: { update: vi.fn(async () => reservedInvoice) },
+    } as unknown as PrismaClient;
+    return prisma;
+  };
+
+  it('keeps a FA(3) totals mismatch as a 500 domain error with the original message', async () => {
+    vi.mocked(Fa3Xml.buildFa3Xml).mockImplementationOnce(() => {
+      throw new Fa3ContractError('INVOICE_TOTALS_MISMATCH', 'Invoice totals do not match FA(3) rounding assumptions: totalNet');
+    });
+
+    await expect(issueInvoice(buildPrismaWithReservedInvoice('1'), 'invoice-1', 'company-1', 'TEST')).rejects.toMatchObject({
+      code: 'INVOICE_TOTALS_MISMATCH',
+      statusCode: 500,
+      message: 'Invoice totals do not match FA(3) rounding assumptions: totalNet',
+    });
+  });
+
+  it('keeps other FA(3) contract failures as a 500 INVOICE_XML_INVALID with the original message', async () => {
+    await expect(issueInvoice(buildPrismaWithReservedInvoice('not-a-number'), 'invoice-1', 'company-1', 'TEST')).rejects.toMatchObject({
+      code: 'INVOICE_XML_INVALID',
+      statusCode: 500,
+      message: expect.stringContaining('Invalid decimal value'),
+    });
+  });
+
   it('commits stale ISSUING recovery as DRAFT without allocating another number', async () => {
     const invoiceUpdate = vi.fn(async () => ({}));
     const staleInvoice = {
@@ -359,7 +423,7 @@ describe('issueInvoice()', () => {
     } as unknown as PrismaClient;
 
     await expect(issueInvoice(prisma, 'invoice-1', 'company-1', 'TEST')).rejects.toThrow(
-      'issuance was stale and reset to DRAFT; retry issuance',
+      expect.objectContaining({ code: 'INVOICE_ISSUANCE_STALE', message: 'Invoice invoice-1 issuance was stale and reset to DRAFT; retry issuance' }),
     );
     expect(invoiceUpdate).toHaveBeenCalledWith({
       where: { id: 'invoice-1' },
@@ -389,7 +453,7 @@ describe('issueInvoice()', () => {
     } as unknown as PrismaClient;
 
     await expect(issueInvoice(prisma, 'invoice-1', 'company-1', 'TEST')).rejects.toThrow(
-      'issuance is already in progress',
+      expect.objectContaining({ code: 'INVOICE_ISSUANCE_IN_PROGRESS', message: 'Invoice invoice-1 issuance is already in progress' }),
     );
     expect(invoiceUpdate).not.toHaveBeenCalled();
   });
@@ -409,7 +473,7 @@ describe('issueInvoice()', () => {
       })),
     } as unknown as PrismaClient;
 
-    await expect(issueInvoice(prisma, 'invoice-1', 'company-1', 'TEST')).rejects.toThrow('Invalid buyer NIP');
+    await expect(issueInvoice(prisma, 'invoice-1', 'company-1', 'TEST')).rejects.toThrow(expect.objectContaining({ code: 'INVOICE_BUYER_NIP_INVALID', message: 'Invalid buyer NIP' }));
   });
 
   it('does not apply the NIP checksum to a foreign buyer tax id', async () => {
@@ -476,7 +540,7 @@ describe('finalizeInvoiceIssuance()', () => {
         'expected-pdf-checksum',
         'expected-xml-checksum',
       )
-    ).rejects.toThrow('Invoice artifacts are not both persisted; invoice remains ISSUING');
+    ).rejects.toThrow(expect.objectContaining({ code: 'INVOICE_ISSUANCE_ARTIFACTS_MISSING', message: 'Invoice artifacts are not both persisted; invoice remains ISSUING' }));
     expect(invoiceUpdate).not.toHaveBeenCalled();
   });
 });

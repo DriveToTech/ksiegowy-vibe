@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type * as LocalFileSystem from '../../services/storage/local-fs.js';
 import { readFile } from '../../services/storage/local-fs.js';
 import { buildMembershipLookup, buildTestApplication, companyAId, companyBId, signAccessToken } from '../tenant-isolation-fixtures.js';
 
-vi.mock('../../services/storage/local-fs.js', () => ({ readFile: vi.fn() }));
+vi.mock('../../services/storage/local-fs.js', async () => ({
+  ...(await vi.importActual<typeof LocalFileSystem>('../../services/storage/local-fs.js')),
+  readFile: vi.fn(),
+}));
 
 afterEach(() => vi.clearAllMocks());
 

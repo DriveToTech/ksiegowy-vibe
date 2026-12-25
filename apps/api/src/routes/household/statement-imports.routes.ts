@@ -84,7 +84,7 @@ export const statementImportsRoutes: FastifyPluginAsync = async (fastify): Promi
       : databaseCode === 'P2025' ? new StatementImportError('IMPORT_EXPIRED', 404)
       : null;
     if (!mapped) throw error;
-    throw Object.assign(new Error(mapped.code), { statusCode: mapped.statusCode, code: mapped.code });
+    throw fastify.httpErrors.createError(mapped.statusCode, mapped.code, { code: mapped.code });
   });
 
   fastify.post<{ Params: HouseholdParams }>('/households/:householdId/statement-imports/preview', {

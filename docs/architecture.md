@@ -216,6 +216,20 @@ flowchart TD
     E -->|no, keep issued| M([Invoice stays ISSUED])
 ```
 
+### API Error Flow
+
+Services throw typed errors and never import Fastify. The global handler (`apps/api/src/plugins/error-handler.ts`) is the only place that maps them to HTTP.
+
+```mermaid
+flowchart LR
+  Service["Service layer<br/>throws InvoiceDomainError / KsefClientError / unknown"] --> Handler["Global error handler<br/>(fastify-plugin)"]
+  Routes["Routes<br/>httpErrors, schema validation"] --> Handler
+  Handler -->|"4xx passthrough, typed errors"| Body["{ statusCode, error, message, code? }"]
+  Handler -->|"KsefClientError: 502 / 504 (no details)"| Body
+  Handler -->|"unknown: log + generic 500"| Body
+  Body --> Web["web clientFetch<br/>ApiClientError"]
+```
+
 ### Incoming Invoice — OCR Upload
 
 ```mermaid
