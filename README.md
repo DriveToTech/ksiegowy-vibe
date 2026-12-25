@@ -220,7 +220,7 @@ The API production-dependency stage runs `prisma generate` for both schemas on A
 generated client and musl query engine stay in the same dependency tree used
 by the runner. The runner also preserves the PDF-template workspace's
 production dependencies for Puppeteer-based PDF generation.
-The [November 2026 dependency remediation](docs/specs/security-vulnerability-remediation.md#november-2026-homelab-release-dependency-remediation) records patched versions and verification for the blocked Homelab revision.
+The [November 2026 dependency remediation](docs/specs/security-vulnerability-remediation.md#november-2026-release-dependency-remediation) records patched versions and verification for the blocked release revision.
 The [December 2026 audit remediation](docs/specs/security-vulnerability-remediation.md#december-2026-critical-audit-remediation) covers high and critical findings in production and development dependencies across the pnpm workspace.
 
 Promotion requires scanning both final images with a current Trivy database and
@@ -714,7 +714,7 @@ Run production migrations from the API image before starting the API:
 /bin/sh /app/apps/api/migrate-production.sh
 ```
 
-Set `DATABASE_URL` for Business and `HOUSEHOLD_DATABASE_URL` for Household. See the [production database migration runbook](docs/production-database-migrations.md) for the Homelab container configuration and existing-data preflight.
+Set `DATABASE_URL` for Business and `HOUSEHOLD_DATABASE_URL` for Household. See the [production database migration runbook](docs/production-database-migrations.md) for the deployment container configuration and existing-data preflight.
 
 ## KSeF Correction Flow
 

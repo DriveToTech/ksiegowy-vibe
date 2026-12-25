@@ -14,7 +14,7 @@ both URLs from Kubernetes Secrets. Use connection strings whose roles can apply
 DDL to their respective schemas. Use the same database names and schemas for
 the application and migration runner.
 
-For the Homelab deployment, set the following fields on the migration container
+For the self-hosted deployment, set the following fields on the migration container
 in an Argo CD PreSync Job or the API Pod's init container. Supply the actual
 image digest and Secret references from the deployment.
 
