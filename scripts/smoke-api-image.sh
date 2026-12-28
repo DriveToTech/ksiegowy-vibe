@@ -52,6 +52,15 @@ application_environment=(
   --env CORS_ORIGIN=http://localhost:3000
 )
 
+# Image file modes must not depend on the build umask: the runtime user (node) must read these.
+docker run --rm "$application_image_name" sh -c '
+  test "$(id -u)" != 0
+  test -r /app/apps/api/migrate-production.sh
+  test -r /app/apps/api/prisma/schema.prisma && test -x /app/apps/api/prisma/migrations
+  test -r /app/services/household/prisma/schema.prisma && test -x /app/services/household/prisma/migrations
+  test -z "$(find /app/apps/api/prisma /app/services/household/prisma /app/apps/api/migrate-production.sh -perm -g=w -o -perm -o=w)"
+'
+
 migrate() {
   docker run --rm --network "$network_name" "${database_environment[@]}" \
     "$application_image_name" /bin/sh /app/apps/api/migrate-production.sh

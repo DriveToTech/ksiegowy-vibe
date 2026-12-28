@@ -76,6 +76,11 @@ COPY packages/pdf-templates/ packages/pdf-templates/
 COPY services/household/     services/household/
 COPY apps/api/               apps/api/
 
+# COPY preserves source file modes, so a source tree extracted under a
+# restrictive umask would reach the non-root runner unreadable. Normalize modes
+# here so the image does not depend on the build host umask.
+RUN chmod -R u=rwX,go=rX packages services apps
+
 # Build shared packages sequentially before the API so their dist/ and .d.ts
 # files exist when the API tsconfig resolves project references.
 # Each step is a small isolated compilation — avoids the OOM spike that
