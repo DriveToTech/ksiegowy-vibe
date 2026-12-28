@@ -80,12 +80,14 @@ bash scripts/smoke-api-image.sh ksiegowy-vibe/api:local
 ```
 
 The same smoke test runs in CI with two disposable PostgreSQL 17 instances.
-The API Dockerfile normalizes source file modes (`chmod -R u=rwX,go=rX`) in
-the builder stage, so the non-root runtime user can read the migration script
-and Prisma directories even when the source tree was extracted under a
-restrictive umask. CI reproduces this by running `chmod -R go-rwx` on the
-checkout before building, and the smoke test asserts the runtime user can read
-those paths and that none are group- or world-writable.
 It applies and reruns the migration command, queries real tables through both
 Prisma clients, and checks startup failure, migration failure, liveness and
 readiness recovery during each database outage.
+
+The API Dockerfile normalizes source file modes (`chmod -R u=rwX,go=rX`) in
+the builder stage, so the image does not depend on the build host umask. CI
+reproduces a restrictive umask by running `chmod -R go-rwx` on the checkout
+before building. The smoke test asserts that the image runs as `node`, that
+`node` can read `migrate-production.sh` and both Prisma schemas and traverse
+both `migrations` directories, and that nothing under those paths is group- or
+world-writable.
