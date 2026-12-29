@@ -99,6 +99,7 @@ C4Component
 
     Boundary(services, "Service Layer") {
       Component(svc_invoice, "InvoiceService", "TypeScript class", "Invoice business logic: create, issue, VAT totals, PDF/XML generation")
+      Component(svc_invoice_email, "InvoiceEmailService", "TypeScript class", "Sends the issued invoice PDF to the buyer via Resend; e-mail copy in invoice-email.template.ts")
       Component(svc_ksef, "KsefService", "TypeScript class", "KSeF session auth, outgoing submission, offline queue retry")
       Component(svc_ksef_incoming, "KsefIncomingService", "TypeScript class", "Sync incoming invoices from KSeF, upsert by ksefReference")
       Component(svc_ocr, "OcrProcessor", "TypeScript module", "Orchestrates Tesseract + OpenRouter OCR; validates extracted schema")
@@ -131,6 +132,7 @@ C4Component
 
   Rel(route_invoices, svc_invoice, "Calls")
   Rel(route_invoices, svc_ksef, "Calls")
+  Rel(route_invoices, svc_invoice_email, "Calls")
   Rel(route_incoming, svc_ocr, "Calls")
   Rel(route_incoming, svc_ksef_incoming, "Calls")
   Rel(route_backup, svc_backup, "Calls")
@@ -214,6 +216,25 @@ flowchart TD
     O --> D
     N -->|no| P([Invoice stays accepted])
     E -->|no, keep issued| M([Invoice stays ISSUED])
+```
+
+### Invoice E-mail Flow
+
+`POST /companies/:companyId/invoices/:id/send-email` only resolves the KSeF environment in the route; `InvoiceEmailService` owns the rest.
+
+```mermaid
+sequenceDiagram
+    participant Route as invoices/outgoing
+    participant Service as InvoiceEmailService
+    participant DB as PostgreSQL
+    participant Storage as File Storage
+    participant Resend
+
+    Route->>Service: sendInvoiceEmail(companyId, invoiceId, environment)
+    Service->>DB: invoice + company, contractor, latest PDF record
+    Service->>Storage: read PDF
+    Service->>Resend: send (subject and HTML from invoice-email.template.ts)
+    Service-->>Route: emailId, or InvoiceDomainError
 ```
 
 ### API Error Flow

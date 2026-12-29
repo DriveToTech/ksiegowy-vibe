@@ -1,5 +1,4 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { Resend } from 'resend';
 import { createHash } from 'node:crypto';
 import type { InvoiceKsefStatus, KsefEnvironment, Prisma } from '@prisma/client';
 import {
@@ -15,6 +14,7 @@ import {
   type DraftLineInput
 } from '../../services/invoice.service.js';
 import { InvoiceDomainError } from '../../lib/invoice-domain-error.js';
+import { InvoiceEmailService } from '../../services/invoice-email.service.js';
 import { summarizeKsefClientError } from '../../lib/ksef-client-error-summary.js';
 import { KsefClientError } from '@ksiegowy/ksef-client';
 import { IssuedInvoiceXmlUnavailableError } from '../../services/invoice-ksef-submission.service.js';
@@ -1490,79 +1490,9 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
     },
     async (request) => {
       const { companyId, id } = request.params;
+      const environment = requireExplicitKsefEnvironment(request);
 
-      const selectedEnvironment = requireExplicitKsefEnvironment(request);
-
-      const resendApiKey = process.env['RESEND_API_KEY'];
-      if (!resendApiKey) {
-        throw fastify.httpErrors.notImplemented('RESEND_API_KEY is not configured — email sending is disabled');
-      }
-
-      const invoice = assertInvoiceEnvironmentAccess(
-        await fastify.prisma.invoice.findUnique({
-          where: { id },
-          include: { company: true }
-        }),
-        companyId,
-        selectedEnvironment,
-        fastify,
-      );
-
-      if (!invoice.invoiceNumber) {
-        throw fastify.httpErrors.conflict('Invoice has not been issued yet');
-      }
-
-      // Find buyer email from contractor
-      const contractor = invoice.contractorId
-        ? await fastify.prisma.contractor.findUnique({ where: { id: invoice.contractorId }, select: { email: true, name: true } })
-        : null;
-
-      if (!contractor?.email) {
-        throw fastify.httpErrors.conflict('Contractor has no email address configured');
-      }
-
-      // Fetch PDF file
-      const pdfRecord = await fastify.prisma.fileRecord.findFirst({
-        where: { invoiceId: id, companyId, type: 'outgoing_pdf' },
-        orderBy: { createdAt: 'desc' }
-      });
-
-      if (!pdfRecord) {
-        throw fastify.httpErrors.conflict('PDF not found — issue the invoice first');
-      }
-
-      const { readFile } = await import('../../services/storage/local-fs.js');
-       const fileData = await readFile(fastify.prisma, pdfRecord.id, companyId, selectedEnvironment).catch(() => null);
-      if (!fileData) {
-        throw fastify.httpErrors.internalServerError('PDF file missing from storage');
-      }
-
-      const safeNumber = invoice.invoiceNumber.replace(/[/\\]/g, '-');
-      const resend = new Resend(resendApiKey);
-
-      const { data, error } = await resend.emails.send({
-        from: invoice.company.email
-          ? `${invoice.company.name} <${invoice.company.email}>`
-          : `noreply@${invoice.company.nip}.ksiegowy`,
-        to: contractor.email,
-        subject: `Faktura ${invoice.invoiceNumber} — ${invoice.company.name}`,
-        html: `<p>W załączniku przesyłamy fakturę <strong>${invoice.invoiceNumber}</strong>.</p>`,
-        attachments: [
-          {
-            filename: `faktura-${safeNumber}.pdf`,
-            content: fileData.data.toString('base64')
-          }
-        ]
-      });
-
-      if (error) {
-        fastify.log.error({ invoiceId: id, error }, 'Resend email failed');
-        throw fastify.httpErrors.badGateway('Email delivery failed');
-      }
-
-      fastify.log.info({ invoiceId: id, emailId: data?.id, to: contractor.email }, 'Invoice email sent');
-
-      return { emailId: data?.id ?? '' };
+      return new InvoiceEmailService(fastify.prisma, fastify.log).sendInvoiceEmail({ companyId, invoiceId: id, environment });
     }
   );
 
