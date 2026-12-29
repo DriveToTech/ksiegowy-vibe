@@ -19,7 +19,7 @@ export const errorHandlerPlugin = fastifyPlugin(async (fastify: FastifyInstance)
       reply.code(statusCode).send({ statusCode, error: STATUS_CODES[statusCode] ?? 'Error', message, ...(code ? { code } : {}) });
 
     if (error instanceof InvoiceDomainError) {
-      if (error.statusCode >= 500) request.log.error({ err: error }, 'Invoice domain error');
+      if (error.statusCode >= 500 && !error.isCodeHidden) request.log.error({ err: error }, 'Invoice domain error');
       return send(error.statusCode, error.message, error.isCodeHidden ? undefined : error.code);
     }
     if (error instanceof KsefSubmissionConflictError || error instanceof KsefManualReconciliationRequiredError) {

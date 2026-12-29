@@ -15,6 +15,7 @@ import {
 } from '../../services/invoice.service.js';
 import { InvoiceDomainError } from '../../lib/invoice-domain-error.js';
 import { InvoiceEmailService } from '../../services/invoice-email.service.js';
+import { assertInvoiceEnvironmentAccess } from '../../services/invoice-environment-access.js';
 import { summarizeKsefClientError } from '../../lib/ksef-client-error-summary.js';
 import { KsefClientError } from '@ksiegowy/ksef-client';
 import { IssuedInvoiceXmlUnavailableError } from '../../services/invoice-ksef-submission.service.js';
@@ -415,19 +416,6 @@ const buildKsefStatusWhere = (
       },
     },
   };
-};
-
-const assertInvoiceEnvironmentAccess = <T extends { companyId: string; environment: KsefEnvironment }>(
-  invoice: T | null,
-  companyId: string,
-  selectedEnvironment: KsefEnvironment,
-  fastify: { httpErrors: { notFound: (msg: string) => Error } }
-): T => {
-  if (!invoice || invoice.companyId !== companyId || invoice.environment !== selectedEnvironment) {
-    throw fastify.httpErrors.notFound('Invoice not found');
-  }
-
-  return invoice;
 };
 
 export const buildInvoiceKsefStateInclude = (selectedEnvironment: KsefEnvironment) => ({
@@ -895,7 +883,6 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
         await fastify.prisma.invoice.findUnique({ where: { id } }),
         companyId,
         selectedEnvironment,
-        fastify,
       );
       if (existing.status !== 'DRAFT') {
         throw fastify.httpErrors.conflict(`Only DRAFT invoices can be edited (current status: ${existing.status})`);
@@ -1024,7 +1011,6 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
         }),
         companyId,
         selectedEnvironment,
-        fastify,
       );
 
       return serializeInvoice(invoice);
@@ -1060,7 +1046,6 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
         }),
         companyId,
         selectedEnvironment,
-        fastify,
       );
 
       if (invoiceBeforeIssue.status === 'ISSUED') {
@@ -1194,7 +1179,6 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
         }),
         companyId,
         selectedEnvironment,
-        fastify,
       );
 
       const pdfRecord = await fastify.prisma.fileRecord.findFirst({
@@ -1255,7 +1239,6 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
         }),
         companyId,
         selectedEnvironment,
-        fastify,
       );
 
       const xmlRecord = await fastify.prisma.fileRecord.findFirst({
@@ -1325,7 +1308,6 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
         }),
         companyId,
         selectedEnvironment,
-        fastify,
       );
 
       if (invoice.status !== 'ISSUED') {
@@ -1524,7 +1506,6 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
         }),
         companyId,
         selectedEnvironment,
-        fastify,
       );
 
       const invoiceKsefState = resolveInvoiceKsefState(invoice);
@@ -1599,7 +1580,6 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
         }),
         companyId,
         selectedEnvironment,
-        fastify,
       );
 
       const originalKsefState = resolveInvoiceKsefState(original);
@@ -1768,7 +1748,6 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
         }),
         companyId,
         selectedEnvironment,
-        fastify,
       );
 
        if (invoice.status !== 'ISSUED') {

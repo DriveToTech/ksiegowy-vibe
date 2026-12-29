@@ -77,6 +77,18 @@ describe('errorHandlerPlugin()', () => {
     });
   });
 
+  it.each([
+    ['CONTRACTOR_EMAIL_MISSING', 409, 'Conflict'],
+    ['EMAIL_DELIVERY_FAILED', 502, 'Bad Gateway'],
+  ] as const)('omits the hidden code of %s from the body', async (code, statusCode, error) => {
+    const application = await buildApplication(() => { throw new InvoiceDomainError(code, 'message', { isCodeHidden: true }); });
+
+    const response = await application.inject({ method: 'GET', url: '/fail' });
+
+    expect(response.statusCode).toBe(statusCode);
+    expect(response.json()).toEqual({ statusCode, error, message: 'message' });
+  });
+
   it('maps KsefSubmissionConflictError to 409', async () => {
     const application = await buildApplication(() => { throw new KsefSubmissionConflictError('already submitted'); });
 
