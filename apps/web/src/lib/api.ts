@@ -1,6 +1,5 @@
 import { cookies } from 'next/headers';
 import type { ZodType } from 'zod';
-import { authMeResponseSchema } from '@ksiegowy/types/auth';
 import { parseResponseContract } from './api-client';
 import { API_BASE, forwardedSessionHeaders } from './api-base';
 import type { KsefEnvironment } from './ksef-environment';
@@ -8,7 +7,6 @@ import { KSEF_ENVIRONMENT_HEADER_NAME } from './ksef-environment';
 import { householdGoalErrorMessage } from './household-goal-errors';
 import { householdInvestmentErrorMessage, householdReportErrorMessage } from './household-financial-errors';
 import type {
-  AuthUser,
   BudgetEnvelope,
   Commitment,
   Company,
@@ -141,11 +139,6 @@ export async function getActiveCompany(): Promise<{ companies: Company[]; active
   const activeCompanyId = companies.find((company) => company.id === savedId)?.id ?? companies[0]?.id ?? null;
 
   return { companies, activeCompanyId };
-}
-
-export async function getCurrentUser(): Promise<AuthUser> {
-  const data = await apiFetch('/auth/me', undefined, authMeResponseSchema);
-  return data.user;
 }
 
 export async function getContractors(

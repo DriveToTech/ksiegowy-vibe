@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { Button } from '../../components/atoms/Button';
 import { BrandImage } from '../../components/brand/BrandImage';
-import { getAuthSession, landingPathForSession } from '../../lib/auth';
+import { getOptionalAuthSession, landingPathForSession } from '../../lib/auth';
 import { resolveRedirectDestination } from '../../lib/redirect-destination';
 import { t } from '../../lib/translations';
 
@@ -19,7 +19,7 @@ export default async function LoginPage({
   searchParams: Promise<{ next?: string | string[] }>;
 }) {
   const [session, params] = await Promise.all([
-    getAuthSession().catch(() => null),
+    getOptionalAuthSession(),
     searchParams,
   ]);
 
