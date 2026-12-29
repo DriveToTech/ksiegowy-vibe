@@ -2,7 +2,7 @@ import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { authMeResponseSchema, type AuthUser as AuthenticatedUser } from '@ksiegowy/types/auth';
-import { ApiClientError, parseResponseContract } from './api-client';
+import { ApiClientError, parseResponseContract, RESPONSE_CONTRACT_VIOLATION } from './api-client';
 import type { Company, HouseholdSummary } from './api-types';
 import { API_BASE, forwardedSessionHeaders } from './api-base';
 import {
@@ -99,7 +99,9 @@ async function loadAuthSession({
     throw new Error(`Session lookup failed with status ${sessionResponse.status}`);
   }
 
-  const session = parseResponseContract(authMeResponseSchema, await sessionResponse.json(), '/auth/me', sessionResponse.status);
+  // A non-JSON body parses as null, so it is reported as a contract violation too.
+  const payload: unknown = await sessionResponse.json().catch(() => null);
+  const session = parseResponseContract(authMeResponseSchema, payload, '/auth/me', sessionResponse.status);
   const companiesResponse = await fetch(`${API_BASE}/companies`, {
     method: 'GET',
     headers: sessionHeaders,
@@ -145,7 +147,7 @@ export const getAuthSession = cache(async (): Promise<AuthSession> => {
 // it must reach the error boundary instead of showing the sign-in path.
 export async function getOptionalAuthSession(): Promise<AuthSession | null> {
   return getAuthSession().catch((error: unknown) => {
-    if (error instanceof ApiClientError && error.code === 'RESPONSE_CONTRACT_VIOLATION') {
+    if (error instanceof ApiClientError && error.code === RESPONSE_CONTRACT_VIOLATION) {
       throw error;
     }
 

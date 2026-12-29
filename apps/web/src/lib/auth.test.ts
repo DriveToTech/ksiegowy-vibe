@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Builder } from 'builder-pattern';
+import type { AuthMeResponse, AuthUser } from '@ksiegowy/types/auth';
 import { ApiClientError } from './api-client';
 import { getAuthSession, getOptionalAuthSession, requireAuthSession } from './auth';
 
@@ -17,9 +19,15 @@ vi.mock('next/headers', () => ({
   })
 }));
 
-const user = { id: 'user-1', email: 'owner@example.com', name: 'Owner', avatarUrl: null };
-const households = [{ id: 'household-1', role: 'OWNER', name: 'Home' }];
-const validPayload = { authenticated: true, user, companies: [], households };
+const user = Builder<AuthUser>().id('user-1').email('owner@example.com').name('Owner').avatarUrl(null).build();
+const households: AuthMeResponse['households'] = [{ id: 'household-1', role: 'OWNER', name: 'Home' }];
+
+function authMeResponse() {
+  return Builder<AuthMeResponse>().authenticated(true).user(user).companies([]).households(households);
+}
+
+const payloadWithoutHouseholds = () => Builder<Partial<AuthMeResponse>>().authenticated(true).user(user).companies([]).build();
+
 const violation = new ApiClientError(
   'Response of /auth/me violates its contract: households: Invalid input: expected array, received undefined',
   200,
@@ -39,7 +47,7 @@ afterEach(() => {
 
 describe('getAuthSession()', () => {
   it('returns the session of a payload that matches the /auth/me contract', async () => {
-    signIn(() => Response.json(validPayload));
+    signIn(() => Response.json(authMeResponse().build()));
 
     await expect(getAuthSession()).resolves.toEqual({
       authenticated: true,
@@ -57,7 +65,7 @@ describe('getAuthSession()', () => {
 
 describe('requireAuthSession()', () => {
   it('throws the contract violation without redirecting', async () => {
-    signIn(() => Response.json({ authenticated: true, user, companies: [] }));
+    signIn(() => Response.json(payloadWithoutHouseholds()));
 
     await expect(requireAuthSession('/dashboard')).rejects.toEqual(violation);
     expect(redirect).not.toHaveBeenCalled();
@@ -78,6 +86,16 @@ describe('getOptionalAuthSession()', () => {
     expect(redirect).not.toHaveBeenCalled();
   });
 
+  it('throws a contract violation on a 200 body that is not JSON', async () => {
+    signIn(() => new Response('<html></html>'));
+
+    await expect(getOptionalAuthSession()).rejects.toMatchObject({
+      message: 'Response of /auth/me violates its contract: (root): Invalid input: expected object, received null',
+      code: 'RESPONSE_CONTRACT_VIOLATION',
+      digest: 'RESPONSE_CONTRACT_VIOLATION'
+    });
+  });
+
   it('returns null on a server error', async () => {
     signIn(() => new Response(null, { status: 500 }));
 
@@ -93,7 +111,7 @@ describe('getOptionalAuthSession()', () => {
   });
 
   it('throws the contract violation instead of reading it as signed out', async () => {
-    signIn(() => Response.json({ authenticated: true, user, companies: [] }));
+    signIn(() => Response.json(payloadWithoutHouseholds()));
 
     await expect(getOptionalAuthSession()).rejects.toEqual(violation);
   });
