@@ -832,6 +832,44 @@ pnpm --filter @ksiegowy/household-service test:integration
 
 Both integration configs fail immediately when their environment variable is missing, or when the database name does not end with `_test`, so a suite can never be silently skipped or run against a development database. `connection_limit=10` lets the concurrency tests truly overlap (the test client adds it when absent). CI runs the same commands in the `test-integration` job.
 
+### KSeF live tests (KSeF TEST environment)
+
+Opt-in tests that talk to the real KSeF **TEST** environment with synthetic invoices. The environment is a literal in the test code, so configuration cannot point them at demo or production. They are excluded from `pnpm test` and `test:integration`.
+
+| Test | Covers |
+|---|---|
+| `packages/ksef-client/src/ksef.live.test.ts` | Token authentication, refresh, online session (open, send, close), status polling until accepted, incoming invoice query (response shape only) |
+| `apps/api/src/services/ksef-submission.live.test.ts` | Issue an invoice, submit it, poll, and check the `ACCEPTED` state in PostgreSQL (PDF rendering is stubbed) |
+
+```mermaid
+sequenceDiagram
+    participant Test as Live test
+    participant Database as PostgreSQL (API test only)
+    participant Ksef as KSeF TEST
+
+    Test->>Database: issue synthetic FA(3) invoice
+    Test->>Ksef: authenticate with token, refresh
+    Test->>Ksef: open session, send invoice, close session
+    loop bounded polling
+        Test->>Ksef: invoice status
+    end
+    Test->>Database: assert ACCEPTED and KSeF reference
+```
+
+Get a token as described in [Getting a KSeF API token](#getting-a-ksef-api-token-test-environment) (permission to issue and to read invoices), then run with the PostgreSQL `_test` database prepared as in [Integration tests](#integration-tests-real-postgresql) and `xmllint` installed:
+
+```bash
+export KSEF_TEST_TOKEN='<test token>'
+export KSEF_TEST_NIP='<NIP the token belongs to>'
+export DATABASE_URL='postgresql://ksiegowy:devpassword@localhost:5432/ksiegowy_test?connection_limit=10'
+
+pnpm test:ksef-live
+```
+
+Without `KSEF_TEST_TOKEN` or `KSEF_TEST_NIP` the command prints a `SKIPPED` message and exits successfully on a developer machine; in GitHub Actions it fails. The client test runs first and needs no database. The tests never print the KSeF token, access or refresh tokens, or session keys, and a failed KSeF call is reported by error code and status only, without the response body.
+
+CI: `.github/workflows/ksef-live.yml` runs on push to `main`, nightly and on manual dispatch, never for pull requests. It needs the repository secrets `KSEF_TEST_TOKEN` and `KSEF_TEST_NIP` and fails without them. Dependencies are built in a step that has no access to the secrets.
+
 ## E2E Tests (Playwright)
 
 End-to-end tests live in `apps/e2e/` and cover authentication, navigation, contractors, invoices, and household Phase 1 flows.

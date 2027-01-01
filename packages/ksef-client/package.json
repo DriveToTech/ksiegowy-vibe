@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "build": "tsc -p tsconfig.json",
     "test": "vitest run",
+    "test:live": "vitest run --config vitest.live.config.ts",
     "typecheck": "tsc -p tsconfig.test.json",
     "clean": "rm -rf dist",
     "contract:refresh": "node contract/refresh-openapi-snapshot.mjs"
@@ -17,8 +18,10 @@
     "@ksiegowy/types": "workspace:*"
   },
   "devDependencies": {
+    "@ksiegowy/fa3-xml": "workspace:*",
     "ajv": "8.18.0",
     "ajv-formats": "3.0.1",
+    "builder-pattern": "2.2.0",
     "vitest": "^5.1.2"
   }
 }
