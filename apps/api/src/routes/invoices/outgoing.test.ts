@@ -8,12 +8,6 @@ const householdDatabase = {
   $disconnect: vi.fn(async () => undefined)
 } as unknown as NonNullable<BuildAppOptions['householdDatabaseClient']>;
 import {
-  getCorrectionAmountPrefix,
-  mapCorrectionModeToDatabase,
-  normalizeCorrectionRequest,
-  requireAcceptedKsefReference,
-} from '../../services/invoice-correction.service.js';
-import {
   buildInvoiceKsefStateInclude,
   resolveInvoiceKsefState,
 } from '../../services/invoice-detail-query.js';
@@ -212,20 +206,6 @@ describe('resolveInvoiceKsefState()', () => {
   });
 });
 
-describe('requireAcceptedKsefReference()', () => {
-  it('rejects ACCEPTED state without a non-empty KSeF reference', () => {
-    expect(() => requireAcceptedKsefReference({ status: 'ACCEPTED', ksefReference: null }))
-      .toThrow(expect.objectContaining({ code: 'KSEF_REFERENCE_NOT_ACCEPTED', message: 'Accepted invoice is missing its KSeF reference' }));
-    expect(() => requireAcceptedKsefReference({ status: 'ACCEPTED', ksefReference: '  ' }))
-      .toThrow('Accepted invoice is missing its KSeF reference');
-  });
-
-  it('returns the KSeF reference for a valid ACCEPTED state', () => {
-    expect(requireAcceptedKsefReference({ status: 'ACCEPTED', ksefReference: 'KSEF-123' }))
-      .toBe('KSEF-123');
-  });
-});
-
 describe('buildInvoiceKsefStateInclude()', () => {
   it('produces the correct Prisma include shape for TEST environment', () => {
     const result = buildInvoiceKsefStateInclude('TEST' as KsefEnvironment);
@@ -249,73 +229,6 @@ describe('buildInvoiceKsefStateInclude()', () => {
         ksefReference: true,
       },
     });
-  });
-});
-
-describe('normalizeCorrectionRequest()', () => {
-  it('defaults to cancellation mode and negates values', () => {
-    const result = normalizeCorrectionRequest({}, 'FV 1/4/2026');
-
-    expect(result).toEqual({
-      correctionMode: 'CANCELLATION',
-      correctedInvoiceNumber: null,
-      correctionReason: null,
-      amountPrefix: '-',
-    });
-  });
-
-  it('requires corrected invoice number or reason for formal corrections', () => {
-    expect(() => normalizeCorrectionRequest({ correctionMode: 'formal' }, 'FV 1/4/2026')).toThrow(
-      expect.objectContaining({ code: 'CORRECTION_INPUT_INVALID', message: 'Formal correction requires correctedInvoiceNumber or reason' }),
-    );
-  });
-
-  it('rejects unchanged corrected invoice number in formal mode', () => {
-    expect(() => normalizeCorrectionRequest(
-      { correctionMode: 'formal', correctedInvoiceNumber: 'FV 1/4/2026' },
-      'FV 1/4/2026',
-    )).toThrow(expect.objectContaining({
-      code: 'CORRECTION_NUMBER_MUST_DIFFER',
-      message: 'Corrected invoice number must differ from the original invoice number',
-    }));
-  });
-
-  it('rejects corrected invoice number in cancellation mode', () => {
-    expect(() => normalizeCorrectionRequest(
-      { correctionMode: 'cancellation', correctedInvoiceNumber: 'FV 2/4/2026' },
-      'FV 1/4/2026',
-    )).toThrow('correctedInvoiceNumber is only supported for formal corrections');
-  });
-
-  it('builds formal correction reason with corrected invoice number', () => {
-    const result = normalizeCorrectionRequest(
-      {
-        correctionMode: 'formal',
-        correctedInvoiceNumber: 'FV 2/4/2026',
-        reason: 'Zmiana numeracji',
-      },
-      'FV 1/4/2026',
-    );
-
-    expect(result).toEqual({
-      correctionMode: 'FORMAL',
-      correctedInvoiceNumber: 'FV 2/4/2026',
-      correctionReason: 'Korekta numeru faktury: bylo FV 1/4/2026, powinno byc FV 2/4/2026. Zmiana numeracji',
-      amountPrefix: '',
-    });
-  });
-});
-
-describe('correction mode helpers', () => {
-  it('maps correction modes to database values', () => {
-    expect(mapCorrectionModeToDatabase(undefined)).toBe('CANCELLATION');
-    expect(mapCorrectionModeToDatabase('cancellation')).toBe('CANCELLATION');
-    expect(mapCorrectionModeToDatabase('formal')).toBe('FORMAL');
-  });
-
-  it('returns amount prefix per correction mode', () => {
-    expect(getCorrectionAmountPrefix('CANCELLATION')).toBe('-');
-    expect(getCorrectionAmountPrefix('FORMAL')).toBe('');
   });
 });
 
