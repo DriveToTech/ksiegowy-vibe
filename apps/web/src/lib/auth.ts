@@ -1,6 +1,8 @@
 import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { authMeResponseSchema, type AuthUser as AuthenticatedUser } from '@ksiegowy/types/auth';
+import { ApiClientError, parseResponseContract, RESPONSE_CONTRACT_VIOLATION } from './api-client';
 import type { Company, HouseholdSummary } from './api-types';
 import { API_BASE, forwardedSessionHeaders } from './api-base';
 import {
@@ -10,19 +12,7 @@ import {
 } from './ksef-environment';
 import { ACTIVE_HOUSEHOLD_COOKIE_NAME, ACTIVE_MODE_COOKIE_NAME, normalizeAppMode, type AppMode } from './mode';
 
-export interface AuthenticatedUser {
-  id: string;
-  email: string;
-  name: string | null;
-  avatarUrl: string | null;
-}
-
-interface AuthSessionResponse {
-  authenticated: boolean;
-  user: AuthenticatedUser;
-  companies: Array<{ id: string; role: 'ADMIN' | 'ACCOUNTANT' | 'VIEWER' }>;
-  households: HouseholdSummary[];
-}
+export type { AuthenticatedUser };
 
 export interface AuthSession {
   authenticated: boolean;
@@ -109,7 +99,9 @@ async function loadAuthSession({
     throw new Error(`Session lookup failed with status ${sessionResponse.status}`);
   }
 
-  const session = (await sessionResponse.json()) as AuthSessionResponse;
+  // A non-JSON body parses as null, so it is reported as a contract violation too.
+  const payload: unknown = await sessionResponse.json().catch(() => null);
+  const session = parseResponseContract(authMeResponseSchema, payload, '/auth/me', sessionResponse.status);
   const companiesResponse = await fetch(`${API_BASE}/companies`, {
     method: 'GET',
     headers: sessionHeaders,
@@ -130,7 +122,7 @@ async function loadAuthSession({
 
   // households carry their own `name`, unlike the companies claim, so no second
   // round trip (mirroring getCompanies) is needed here — see Cross-Cutting.
-  const households = session.households ?? [];
+  const households = session.households;
   const savedHouseholdId = cookieStore.get(ACTIVE_HOUSEHOLD_COOKIE_NAME)?.value;
   const activeHouseholdId = households.find((household) => household.id === savedHouseholdId)?.id ?? households[0]?.id ?? null;
 
@@ -150,6 +142,18 @@ async function loadAuthSession({
 export const getAuthSession = cache(async (): Promise<AuthSession> => {
   return loadAuthSession();
 });
+
+// For public pages: a failed lookup reads as signed out. Contract drift does not,
+// it must reach the error boundary instead of showing the sign-in path.
+export async function getOptionalAuthSession(): Promise<AuthSession | null> {
+  return getAuthSession().catch((error: unknown) => {
+    if (error instanceof ApiClientError && error.code === RESPONSE_CONTRACT_VIOLATION) {
+      throw error;
+    }
+
+    return null;
+  });
+}
 
 export async function requireAuthSession(refreshNext = '/'): Promise<AuthSession> {
   const session = await loadAuthSession({ onExpired: 'refresh-redirect', refreshNext });

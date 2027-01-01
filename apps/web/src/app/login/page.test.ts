@@ -9,7 +9,7 @@ const { redirect } = vi.hoisted(() => ({
 
 vi.mock('next/navigation', () => ({ redirect }));
 vi.mock('../../lib/auth', () => ({
-  getAuthSession: async () => ({ authenticated: true }),
+  getOptionalAuthSession: async () => ({ authenticated: true }),
   landingPathForSession: () => '/household'
 }));
 

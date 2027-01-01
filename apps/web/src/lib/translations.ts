@@ -1,6 +1,12 @@
 import type { StatementImportErrorCode, StatementImportStatus } from './api-types';
 
 export const t = {
+  appError: {
+    title: "Nie udało się wczytać aplikacji",
+    description: "Serwer zwrócił nieoczekiwaną odpowiedź lub jest chwilowo niedostępny. Spróbuj ponownie za chwilę.",
+    retry: "Spróbuj ponownie",
+  },
+
   nav: {
     overview: "Przegląd",
     outgoingInvoices: "Faktury wychodzące",

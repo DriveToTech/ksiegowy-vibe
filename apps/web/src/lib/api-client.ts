@@ -56,15 +56,21 @@ import type {
   UpdateHouseholdGoalBody,
 } from './api-types';
 
+export const RESPONSE_CONTRACT_VIOLATION = 'RESPONSE_CONTRACT_VIOLATION';
+
 export class ApiClientError extends Error {
   statusCode: number;
   code?: string;
+  // Production builds strip class, code and message from server errors before they
+  // reach a client error boundary. Next.js keeps a preset digest, so that is the marker.
+  digest?: string;
 
   constructor(message: string, statusCode: number, code?: string) {
     super(message);
     this.name = 'ApiClientError';
     this.statusCode = statusCode;
     this.code = code;
+    if (code === RESPONSE_CONTRACT_VIOLATION) this.digest = code;
   }
 }
 
@@ -78,7 +84,7 @@ export function parseResponseContract<T>(schema: ZodType<T>, payload: unknown, p
   const issues = result.error.issues
     .map((issue) => `${issue.path.join('.') || '(root)'}: ${issue.message}`)
     .join('; ');
-  throw new ApiClientError(`Response of ${path} violates its contract: ${issues}`, statusCode, 'RESPONSE_CONTRACT_VIOLATION');
+  throw new ApiClientError(`Response of ${path} violates its contract: ${issues}`, statusCode, RESPONSE_CONTRACT_VIOLATION);
 }
 
 interface ApiClientErrorResponseBody {

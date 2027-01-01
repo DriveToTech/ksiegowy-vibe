@@ -1,11 +1,11 @@
 import { redirect } from 'next/navigation';
 import { Button } from '../components/atoms/Button';
 import { PublicPageLayout } from '../components/templates/PublicPageLayout';
-import { getAuthSession, landingPathForSession } from '../lib/auth';
+import { getOptionalAuthSession, landingPathForSession } from '../lib/auth';
 import { t } from '../lib/translations';
 
 export default async function HomePage() {
-  const session = await getAuthSession().catch(() => null);
+  const session = await getOptionalAuthSession();
 
   if (session?.authenticated) {
     redirect(landingPathForSession(session));

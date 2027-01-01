@@ -389,7 +389,16 @@ Error: Module not found: Can't resolve './auth.js'
 
 Domain DTO files therefore import only `zod`, no sibling files. ESLint enforces both rules (`no-restricted-imports` in `eslint.config.mjs`). `scripts/smoke-api-image.sh` checks that the API runner image resolves `zod` from `packages/types/dist`. The runner image copies `packages/types/node_modules` for this, because the root `node_modules` holds only `.pnpm`. `apps/api/src/routes/auth/google.test.ts` parses the real `GET /auth/me` response with `authMeResponseSchema`, so drift between the route's inline JSON schema and the shared DTO fails CI.
 
-Status: `getCurrentUser()` in `apps/web/src/lib/api.ts` is the only call that parses, and it has **no callers yet**; the session loader (`getAuthSession` in `apps/web/src/lib/auth.ts`) still reads `/auth/me` unvalidated. The PR that wires parsing into the login/session flow (#33 PR 2) must decide how a `RESPONSE_CONTRACT_VIOLATION` surfaces there (redirect to login vs. error page / 500).
+The session loader (`getAuthSession` / `requireAuthSession` in `apps/web/src/lib/auth.ts`) parses `GET /auth/me` with `authMeResponseSchema`. A contract violation is never read as "signed out", because a redirect to login could loop: it reaches an error boundary. `/` and `/login` use `getOptionalAuthSession()`, which treats other lookup failures as anonymous and rethrows the violation. `app/error.tsx` covers `/`, `/login` and errors thrown by the dashboard and onboarding layouts; errors under `/household` stay with `app/household/error.tsx`. Production builds strip a server error down to its digest, so `ApiClientError` presets `digest` to `RESPONSE_CONTRACT_VIOLATION` and `RouteErrorState` shows the generic translated description for it instead of `error.message`. A 200 body that is not JSON counts as a violation.
+
+```mermaid
+flowchart TD
+    ME["GET /auth/me"] -->|401| ANONYMOUS["anonymous session\n(protected routes: refresh or login redirect)"]
+    ME -->|"200"| PARSE{"authMeResponseSchema"}
+    ME -->|"other status / network error"| FAILED["error thrown\n(/ and /login: read as anonymous)"]
+    PARSE -->|valid| SESSION["AuthSession"]
+    PARSE -->|violation| BOUNDARY["error boundary\n(no redirect)"]
+```
 
 Response parsing is **hard**: when a schema is passed to `apiFetch` (server) or `clientFetch` (browser), a payload that misses or mistypes a required field throws `ApiClientError` with code `RESPONSE_CONTRACT_VIOLATION` and the Zod issue paths only (no payload dump). Response schemas are never `.strict()`: unknown fields are stripped, so additive API changes stay compatible. Parse server-side first; reserve browser parsing for critical calls so Zod stays out of the client bundle.
 
