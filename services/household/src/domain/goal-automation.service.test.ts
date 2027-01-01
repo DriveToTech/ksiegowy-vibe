@@ -1,6 +1,6 @@
 import { Prisma, type PrismaClient } from '../generated/client/index.js';
 import { describe, expect, it, vi } from 'vitest';
-import { createGoalAutomationRule, runGoalAutomations } from './goal-automation.service.js';
+import { runGoalAutomations } from './goal-automation.service.js';
 
 const goalAccount = {
   id: 'goal-account', householdId: 'household-1', name: 'Savings', type: 'SAVINGS', accountNumberMask: null, visibility: 'SHARED', ownerUserId: null,
@@ -13,41 +13,6 @@ const goal = {
   targetAmount: new Prisma.Decimal('10000.00'), currentAmount: new Prisma.Decimal('0.00'), targetDate: new Date('2026-12-31'), monthlyAmount: null,
   createdAt: new Date('2026-01-01'), updatedAt: new Date('2026-01-01'), account: goalAccount
 };
-
-describe('createGoalAutomationRule()', () => {
-  it('stores fixed rule configuration with no trigger account', async () => {
-    const create = vi.fn(async (arguments_: unknown) => arguments_);
-    const prisma = {
-      householdAccount: {
-        findMany: vi.fn(async () => [fundingAccount]),
-        findFirst: vi.fn(async () => fundingAccount)
-      },
-      householdMembership: { findUnique: vi.fn(async () => ({ householdId: 'household-1', userId: 'user-1' })) },
-      goal: { findFirst: vi.fn(async () => goal) },
-      goalAutomationRule: { findFirst: vi.fn(async () => null), create }
-    } as unknown as PrismaClient;
-
-    await createGoalAutomationRule(prisma, {
-      householdId: 'household-1', userId: 'user-1', goalId: goal.id, ruleType: 'FIXED_ON_DAY', fundingAccountId: fundingAccount.id, startsOn: '2026-08-01', fixedAmount: '25.00', dayOfMonth: 15
-    });
-
-    expect(create).toHaveBeenCalledWith({ data: expect.objectContaining({ ruleType: 'FIXED_ON_DAY', fixedAmount: new Prisma.Decimal('25.00'), dayOfMonth: 15, triggerAccountId: null, percentage: null, incomeThreshold: null, roundUpToAmount: null }) });
-  });
-
-  it('maps a database duplicate configuration error to a stable conflict', async () => {
-    const duplicateError = Object.assign(new Error('duplicate'), { code: 'P2002' });
-    const prisma = {
-      householdAccount: { findMany: vi.fn(async () => [fundingAccount]), findFirst: vi.fn(async () => fundingAccount) },
-      householdMembership: { findUnique: vi.fn(async () => ({ householdId: 'household-1', userId: 'user-1' })) },
-      goal: { findFirst: vi.fn(async () => goal) },
-      goalAutomationRule: { findFirst: vi.fn(async () => null), create: vi.fn(async () => Promise.reject(duplicateError)) }
-    } as unknown as PrismaClient;
-
-    await expect(createGoalAutomationRule(prisma, {
-      householdId: 'household-1', userId: 'user-1', goalId: goal.id, ruleType: 'FIXED_ON_DAY', fundingAccountId: fundingAccount.id, startsOn: '2026-08-01', fixedAmount: '25.00', dayOfMonth: 15
-    })).rejects.toMatchObject({ code: 'GOAL_RULE_CONFLICT' });
-  });
-});
 
 describe('runGoalAutomations()', () => {
   it('calculates percentage automation from completed non-transfer income months', async () => {
@@ -187,9 +152,7 @@ describe('runGoalAutomations()', () => {
       { date: sourceTransactions[499]!.date, id: { gt: sourceTransactions[499]!.id } }
     ]);
   });
-});
 
-describe('runGoalAutomations() skips and failures', () => {
   const dueRule = {
     id: 'rule-1', householdId: 'household-1', goalId: goal.id, ruleType: 'FIXED_ON_DAY', automationIdentity: 'series', fundingAccountId: fundingAccount.id, triggerAccountId: null,
     createdByUserId: 'user-1', startsOn: new Date('2026-08-01'), fixedAmount: new Prisma.Decimal('25.00'), dayOfMonth: 15, goal: { ...goal, account: goalAccount }, fundingAccount, triggerAccount: null

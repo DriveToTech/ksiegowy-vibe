@@ -722,7 +722,7 @@ These tests follow `CLAUDE.md`:
 - The ledger list rejects `categoryId` together with `uncategorized=true`, and passes
   `importBatchId` and `uncategorized` to `listTransactions`.
 
-`household-transaction.service.test.ts`:
+`household-transaction-read.service.test.ts`:
 
 - `describe('listTransactions()')`: the `importBatchId` and `uncategorized` filters build the
   expected `where`.

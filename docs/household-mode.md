@@ -215,6 +215,39 @@ flowchart LR
     Automation --> Service
 ```
 
+## Domain module layout
+
+Goal and ledger logic lives in `services/household/src/domain/`, one module per responsibility. Arrows point to the module being used.
+
+| Module | Responsibility |
+|---|---|
+| `goal.service.ts` | create and update goals, goal status |
+| `goal-read.service.ts` | goal list and detail |
+| `goal-movement.service.ts` | idempotent serializable movement writes, paged movement history |
+| `goal-automation-rule.service.ts` | automation rule create, list, update, delete |
+| `goal-automation.service.ts` | the automation run (cron) |
+| `goal-overview.service.ts` | monthly demand, allocation and forecast |
+| `goal-input.ts`, `goal-ledger.ts`, `goal-automation-calendar.ts`, `goal-service-error.ts` | input parsing, account and balance rules, Warsaw calendar, error type |
+| `household-transaction.service.ts` | ledger writes: create, transfer, update, recategorize, delete |
+| `household-transaction-read.service.ts` | filtered, paginated ledger listing |
+| `household-money-summary.service.ts` | monthly in/out series and dashboard money summary |
+
+```mermaid
+flowchart TD
+    GoalCommands[goal.service] --> Foundation[goal-input, goal-ledger, goal-service-error]
+    GoalRead[goal-read.service] --> Foundation
+    Movement[goal-movement.service] --> Foundation
+    Rules[goal-automation-rule.service] --> Foundation
+    Automation[goal-automation.service] --> Movement
+    Automation --> Calendar[goal-automation-calendar]
+    Automation --> Foundation
+    Overview[goal-overview.service] --> GoalRead
+    Overview --> Calendar
+    Ledger[household-transaction.service] --> Categories[categorization-rule and household-category services]
+    Summary[household-money-summary.service] --> Accounts[household-account.service]
+    LedgerRead[household-transaction-read.service] --> Accounts
+```
+
 ## API surface
 
 | Route file | Endpoints |

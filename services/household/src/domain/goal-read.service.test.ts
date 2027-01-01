@@ -1,7 +1,7 @@
 import { Builder } from 'builder-pattern';
 import { Prisma, type PrismaClient } from '../generated/client/index.js';
 import { describe, expect, it, vi } from 'vitest';
-import { getGoalDetail, listGoals } from './goal.service.js';
+import { getGoalDetail, listGoals } from './goal-read.service.js';
 
 interface GoalRow {
   id: string;
@@ -23,8 +23,23 @@ const goalRow = () => Builder<GoalRow>()
   ])
   .build();
 
-const visibleAccounts = async () => [{ id: 'account-current' }, { id: 'account-savings' }];
 const sum = (amount: string) => ({ _sum: { amount: new Prisma.Decimal(amount) } });
+
+const account = {
+  id: 'account-savings', householdId: 'household-1', name: 'Savings', type: 'SAVINGS', accountNumberMask: null,
+  visibility: 'SHARED', ownerUserId: null, openingBalance: new Prisma.Decimal('0.00'), creditLimit: null, statementDay: null,
+  createdAt: new Date('2026-01-01'), updatedAt: new Date('2026-01-01')
+};
+
+const fundingAccount = { ...account, id: 'account-current', name: 'Current', type: 'CURRENT', openingBalance: new Prisma.Decimal('100.00') };
+
+const baseGoal = {
+  id: 'goal-1', householdId: 'household-1', accountId: account.id, name: 'Emergency fund', description: null, kind: 'ONE_OFF', status: 'ACTIVE',
+  targetAmount: new Prisma.Decimal('100.00'), currentAmount: new Prisma.Decimal('0.00'), targetDate: new Date('2026-12-31'), monthlyAmount: null,
+  createdAt: new Date('2026-01-01'), updatedAt: new Date('2026-01-01'), account
+};
+
+const visibleAccounts = vi.fn(async () => [{ id: fundingAccount.id }, { id: account.id }]);
 
 describe('listGoals()', () => {
   it('returns nothing without querying goals when no account is visible', async () => {
@@ -89,5 +104,20 @@ describe('getGoalDetail()', () => {
       totals: { added: '30.00', withdrawn: '20.00' }
     });
     expect(findMany).toHaveBeenCalledWith({ where: { householdId: 'household-1', goalId: 'goal-1' }, orderBy: [{ effectiveDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }], take: 101 });
+  });
+
+  it('returns a stable reconciliation conflict instead of trusting a drifted currentAmount', async () => {
+    const prisma = {
+      householdMembership: { findUnique: vi.fn(async () => ({ householdId: 'household-1', userId: 'user-1' })) },
+      householdAccount: { findMany: vi.fn(async () => [{ id: account.id }]) },
+      goal: { findFirst: vi.fn(async () => ({ ...baseGoal, automationRules: [] })) },
+      goalMovement: {
+        findMany: vi.fn(async () => []),
+        aggregate: vi.fn(async () => ({ _sum: { amount: new Prisma.Decimal('10.00') } }))
+      },
+      householdTransaction: { aggregate: vi.fn(async () => ({ _sum: { amount: new Prisma.Decimal('0.00') } })) }
+    } as unknown as PrismaClient;
+
+    await expect(getGoalDetail(prisma, 'household-1', 'user-1', 'goal-1')).rejects.toMatchObject({ code: 'GOAL_RECONCILIATION_CONFLICT' });
   });
 });

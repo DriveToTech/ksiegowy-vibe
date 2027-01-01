@@ -1,6 +1,6 @@
 import { Prisma, type PrismaClient } from '../generated/client/index.js';
 import { describe, expect, it, vi } from 'vitest';
-import { getGoalsOverview } from './goal-automation.service.js';
+import { getGoalsOverview } from './goal-overview.service.js';
 
 describe('getGoalsOverview()', () => {
   it('splits the average surplus of three completed months by monthly demand and forecasts fixed rules', async () => {
