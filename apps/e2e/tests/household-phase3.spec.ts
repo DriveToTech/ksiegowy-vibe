@@ -287,13 +287,14 @@ test('shows partial net worth, report data quality, and informational IKZE evide
 test('downloads CSV and PDF with private no-store responses and announces export failures', async ({ isolatedHousehold }) => {
   const { page, householdIdentifier } = isolatedHousehold;
   const reportDate = todayIso();
-  const csvResponse = await page.request.get(`${E2E_API_URL}/households/${householdIdentifier}/reports/export?from=2026-01-01&to=${reportDate}&format=csv`);
+  const reportStartDate = `${new Date().getFullYear()}-01-01`;
+  const csvResponse = await page.request.get(`${E2E_API_URL}/households/${householdIdentifier}/reports/export?from=${reportStartDate}&to=${reportDate}&format=csv`);
   expect(csvResponse.status()).toBe(200);
   expect(csvResponse.headers()['cache-control']).toBe('private, no-store');
   expect(csvResponse.headers()['content-disposition']).toContain('.csv');
   expect((await csvResponse.body()).subarray(0, 5).toString('utf8')).toBe('\uFEFFSe');
 
-  const pdfResponse = await page.request.get(`${E2E_API_URL}/households/${householdIdentifier}/reports/export?from=2026-01-01&to=${reportDate}&format=pdf`);
+  const pdfResponse = await page.request.get(`${E2E_API_URL}/households/${householdIdentifier}/reports/export?from=${reportStartDate}&to=${reportDate}&format=pdf`);
   expect(pdfResponse.status()).toBe(200);
   expect(pdfResponse.headers()['cache-control']).toBe('private, no-store');
   expect(pdfResponse.headers()['content-disposition']).toContain('.pdf');
