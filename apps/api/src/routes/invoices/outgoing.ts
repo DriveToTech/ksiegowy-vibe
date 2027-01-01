@@ -1,5 +1,4 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { createHash } from 'node:crypto';
 import type { InvoiceKsefStatus, KsefEnvironment, Prisma } from '@prisma/client';
 import {
   KSEF_ENVIRONMENT_QUERY_SCHEMA,
@@ -14,6 +13,16 @@ import {
   type DraftLineInput
 } from '../../services/invoice.service.js';
 import { InvoiceDomainError } from '../../lib/invoice-domain-error.js';
+import {
+  InvoiceCorrectionService,
+  type CorrectionRequest,
+  type DatabaseInvoiceCorrectionMode,
+} from '../../services/invoice-correction.service.js';
+import {
+  buildInvoiceDetailInclude,
+  buildInvoiceKsefStateInclude,
+  resolveInvoiceKsefState,
+} from '../../services/invoice-detail-query.js';
 import { InvoiceEmailService } from '../../services/invoice-email.service.js';
 import { assertInvoiceEnvironmentAccess } from '../../services/invoice-environment-access.js';
 import { summarizeKsefClientError } from '../../lib/ksef-client-error-summary.js';
@@ -338,19 +347,10 @@ interface RecordPaymentBody {
   receivedAt?: string;
 }
 
-interface CreateCorrectionBody {
-  reason?: string;
-  impactType?: '1' | '2' | '3';
-  correctionMode?: 'cancellation' | 'formal';
-  correctedInvoiceNumber?: string;
-}
-
 interface KsefReconciliationBody {
   sessionReferenceNumber: string;
   referenceNumber: string;
 }
-
-type DatabaseInvoiceCorrectionMode = 'CANCELLATION' | 'FORMAL';
 
 interface ListQuerystring {
   status?: 'DRAFT' | 'ISSUED' | 'CANCELLED';
@@ -417,100 +417,6 @@ const buildKsefStatusWhere = (
     },
   };
 };
-
-export const buildInvoiceKsefStateInclude = (selectedEnvironment: KsefEnvironment) => ({
-  where: { environment: selectedEnvironment },
-  select: {
-    status: true,
-    ksefReference: true,
-  },
-});
-
-export const resolveInvoiceKsefState = (invoice: {
-  ksefStates?: Array<{ status: string; ksefReference: string | null }>; 
-}): { status: string; ksefReference: string | null } => {
-  const invoiceKsefState = invoice.ksefStates?.[0];
-
-  return {
-    status: invoiceKsefState?.status ?? 'NOT_SENT',
-    ksefReference: invoiceKsefState?.ksefReference ?? null,
-  };
-};
-
-export const requireAcceptedKsefReference = (state: {
-  status: string;
-  ksefReference: string | null;
-}): string => {
-  if (state.status !== 'ACCEPTED' || !state.ksefReference?.trim()) {
-    throw new InvoiceDomainError('KSEF_REFERENCE_NOT_ACCEPTED', 'Accepted invoice is missing its KSeF reference');
-  }
-
-  return state.ksefReference;
-};
-
-export const mapCorrectionModeToDatabase = (
-  correctionMode: CreateCorrectionBody['correctionMode'] | undefined
-): DatabaseInvoiceCorrectionMode => {
-  return correctionMode === 'formal' ? 'FORMAL' : 'CANCELLATION';
-};
-
-export const getCorrectionAmountPrefix = (correctionMode: DatabaseInvoiceCorrectionMode): '' | '-' => {
-  return correctionMode === 'FORMAL' ? '' : '-';
-};
-
-export const normalizeCorrectionRequest = (
-  input: CreateCorrectionBody,
-  originalInvoiceNumber: string | null,
-): {
-  correctionMode: DatabaseInvoiceCorrectionMode;
-  correctedInvoiceNumber: string | null;
-  correctionReason: string | null;
-  amountPrefix: '' | '-';
-} => {
-  const normalizedCorrectedInvoiceNumber = input.correctedInvoiceNumber?.trim();
-  const normalizedReason = input.reason?.trim();
-  const correctionMode = mapCorrectionModeToDatabase(input.correctionMode);
-
-  if (correctionMode === 'FORMAL' && !normalizedCorrectedInvoiceNumber && !normalizedReason) {
-    throw new InvoiceDomainError('CORRECTION_INPUT_INVALID', 'Formal correction requires correctedInvoiceNumber or reason');
-  }
-
-  if (
-    correctionMode === 'FORMAL' &&
-    normalizedCorrectedInvoiceNumber !== undefined &&
-    originalInvoiceNumber !== null &&
-    normalizedCorrectedInvoiceNumber === originalInvoiceNumber
-  ) {
-    throw new InvoiceDomainError('CORRECTION_NUMBER_MUST_DIFFER', 'Corrected invoice number must differ from the original invoice number');
-  }
-
-  if (correctionMode === 'CANCELLATION' && normalizedCorrectedInvoiceNumber !== undefined) {
-    throw new InvoiceDomainError('CORRECTION_INPUT_INVALID', 'correctedInvoiceNumber is only supported for formal corrections');
-  }
-
-  const correctionReason = correctionMode === 'FORMAL' && normalizedCorrectedInvoiceNumber !== undefined
-    ? [
-        originalInvoiceNumber !== null
-          ? `Korekta numeru faktury: bylo ${originalInvoiceNumber}, powinno byc ${normalizedCorrectedInvoiceNumber}`
-          : `Korekta numeru faktury: powinno byc ${normalizedCorrectedInvoiceNumber}`,
-        normalizedReason,
-      ].filter((value): value is string => value !== undefined && value !== '').join('. ')
-    : normalizedReason ?? null;
-
-  return {
-    correctionMode,
-    correctedInvoiceNumber: normalizedCorrectedInvoiceNumber ?? null,
-    correctionReason,
-    amountPrefix: getCorrectionAmountPrefix(correctionMode),
-  };
-};
-
-const buildInvoiceDetailInclude = (selectedEnvironment: KsefEnvironment) => ({
-  lines: { orderBy: { position: 'asc' as const } },
-  vatBreakdown: true,
-  correctedInvoice: { select: { id: true, invoiceNumber: true, issueDate: true, ksefReference: true, ksefStates: buildInvoiceKsefStateInclude(selectedEnvironment) } },
-  ksefStates: buildInvoiceKsefStateInclude(selectedEnvironment),
-});
 
 const serializeInvoice = (invoice: {
   id: string;
@@ -672,6 +578,7 @@ const serializeInvoiceListItem = (invoice: {
 
 export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promise<void> => {
   const storageBase = process.env['STORAGE_BASE_PATH'] ?? './storage';
+  const correctionService = new InvoiceCorrectionService(fastify.prisma, fastify.log);
 
   /**
    * GET /companies/:companyId/invoices
@@ -1554,7 +1461,7 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
    * Creates a KOR (correction) invoice draft that negates the original invoice.
    * Only allowed for invoices accepted by KSeF.
    */
-  fastify.post<{ Params: InvoiceParams; Body: CreateCorrectionBody }>(
+  fastify.post<{ Params: InvoiceParams; Body: CorrectionRequest }>(
     '/companies/:companyId/invoices/:id/correct',
     {
       onRequest: [fastify.authenticate],
@@ -1571,152 +1478,14 @@ export const outgoingInvoiceRoutes: FastifyPluginAsync = async (fastify): Promis
     async (request, reply) => {
       const { companyId, id } = request.params;
 
-      const selectedEnvironment = requireExplicitKsefEnvironment(request);
-
-      const original = assertInvoiceEnvironmentAccess(
-        await fastify.prisma.invoice.findUnique({
-          where: { id },
-          include: buildInvoiceDetailInclude(selectedEnvironment)
-        }),
+      const { correction, wasAlreadyCreated } = await correctionService.createCorrection({
         companyId,
-        selectedEnvironment,
-      );
+        invoiceId: id,
+        environment: requireExplicitKsefEnvironment(request),
+        request: request.body,
+      });
 
-      const originalKsefState = resolveInvoiceKsefState(original);
-
-       if (originalKsefState.status !== 'ACCEPTED') {
-         throw fastify.httpErrors.conflict(
-           `Only invoices accepted by KSeF can be corrected (current KSeF status: ${originalKsefState.status})`
-         );
-       }
-
-       const originalKsefReference = requireAcceptedKsefReference(originalKsefState);
-
-      const { impactType } = request.body;
-      const normalizedCorrection = normalizeCorrectionRequest(request.body, original.invoiceNumber);
-
-      // Formal corrections keep the financial values unchanged. Cancellation-style
-      // corrections negate them to reverse the original invoice effect.
-      const korLines = original.lines.map((l) => ({
-        position: l.position,
-        name: l.name,
-        unit: l.unit ?? 'szt',
-        quantity: l.quantity.toString(),
-        unitNetPrice: `${normalizedCorrection.amountPrefix}${l.unitNetPrice.toString()}`,
-        vatRate: l.vatRate,
-        netValue: `${normalizedCorrection.amountPrefix}${l.netValue.toString()}`,
-        vatValue: `${normalizedCorrection.amountPrefix}${l.vatValue.toString()}`,
-        grossValue: `${normalizedCorrection.amountPrefix}${l.grossValue.toString()}`
-      }));
-
-      const korBreakdown = original.vatBreakdown.map((b) => ({
-        vatRate: b.vatRate,
-        netAmount: `${normalizedCorrection.amountPrefix}${b.netAmount.toString()}`,
-        vatAmount: `${normalizedCorrection.amountPrefix}${b.vatAmount.toString()}`
-      }));
-
-      const correctionRequestHash = createHash('sha256')
-        .update(JSON.stringify({
-          companyId,
-          environment: selectedEnvironment,
-          originalInvoiceId: original.id,
-          correctionMode: normalizedCorrection.correctionMode,
-          correctedInvoiceNumber: normalizedCorrection.correctedInvoiceNumber,
-          correctionReason: normalizedCorrection.correctionReason,
-          correctionImpactType: impactType ?? null,
-        }))
-        .digest('hex');
-
-      const isUniqueConstraintViolation = (error: unknown): boolean => {
-        if (typeof error !== 'object' || error === null || !('code' in error)) return false;
-        return error.code === 'P2002';
-      };
-
-      let correctionWasAlreadyCreated = false;
-      let correction: typeof original | null;
-
-      try {
-        correction = await fastify.prisma.$transaction(async (transactionClient) => {
-          const existingCorrection = await transactionClient.invoice.findUnique({
-            where: { correctionRequestHash },
-            include: buildInvoiceDetailInclude(selectedEnvironment),
-          });
-
-          if (existingCorrection) {
-            correctionWasAlreadyCreated = true;
-            return existingCorrection;
-          }
-
-          const lockedOriginal = await transactionClient.$queryRaw<Array<{ id: string }>>`
-            SELECT id
-            FROM "Invoice"
-            WHERE id = ${id}
-              AND "companyId" = ${companyId}
-              AND environment = ${selectedEnvironment}::"KsefEnvironment"
-            FOR UPDATE
-          `;
-
-          if (lockedOriginal.length === 0) {
-            throw fastify.httpErrors.notFound('Invoice not found');
-          }
-
-          return transactionClient.invoice.create({
-            data: {
-              companyId,
-              environment: selectedEnvironment,
-              contractorId: original.contractorId,
-              invoiceType: 'KOR',
-              issueDate: new Date(),
-              paymentMethod: original.paymentMethod,
-              currency: original.currency,
-              correctedInvoiceId: original.id,
-              correctedKsefRef: originalKsefReference,
-              correctionRequestHash,
-              correctedInvoiceNumber: normalizedCorrection.correctedInvoiceNumber,
-              correctionMode: normalizedCorrection.correctionMode,
-              correctionReason: normalizedCorrection.correctionReason,
-              correctionImpactType: impactType ?? null,
-              sellerName: original.sellerName,
-              sellerNip: original.sellerNip,
-              sellerAddress1: original.sellerAddress1,
-              sellerAddress2: original.sellerAddress2,
-              buyerName: original.buyerName,
-              buyerNip: original.buyerNip,
-              buyerAddress1: original.buyerAddress1,
-              buyerAddress2: original.buyerAddress2,
-              buyerCountry: original.buyerCountry,
-              totalNet: `${normalizedCorrection.amountPrefix}${original.totalNet.toString()}`,
-              totalVat: `${normalizedCorrection.amountPrefix}${original.totalVat.toString()}`,
-              totalGross: `${normalizedCorrection.amountPrefix}${original.totalGross.toString()}`,
-              notes: normalizedCorrection.correctionMode === 'FORMAL' && normalizedCorrection.correctedInvoiceNumber !== null
-                ? `Korekta formalna faktury ${original.invoiceNumber ?? id}. Prawidlowy numer: ${normalizedCorrection.correctedInvoiceNumber}`
-                : `Korekta faktury ${original.invoiceNumber ?? id}`,
-              lines: { create: korLines },
-              vatBreakdown: { create: korBreakdown }
-            },
-            include: buildInvoiceDetailInclude(selectedEnvironment),
-          });
-        });
-      } catch (error: unknown) {
-        if (!isUniqueConstraintViolation(error)) throw error;
-
-        correction = await fastify.prisma.invoice.findUnique({
-          where: { correctionRequestHash },
-          include: buildInvoiceDetailInclude(selectedEnvironment),
-        });
-        correctionWasAlreadyCreated = true;
-
-        if (!correction) throw error;
-      }
-
-      if (!correction) throw new Error('Correction invoice was not created');
-
-      fastify.log.info(
-        { correctionId: correction.id, originalId: id, companyId, correctionWasAlreadyCreated },
-        correctionWasAlreadyCreated ? 'KOR correction invoice already existed' : 'KOR correction invoice created'
-      );
-
-      return reply.code(correctionWasAlreadyCreated ? 200 : 201).send(serializeInvoice(correction));
+      return reply.code(wasAlreadyCreated ? 200 : 201).send(serializeInvoice(correction));
     }
   );
 
