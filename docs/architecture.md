@@ -538,6 +538,9 @@ Covered domains (issue #33):
 | `household-investment.ts` | portfolio, positions, journal, value history, contributions, request bodies | every investment read |
 | `household-report.ts` | report summary, tax evidence, report and export queries | both reports |
 | `household-statement-import.ts` | preview, receipt, recent imports, confirm body | recent imports |
+| `outgoing-invoice.ts` | invoice list, detail and mutations, e-mail delivery, dashboard summary, query and request bodies | list, detail, dashboard summary |
+| `incoming-invoice.ts` | incoming list, detail, upload, confirm, OCR status event, KSeF sync | list and detail |
+| `ksef-submission.ts` | KSeF submit, status, reconciliation and offline queue | status |
 
 Detail, create and update of a contractor return no turnover, so `Contractor` and `ContractorWithTurnover` are separate schemas. Browser mutations, the registry lookup and the contractor summary are typed but not parsed. DTO files cannot import each other, so the dashboard lives in `household-ledger.ts` next to the account and envelope schemas it reuses, and `householdGoalMovementResultSchema` takes the transaction schema as an argument. `commitment.coverBreakdown` is a free-form JSON column that no endpoint writes; an unreadable value is read as `null`. The deprecated preview row `issue` is left out of the DTO. Request schemas provide types only: Fastify JSON schemas in the routes still validate input, and changing one means changing the other. `apps/api/src/routes/company-contracts.test.ts` and `apps/api/src/routes/household/household-contracts.test.ts` send real route responses through the shared schemas.
 
@@ -550,7 +553,30 @@ flowchart TD
     KIND -->|no| FALLBACK["page fallback"]
 ```
 
-Roadmap: move the remaining `apps/web/src/lib/api-types.ts` interfaces (invoices, incoming invoices, dashboard, backup) into domain DTO files, and add the mock-API contract test (#34).
+#### Invoices, incoming invoices, KSeF and dashboard
+
+The dashboard lives in `outgoing-invoice.ts` because its recent invoices are invoice list items. The incoming list has no `ksefReference` (its Fastify response schema strips it), so `IncomingInvoiceSummary` lacks it while the upload and detail schemas require it. Line and VAT breakdown rates, the correction impact type and the incoming payment method are free text columns, so responses accept any string. `apps/api/src/routes/invoice-contracts.test.ts` sends real route responses through these schemas.
+
+The invoice detail and edit pages, the incoming review page and the dashboard shell fall back on failed reads, but rethrow a contract violation:
+
+```mermaid
+sequenceDiagram
+    participant Page as Server Component
+    participant Client as apiFetch
+    participant API as Fastify route
+    Page->>Client: getInvoice()
+    Client->>API: GET /companies/:companyId/invoices/:id
+    API-->>Client: 200 JSON
+    Client->>Client: invoiceDetailSchema.safeParse()
+    alt valid
+        Client-->>Page: InvoiceDetail
+    else violation
+        Client-->>Page: ApiClientError RESPONSE_CONTRACT_VIOLATION
+        Page->>Page: rethrow to the error boundary
+    end
+```
+
+Roadmap: move the remaining `apps/web/src/lib/api-types.ts` interfaces (backup) into a domain DTO file, and add the mock-API contract test (#34).
 
 ## Contextual advisor
 

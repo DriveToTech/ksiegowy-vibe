@@ -30,6 +30,7 @@ export default async function EditInvoicePage({
   try {
     invoice = await getInvoice(companyId, id, activeEnvironment);
   } catch (e) {
+    fallbackUnlessContractViolation(null)(e);
     return (
       <div className="space-y-4">
         <ErrorState message={e instanceof Error ? e.message : t.invoiceDetail.errors.invoiceLoadFailed} />

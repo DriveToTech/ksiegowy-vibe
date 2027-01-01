@@ -2,6 +2,9 @@ import { cookies } from 'next/headers';
 import type { ZodType } from 'zod';
 import { companyKsefSettingsSchema, companySchema } from '@ksiegowy/types/company';
 import { contractorSchema, contractorWithTurnoverSchema } from '@ksiegowy/types/contractor';
+import { incomingInvoiceDetailSchema, incomingInvoiceListResponseSchema } from '@ksiegowy/types/incoming-invoice';
+import { ksefStatusResponseSchema } from '@ksiegowy/types/ksef-submission';
+import { dashboardSummarySchema, invoiceDetailSchema, invoiceListResponseSchema } from '@ksiegowy/types/outgoing-invoice';
 import { householdMemberSchema } from '@ksiegowy/types/household';
 import { commitmentAmortizationScheduleEntrySchema, commitmentSchema } from '@ksiegowy/types/household-commitment';
 import {
@@ -65,10 +68,11 @@ import type {
   HouseholdTransaction,
   HouseholdTransactionList,
   IncomingInvoiceDetail,
-  IncomingInvoiceSummary,
+  IncomingInvoiceListResponse,
   Invite,
   InvoiceDetail,
   InvoiceListResponse,
+  KsefStatusResponse,
   RecentStatementImport,
   Member,
   ServiceTemplate,
@@ -204,29 +208,30 @@ export async function getInvoices(
   const qs = params ? '?' + new URLSearchParams(params).toString() : '';
   return apiFetch(`/companies/${companyId}/invoices${qs}`, {
     headers: { [KSEF_ENVIRONMENT_HEADER_NAME]: environment },
-  });
+  }, invoiceListResponseSchema);
 }
 
 export async function getDashboardSummary(companyId: string, environment: KsefEnvironment): Promise<DashboardSummary> {
-  return apiFetch<DashboardSummary>(`/companies/${companyId}/dashboard-summary`, {
+  return apiFetch(`/companies/${companyId}/dashboard-summary`, {
     headers: { [KSEF_ENVIRONMENT_HEADER_NAME]: environment },
-  });
+  }, dashboardSummarySchema);
 }
 
 export async function getInvoice(companyId: string, invoiceId: string, environment: KsefEnvironment): Promise<InvoiceDetail> {
-  return apiFetch<InvoiceDetail>(`/companies/${companyId}/invoices/${invoiceId}`, {
+  return apiFetch(`/companies/${companyId}/invoices/${invoiceId}`, {
     headers: { [KSEF_ENVIRONMENT_HEADER_NAME]: environment },
-  });
+  }, invoiceDetailSchema);
 }
 
 export async function getKsefStatus(
   companyId: string,
   invoiceId: string,
   environment: KsefEnvironment,
-): Promise<{ status: string; ksefReferenceNumber?: string }> {
-  return apiFetch<{ status: string; ksefReferenceNumber?: string }>(
+): Promise<KsefStatusResponse> {
+  return apiFetch(
     `/companies/${companyId}/invoices/${invoiceId}/ksef-status`,
     { headers: { [KSEF_ENVIRONMENT_HEADER_NAME]: environment } },
+    ksefStatusResponseSchema,
   );
 }
 
@@ -236,18 +241,18 @@ export async function getIncomingInvoices(
   companyId: string,
   environment: KsefEnvironment,
   params?: Record<string, string>,
-): Promise<{ data: IncomingInvoiceSummary[]; total: number; page: number; limit: number }> {
+): Promise<IncomingInvoiceListResponse> {
   const qs = params ? '?' + new URLSearchParams(params).toString() : '';
 
   return apiFetch(`/companies/${companyId}/incoming${qs}`, {
     headers: { [KSEF_ENVIRONMENT_HEADER_NAME]: environment },
-  });
+  }, incomingInvoiceListResponseSchema);
 }
 
 export async function getIncomingInvoice(companyId: string, id: string, environment: KsefEnvironment): Promise<IncomingInvoiceDetail> {
   return apiFetch(`/companies/${companyId}/incoming/${id}`, {
     headers: { [KSEF_ENVIRONMENT_HEADER_NAME]: environment },
-  });
+  }, incomingInvoiceDetailSchema);
 }
 
 export async function getCompanyBackupPolicy(companyId: string): Promise<CompanyBackupSettings> {

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Builder } from 'builder-pattern';
 import type { Contractor } from '@ksiegowy/types/contractor';
-import { getCompany, getContractor, getContractors } from './api';
+import { getCompany, getContractor, getContractors, getInvoice } from './api';
 
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
 
@@ -34,5 +34,13 @@ describe('getCompany()', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html></html>')));
 
     await expect(getCompany('company-1')).rejects.toMatchObject({ code: 'RESPONSE_CONTRACT_VIOLATION' });
+  });
+});
+
+describe('getInvoice()', () => {
+  it('throws a contract violation when the detail lacks its lines', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ id: 'invoice-1' })));
+
+    await expect(getInvoice('company-1', 'invoice-1', 'TEST')).rejects.toMatchObject({ code: 'RESPONSE_CONTRACT_VIOLATION' });
   });
 });

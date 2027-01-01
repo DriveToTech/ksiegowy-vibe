@@ -1,4 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
+import type { DashboardSummary } from '@ksiegowy/types';
 import { resolveEffectiveKsefEnvironment } from '../lib/ksef-environment.js';
 import { buildDashboardSummary } from '../services/dashboard-summary.service.js';
 
@@ -83,7 +84,7 @@ export const dashboardSummaryRoutes: FastifyPluginAsync = async (fastify): Promi
       preHandler: [fastify.requireCompanyRole('VIEWER')],
       schema: { params: companyIdParamsSchema, ...dashboardSummarySchema },
     },
-    async (request) => {
+    async (request): Promise<DashboardSummary> => {
       const { companyId } = request.params;
       const environment = await resolveEffectiveKsefEnvironment(request, fastify.prisma, companyId);
       return buildDashboardSummary(fastify.prisma, { companyId, environment });

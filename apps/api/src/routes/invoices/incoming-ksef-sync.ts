@@ -1,9 +1,8 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { requireExplicitKsefEnvironment } from '../../lib/ksef-environment.js';
+import type { KsefIncomingSyncBody, KsefIncomingSyncResult } from '@ksiegowy/types';
 import { syncIncomingInvoicesFromKsef } from '../../services/ksef-incoming.service.js';
 import type { CompanyIdParams } from './incoming-schemas.js';
-
-interface KsefSyncBody { dateFrom: string; dateTo: string }
 
 const ksefSyncBodySchema = {
   type: 'object',
@@ -21,7 +20,7 @@ export const incomingInvoiceKsefSyncRoutes: FastifyPluginAsync = async (fastify)
    * Fetches incoming invoices from KSeF (company as buyer) and upserts into IncomingInvoice.
    * Returns counts of created, linked, and skipped records.
    */
-  fastify.post<{ Params: CompanyIdParams; Body: KsefSyncBody }>(
+  fastify.post<{ Params: CompanyIdParams; Body: KsefIncomingSyncBody }>(
     '/companies/:companyId/incoming/ksef-sync',
     {
       onRequest: [fastify.authenticate],
@@ -43,7 +42,7 @@ export const incomingInvoiceKsefSyncRoutes: FastifyPluginAsync = async (fastify)
         }
       }
     },
-    async (request) => {
+    async (request): Promise<KsefIncomingSyncResult> => {
       const { companyId } = request.params;
       const { dateFrom, dateTo } = request.body;
 

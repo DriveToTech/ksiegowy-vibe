@@ -65,6 +65,7 @@ export default async function InvoiceDetailPage({
   try {
     invoice = await getInvoice(companyId, id, activeEnvironment);
   } catch (e) {
+    fallbackUnlessContractViolation(null)(e);
     const errorMsg = e instanceof Error ? e.message : t.invoiceDetail.errors.invoiceLoadFailed;
     return (
       <div className="space-y-4">

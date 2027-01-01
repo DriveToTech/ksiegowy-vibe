@@ -1,23 +1,30 @@
 import type { z } from 'zod';
 import type { AuthMeResponse } from '@ksiegowy/types/auth';
-import type { CompanyKsefEnvironment } from '@ksiegowy/types/company';
 import type { householdGoalMovementResultSchema } from '@ksiegowy/types/household-goal';
 import type { householdTransactionSchema } from '@ksiegowy/types/household-ledger';
 
-export type InvoiceStatus =
-  | 'DRAFT'
-  | 'ISSUING'
-  | 'ISSUED'
-  | 'CANCELLED';
-
-export type KsefStatus = 'not_submitted' | 'pending' | 'accepted' | 'rejected';
-
-export type InvoiceCorrectionMode = 'CANCELLATION' | 'FORMAL';
-
-export type PaymentMethod = 'BANK_TRANSFER' | 'CASH' | 'CARD' | 'OTHER';
-
-export type VatRate = '23' | '8' | '5' | '0' | 'zw' | 'np' | 'oo';
-
+export type { VatRate } from '@ksiegowy/types/invoice';
+export type {
+  DashboardSummary,
+  CreateDraftBody,
+  InvoiceCorrectionMode,
+  InvoiceDetail,
+  InvoiceLine,
+  InvoiceListResponse,
+  InvoiceStatus,
+  InvoiceSummary,
+  KsefStatus,
+  PaymentMethod,
+  VatBreakdownEntry,
+} from '@ksiegowy/types/outgoing-invoice';
+export type {
+  IncomingInvoiceDetail,
+  IncomingInvoiceListResponse,
+  IncomingInvoiceStatus,
+  IncomingInvoiceSummary,
+  KsefIncomingSyncResult,
+} from '@ksiegowy/types/incoming-invoice';
+export type { KsefStatusResponse, KsefSubmitResponse } from '@ksiegowy/types/ksef-submission';
 export type { AuthUser } from '@ksiegowy/types/auth';
 export type {
   Company,
@@ -35,206 +42,6 @@ export type {
 } from '@ksiegowy/types/contractor';
 export type { ContractorServiceRate, ServiceTemplate } from '@ksiegowy/types/service-template';
 export type { Invite, Member, MemberRole } from '@ksiegowy/types/member';
-
-export interface InvoiceLine {
-  id: string;
-  position: number;
-  name: string;
-  unit: string | null;
-  quantity: string;
-  unitNetPrice: string;
-  vatRate: VatRate;
-  netValue: string;
-  vatValue: string;
-  grossValue: string;
-}
-
-export interface VatBreakdownEntry {
-  id: string;
-  vatRate: string;
-  netAmount: string;
-  vatAmount: string;
-}
-
-export interface InvoiceSummary {
-  id: string;
-  companyId: string;
-  environment: CompanyKsefEnvironment;
-  contractorId: string | null;
-  invoiceNumber: string | null;
-  status: InvoiceStatus;
-  invoiceType: string;
-  issueDate: string;
-  totalNet: string;
-  totalVat: string;
-  totalGross: string;
-  currency: string;
-  ksefStatus: KsefStatus;
-  issuedAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-  contractor?: { id: string; name: string; nip: string | null } | null;
-}
-
-export interface InvoiceListResponse {
-  data: InvoiceSummary[];
-  total: number;
-  totalGross: string;
-  page: number;
-  limit: number;
-}
-
-export interface DashboardSummary {
-  environment: CompanyKsefEnvironment;
-  totalInvoices: number;
-  contractorCount: number;
-  ksefCounts: {
-    accepted: number;
-    pending: number;
-    rejected: number;
-    notSubmitted: number;
-  };
-  salesByMonth: Array<{
-    year: number;
-    month: number;
-    gross: string;
-    vat: string;
-    invoiceCount: number;
-  }>;
-  currentMonth: {
-    gross: string;
-    vat: string;
-    invoiceCount: number;
-  };
-  attention: {
-    rejected: number;
-    notSubmitted: number;
-    incoming: number;
-  };
-  recentInvoices: InvoiceSummary[];
-}
-
-export interface InvoiceDetail {
-  id: string;
-  companyId: string;
-  environment: CompanyKsefEnvironment;
-  contractorId: string | null;
-  invoiceNumber: string | null;
-  status: InvoiceStatus;
-  invoiceType: string;
-  issueDate: string;
-  saleDate: string | null;
-  placeOfIssue: string;
-  sellerName: string | null;
-  sellerNip: string | null;
-  buyerName: string | null;
-  buyerNip: string | null;
-  totalNet: string;
-  totalVat: string;
-  totalGross: string;
-  paymentReceived: string;
-  paymentMethod: PaymentMethod;
-  paymentDueDate: string | null;
-  currency: string;
-  notes: string | null;
-  correctedInvoiceNumber: string | null;
-  correctionMode: InvoiceCorrectionMode | null;
-  correctionReason: string | null;
-  correctionImpactType: string | null;
-  correctedInvoice: { id: string; invoiceNumber: string | null; issueDate: string; ksefReference: string | null } | null;
-  ksefStatus: KsefStatus;
-  ksefReference: string | null;
-  issuedAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-  lines: InvoiceLine[];
-  vatBreakdown: VatBreakdownEntry[];
-}
-
-export interface CreateDraftBody {
-  contractorId?: string;
-  issueDate: string;
-  saleDate?: string;
-  paymentDueDate?: string;
-  paymentMethod?: PaymentMethod;
-  currency?: string;
-  notes?: string;
-  lines: Array<{
-    position?: number;
-    name: string;
-    unit?: string;
-    quantity: string;
-    unitNetPrice: string;
-    vatRate: VatRate;
-  }>;
-}
-
-export interface KsefSubmitResponse {
-  referenceNumber: string;
-  submissionId: string;
-  ksefReference?: string;
-}
-
-export type IncomingInvoiceStatus =
-  | 'UPLOADED'
-  | 'OCR_PROCESSING'
-  | 'OCR_DONE'
-  | 'OCR_FAILED'
-  | 'CONFIRMED'
-  | 'REJECTED'
-  | 'KSEF_SYNCED';
-
-export interface KsefIncomingSyncResult {
-  syncId: string;
-  created: number;
-  linked: number;
-  skipped: number;
-}
-
-export interface IncomingInvoiceSummary {
-  id: string;
-  companyId: string;
-  environment: CompanyKsefEnvironment;
-  contractorId: string | null;
-  status: IncomingInvoiceStatus;
-  sellerName: string | null;
-  sellerNip: string | null;
-  invoiceNumber: string | null;
-  issueDate: string | null;
-  totalGross: string | null;
-  currency: string | null;
-  ocrError: string | null;
-  ksefReference: string | null;
-  ksefEnvironment: CompanyKsefEnvironment | null;
-  createdAt: string;
-  updatedAt: string;
-  contractor: { id: string; name: string; nip: string | null } | null;
-}
-
-export interface IncomingInvoiceDetail extends Omit<IncomingInvoiceSummary, 'totalGross'> {
-  sellerAddress: string | null;
-  buyerName: string | null;
-  buyerNip: string | null;
-  saleDate: string | null;
-  totalNet: string | null;
-  totalVat: string | null;
-  totalGross: string | null;
-  paymentMethod: string | null;
-  dueDate: string | null;
-  bankAccount: string | null;
-  notes: string | null;
-  ocrConfidence: number | null;
-  ocrModel: string | null;
-  ksefReference: string | null;
-  confirmedAt: string | null;
-  fileRecords: Array<{
-    id: string;
-    type: string;
-    mimeType: string;
-    sizeBytes: number;
-    createdAt: string;
-  }>;
-}
 
 export type CompanyBackupScheduleMode = 'MANUAL' | 'DAILY' | 'WEEKLY';
 

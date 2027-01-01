@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { requireExplicitKsefEnvironment } from '../../lib/ksef-environment.js';
-import { IncomingInvoiceReviewService, type IncomingInvoiceConfirmation } from '../../services/incoming-invoice-review.service.js';
+import type { ConfirmIncomingInvoiceBody, IncomingInvoiceDetail } from '@ksiegowy/types';
+import { IncomingInvoiceReviewService } from '../../services/incoming-invoice-review.service.js';
 import { serializeDetail } from './incoming-response.js';
 import { incomingDetailSchema, type InvoiceParams } from './incoming-schemas.js';
 
@@ -27,14 +28,14 @@ export const incomingInvoiceReviewRoutes: FastifyPluginAsync = async (fastify): 
    * POST /companies/:companyId/incoming/:id/confirm
    * Confirms the incoming invoice after OCR review. Auto-links contractor by NIP if possible.
    */
-  fastify.post<{ Params: InvoiceParams; Body: IncomingInvoiceConfirmation }>(
+  fastify.post<{ Params: InvoiceParams; Body: ConfirmIncomingInvoiceBody }>(
     '/companies/:companyId/incoming/:id/confirm',
     {
       onRequest: [fastify.authenticate],
       preHandler: [fastify.requireCompanyRole('ACCOUNTANT')],
       schema: { body: confirmBodySchema, response: { 200: incomingDetailSchema } },
     },
-    async (request) => {
+    async (request): Promise<IncomingInvoiceDetail> => {
       const { companyId, id } = request.params;
       const selectedEnvironment = requireExplicitKsefEnvironment(request);
 

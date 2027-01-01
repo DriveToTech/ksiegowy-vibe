@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { resolveEffectiveKsefEnvironment } from '../../lib/ksef-environment.js';
+import type { IncomingOcrStatusEvent } from '@ksiegowy/types';
 import { IncomingInvoiceQueryService } from '../../services/incoming-invoice-query.service.js';
 import type { InvoiceParams } from './incoming-schemas.js';
 
@@ -25,7 +26,7 @@ export const incomingInvoiceOcrStatusRoutes: FastifyPluginAsync = async (fastify
 
       const TERMINAL = new Set(['OCR_DONE', 'OCR_FAILED', 'CONFIRMED', 'REJECTED']);
 
-      const sendEvent = (data: object) => {
+      const sendEvent = (data: IncomingOcrStatusEvent) => {
         reply.raw.write(`data: ${JSON.stringify(data)}\n\n`);
       };
 

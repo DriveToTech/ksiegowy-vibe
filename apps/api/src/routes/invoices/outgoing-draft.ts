@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { requireExplicitKsefEnvironment } from '../../lib/ksef-environment.js';
-import { InvoiceDraftService, type InvoiceDraftContent } from '../../services/invoice-draft.service.js';
+import type { CreateDraftBody, InvoiceDetail } from '@ksiegowy/types';
+import { InvoiceDraftService } from '../../services/invoice-draft.service.js';
 import { serializeInvoice } from './outgoing-response.js';
 import {
   companyIdParamsSchema,
@@ -85,7 +86,7 @@ export const outgoingInvoiceDraftRoutes: FastifyPluginAsync = async (fastify): P
    * POST /companies/:companyId/invoices
    * Creates a draft invoice.
    */
-  fastify.post<{ Params: CompanyIdParams; Body: InvoiceDraftContent }>(
+  fastify.post<{ Params: CompanyIdParams; Body: CreateDraftBody }>(
     '/companies/:companyId/invoices',
     {
       onRequest: [fastify.authenticate],
@@ -114,7 +115,7 @@ export const outgoingInvoiceDraftRoutes: FastifyPluginAsync = async (fastify): P
    * Updates a DRAFT invoice (lines, dates, contractor, payment info, notes).
    * Recalculates totals and replaces all lines and VAT breakdown.
    */
-  fastify.put<{ Params: InvoiceParams; Body: InvoiceDraftContent }>(
+  fastify.put<{ Params: InvoiceParams; Body: CreateDraftBody }>(
     '/companies/:companyId/invoices/:id',
     {
       onRequest: [fastify.authenticate],
@@ -127,7 +128,7 @@ export const outgoingInvoiceDraftRoutes: FastifyPluginAsync = async (fastify): P
         }
       }
     },
-    async (request) => {
+    async (request): Promise<InvoiceDetail> => {
       const { companyId, id } = request.params;
 
       return serializeInvoice(await draftService.updateDraft({
@@ -156,7 +157,7 @@ export const outgoingInvoiceDraftRoutes: FastifyPluginAsync = async (fastify): P
         }
       }
     },
-    async (request) => {
+    async (request): Promise<InvoiceDetail> => {
       const { companyId, id } = request.params;
       const environment = requireExplicitKsefEnvironment(request);
 

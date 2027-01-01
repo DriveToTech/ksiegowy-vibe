@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { resolveEffectiveKsefEnvironment } from '../../lib/ksef-environment.js';
-import { InvoiceQueryService, type InvoiceListFilters } from '../../services/invoice-query.service.js';
+import type { InvoiceDetail, InvoiceListResponse, ListInvoicesQuery } from '@ksiegowy/types';
+import { InvoiceQueryService } from '../../services/invoice-query.service.js';
 import { serializeInvoice, serializeInvoiceListItem } from './outgoing-response.js';
 import {
   companyIdParamsSchema,
@@ -36,7 +37,7 @@ export const outgoingInvoiceCatalogRoutes: FastifyPluginAsync = async (fastify):
    * GET /companies/:companyId/invoices
    * Lists invoices with optional status filter and pagination.
    */
-  fastify.get<{ Params: CompanyIdParams; Querystring: InvoiceListFilters }>(
+  fastify.get<{ Params: CompanyIdParams; Querystring: ListInvoicesQuery }>(
     '/companies/:companyId/invoices',
     {
       onRequest: [fastify.authenticate],
@@ -60,7 +61,7 @@ export const outgoingInvoiceCatalogRoutes: FastifyPluginAsync = async (fastify):
         }
       }
     },
-    async (request) => {
+    async (request): Promise<InvoiceListResponse> => {
       const { companyId } = request.params;
       const environment = await resolveEffectiveKsefEnvironment(request, fastify.prisma, companyId);
 
@@ -90,7 +91,7 @@ export const outgoingInvoiceCatalogRoutes: FastifyPluginAsync = async (fastify):
         }
       }
     },
-    async (request) => {
+    async (request): Promise<InvoiceDetail> => {
       const { companyId, id } = request.params;
       const environment = await resolveEffectiveKsefEnvironment(request, fastify.prisma, companyId);
 

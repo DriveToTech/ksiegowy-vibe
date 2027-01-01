@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { requireExplicitKsefEnvironment } from '../../lib/ksef-environment.js';
-import { InvoiceCorrectionService, type CorrectionRequest } from '../../services/invoice-correction.service.js';
+import type { CreateCorrectionBody } from '@ksiegowy/types';
+import { InvoiceCorrectionService } from '../../services/invoice-correction.service.js';
 import { serializeInvoice } from './outgoing-response.js';
 import { invoiceParamsSchema, invoiceResponseSchema, type InvoiceParams } from './outgoing-schemas.js';
 
@@ -23,7 +24,7 @@ export const outgoingInvoiceCorrectionRoutes: FastifyPluginAsync = async (fastif
    * Creates a KOR (correction) invoice draft that negates the original invoice.
    * Only allowed for invoices accepted by KSeF.
    */
-  fastify.post<{ Params: InvoiceParams; Body: CorrectionRequest }>(
+  fastify.post<{ Params: InvoiceParams; Body: CreateCorrectionBody }>(
     '/companies/:companyId/invoices/:id/correct',
     {
       onRequest: [fastify.authenticate],

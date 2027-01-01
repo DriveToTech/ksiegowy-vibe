@@ -10,6 +10,7 @@ import { t } from '../../lib/translations';
 import { AppHeader } from './AppHeader';
 import { DashboardNavigation } from './DashboardNavigation';
 import { AdvisorWorkspace, AdvisorPanel, AdvisorTrigger } from '../advisor/AdvisorWorkspace';
+import { fallbackUnlessContractViolation } from '../../lib/api-client';
 
 const navigationItems = [
   { href: '/dashboard', label: t.nav.overview, mobileLabel: t.nav.mobileOverview, icon: 'overview' as const },
@@ -63,7 +64,7 @@ export async function DashboardShell({ children, session }: DashboardShellProps)
   const companyId = session.activeCompanyId;
 
   const summary = companyId && session.activeKsefEnvironment
-    ? await getDashboardSummary(companyId, session.activeKsefEnvironment).catch(() => null)
+    ? await getDashboardSummary(companyId, session.activeKsefEnvironment).catch(fallbackUnlessContractViolation(null))
     : null;
   const outgoingTotal = summary?.totalInvoices ?? null;
   const incomingNeedsAction = summary?.attention.incoming ?? null;

@@ -1,8 +1,9 @@
-import type { KsefEnvironment } from '@prisma/client';
+import type { InvoiceStatus, InvoiceType, KsefEnvironment, PaymentMethod } from '@prisma/client';
+import type { InvoiceDetail, InvoiceSummary, KsefStatus } from '@ksiegowy/types';
 import type { DatabaseInvoiceCorrectionMode } from '../../services/invoice-correction.service.js';
 import { resolveInvoiceKsefState } from '../../services/invoice-detail-query.js';
 
-const toKsefStatusApi = (dbStatus: string): 'not_submitted' | 'pending' | 'accepted' | 'rejected' => {
+const toKsefStatusApi = (dbStatus: string): KsefStatus => {
   if (dbStatus === 'ACCEPTED') return 'accepted';
   if (dbStatus === 'REJECTED') return 'rejected';
   if (dbStatus === 'SUBMITTED' || dbStatus === 'QUEUED' || dbStatus === 'OFFLINE_QUEUED') return 'pending';
@@ -15,8 +16,8 @@ export const serializeInvoice = (invoice: {
   environment: KsefEnvironment;
   contractorId: string | null;
   invoiceNumber: string | null;
-  status: string;
-  invoiceType: string;
+  status: InvoiceStatus;
+  invoiceType: InvoiceType;
   issueDate: Date;
   saleDate: Date | null;
   placeOfIssue: string;
@@ -28,7 +29,7 @@ export const serializeInvoice = (invoice: {
   totalVat: { toString(): string };
   totalGross: { toString(): string };
   paymentReceived: { toString(): string };
-  paymentMethod: string;
+  paymentMethod: PaymentMethod;
   paymentDueDate: Date | null;
   currency: string;
   notes: string | null;
@@ -59,7 +60,7 @@ export const serializeInvoice = (invoice: {
     netAmount: { toString(): string };
     vatAmount: { toString(): string };
   }>;
-}) => {
+}): InvoiceDetail => {
   const invoiceKsefState = resolveInvoiceKsefState(invoice);
 
   return {
@@ -129,8 +130,8 @@ export const serializeInvoiceListItem = (invoice: {
   environment: KsefEnvironment;
   contractorId: string | null;
   invoiceNumber: string | null;
-  status: string;
-  invoiceType: string;
+  status: InvoiceStatus;
+  invoiceType: InvoiceType;
   issueDate: Date;
   totalNet: { toString(): string };
   totalVat: { toString(): string };
@@ -141,7 +142,7 @@ export const serializeInvoiceListItem = (invoice: {
   createdAt: Date;
   updatedAt: Date;
   contractor: { id: string; name: string; nip: string | null } | null;
-}) => {
+}): InvoiceSummary => {
   const invoiceKsefState = resolveInvoiceKsefState(invoice);
 
   return {

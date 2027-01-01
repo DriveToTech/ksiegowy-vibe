@@ -1821,7 +1821,6 @@ const server = http.createServer((req, res) => {
         totalGross: invoice.totalGross,
         currency: invoice.currency,
         ocrError: invoice.ocrError,
-        ksefReference: invoice.ksefReference,
         ksefEnvironment: invoice.ksefEnvironment,
         createdAt: invoice.createdAt,
         updatedAt: invoice.updatedAt,

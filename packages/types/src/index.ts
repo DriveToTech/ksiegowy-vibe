@@ -14,3 +14,6 @@ export * from './household-statement-import.js';
 export * from './household-goal.js';
 export * from './household-investment.js';
 export * from './household-report.js';
+export * from './outgoing-invoice.js';
+export * from './incoming-invoice.js';
+export * from './ksef-submission.js';
