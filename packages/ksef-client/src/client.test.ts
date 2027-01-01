@@ -246,3 +246,20 @@ test('initAuthSession fails when KsefTokenEncryption cert is missing', async () 
     }
   );
 });
+
+test('queryIncomingInvoices rejects a response without an invoices array', async () => {
+  const client = createKsefClient({
+    environment: 'test',
+    fetchImplementation: async () => createJsonResponse({ hasMore: false })
+  });
+
+  await assert.rejects(
+    client.queryIncomingInvoices({ accessToken: 'token', dateFrom: '2026-01-01', dateTo: '2026-01-31' }),
+    (error: unknown) => {
+      assert.ok(error instanceof KsefClientError);
+      assert.equal(error.code, 'KSEF_QUERY_INCOMING_INVALID_RESPONSE');
+      assert.match(error.message, /details=received keys: hasMore/);
+      return true;
+    }
+  );
+});

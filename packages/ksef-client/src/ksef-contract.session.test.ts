@@ -150,3 +150,21 @@ describe('pollInvoiceStatus()', () => {
     assert.ok(server.responseViolations.length > 0, 'the payload is not a valid SessionInvoiceStatusResponse, so the server must flag it');
   });
 });
+
+describe('submitInvoice() close failure', () => {
+  it('still polls and returns the accepted KSeF number when closing the session fails', async () => {
+    const accepted = fixtureInvoiceStatus(200, 'Success', fixtureKsefNumber);
+    const server = new KsefOpenApiContractServer((operation) => {
+      if (operation === 'GET /security/public-key-certificates') return fixturePublicKeyCertificates;
+      if (operation === 'POST /sessions/online') return fixtureOpenSessionResponse;
+      if (operation === 'POST /sessions/online/{referenceNumber}/invoices') return fixtureSendInvoiceResponse;
+      if (operation === 'POST /sessions/online/{referenceNumber}/close') return fixtureTooManyRequests;
+      return accepted;
+    });
+    const client = createKsefClient({ environment: 'test', fetchImplementation: server.fetchImplementation });
+
+    const outcome = await settleWithSimulatedWaiting(client.submitInvoice(submissionInput));
+
+    assert.deepEqual(outcome.value, { sessionRef: fixtureReferenceNumber, invoiceRef: fixtureInvoiceReferenceNumber, ksefReferenceNumber: fixtureKsefNumber });
+  });
+});
