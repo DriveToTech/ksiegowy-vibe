@@ -52,47 +52,51 @@ function groupByVatRate(lines: LineInput[]): Array<{ rate: VatRate; net: number;
   return VAT_RATES.filter((r) => map.has(r)).map((r) => ({ rate: r, ...map.get(r)! }));
 }
 
+interface VatAmountsProps {
+  label: string;
+  net: number;
+  vat: number;
+  gross: number;
+  isTotal?: boolean;
+}
+
+function VatAmounts({ label, net, vat, gross, isTotal = false }: VatAmountsProps) {
+  const valueClassName = `tabular-nums ${isTotal ? 'font-semibold text-foreground' : 'text-muted'}`;
+  return (
+    <dl className="space-y-1 py-2 text-sm">
+      <dt className="font-semibold text-foreground">{label}</dt>
+      {[
+        ['Suma netto', net],
+        ['Suma VAT', vat],
+        ['Suma brutto', gross],
+      ].map(([amountLabel, amount]) => (
+        <div key={amountLabel} className="flex items-baseline justify-between gap-3">
+          <dt className="text-muted">{amountLabel}</dt>
+          <dd className={valueClassName}>{formatMoney(amount as number)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export function VatBreakdownTable({ lines, totals }: VatBreakdownTableProps) {
   const breakdown = groupByVatRate(lines);
 
   return (
     <div>
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="whitespace-nowrap font-mono text-[10px] font-normal uppercase tracking-[0.14em] text-muted">
-            <th className="pb-3 font-normal text-left">Stawka VAT</th>
-            <th className="pb-3 font-normal text-right">Suma netto</th>
-            <th className="pb-3 font-normal text-right">Suma VAT</th>
-            <th className="pb-3 font-normal text-right">Suma brutto</th>
-          </tr>
-        </thead>
-        <tbody>
-          {breakdown.length === 0 ? (
-            <tr>
-              <td colSpan={4} className="py-2 text-muted">
-                Brak pozycji
-              </td>
-            </tr>
-          ) : (
-            breakdown.map(({ rate, net, vat, gross }) => (
-              <tr key={rate}>
-                <td className="py-1.5 font-medium text-foreground">{VAT_RATE_LABELS[rate]}</td>
-                <td className="py-1.5 tabular-nums text-right text-muted">{formatMoney(net)}</td>
-                <td className="py-1.5 tabular-nums text-right text-muted">{formatMoney(vat)}</td>
-                <td className="py-1.5 tabular-nums text-right text-muted">{formatMoney(gross)}</td>
-              </tr>
-            ))
-          )}
-        </tbody>
-        <tfoot>
-          <tr className="border-t border-outline">
-            <td className="pt-3 font-semibold text-foreground">Razem</td>
-            <td className="pt-3 font-semibold tabular-nums text-right text-foreground">{formatMoney(totals.net)}</td>
-            <td className="pt-3 font-semibold tabular-nums text-right text-foreground">{formatMoney(totals.vat)}</td>
-            <td className="pt-3 font-semibold tabular-nums text-right text-foreground">{formatMoney(totals.gross)}</td>
-          </tr>
-        </tfoot>
-      </table>
+      <div className="mb-3 font-mono text-[10px] uppercase tracking-[0.14em] text-muted">Stawka VAT</div>
+      {breakdown.length === 0 ? (
+        <p className="py-2 text-sm text-muted">Brak pozycji</p>
+      ) : (
+        <div className="divide-y divide-outline">
+          {breakdown.map(({ rate, net, vat, gross }) => (
+            <VatAmounts key={rate} label={VAT_RATE_LABELS[rate]} net={net} vat={vat} gross={gross} />
+          ))}
+        </div>
+      )}
+      <div className="mt-2 border-t border-outline pt-3">
+        <VatAmounts label="Razem" net={totals.net} vat={totals.vat} gross={totals.gross} isTotal />
+      </div>
 
       <div className="mt-5 space-y-1.5 border-t border-outline pt-4 text-sm">
         <div className="flex items-center justify-between">
