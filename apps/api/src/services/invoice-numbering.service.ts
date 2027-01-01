@@ -70,7 +70,8 @@ const getPeriodKey = (
  * (and thus reset granularity) is derived from which date tokens are present.
  */
 export const assignNextInvoiceNumber = async (
-  transactionClient: Prisma.TransactionClient,
+  // `$transaction?: never` rejects a plain PrismaClient, which would run the row lock in autocommit.
+  transactionClient: Prisma.TransactionClient & { $transaction?: never },
   companyId: string,
   issueDate: Date,
   invoiceType: 'VAT' | 'KOR' = 'VAT',

@@ -3,6 +3,11 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createCompanyFixture, createIntegrationDatabase, removeCompanyFixtures } from './integration/company-fixture.js';
 import { assignNextInvoiceNumber } from './invoice-numbering.service.js';
 
+// Compile-time check, never called: typecheck:integration fails if a plain PrismaClient becomes assignable.
+export const rejectsClientOutsideTransaction = (database: PrismaClient) =>
+  // @ts-expect-error The row lock needs an open transaction.
+  assignNextInvoiceNumber(database, 'company-1', new Date('2026-12-10'));
+
 describe('assignNextInvoiceNumber()', () => {
   let database: PrismaClient;
   const createdCompanyIds: string[] = [];
