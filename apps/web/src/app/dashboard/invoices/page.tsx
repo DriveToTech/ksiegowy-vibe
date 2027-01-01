@@ -10,6 +10,7 @@ import { invoiceListApiParams, invoiceListMonthOptions, invoiceListSegments, par
 import { requireAuthSession } from '../../../lib/auth';
 import { t } from '../../../lib/translations';
 import { AdvisorInsightStrip } from '../../../components/advisor/AdvisorInsightStrip';
+import { fallbackUnlessContractViolation } from '../../../lib/api-client';
 
 export default async function InvoicesPage({
   searchParams,
@@ -46,7 +47,7 @@ export default async function InvoicesPage({
 
   const [invoicesResult, contractors] = await Promise.all([
     getInvoices(companyId, activeEnvironment, invoiceListApiParams(query)),
-    getContractors(companyId, activeEnvironment).catch(() => []),
+    getContractors(companyId, activeEnvironment).catch(fallbackUnlessContractViolation([])),
   ]);
   const { data: invoices, total, totalGross, limit } = invoicesResult;
   const totalPages = Math.max(1, Math.ceil(total / limit));

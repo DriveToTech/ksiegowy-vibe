@@ -1,4 +1,13 @@
 import type { ZodType } from 'zod';
+import type { UpdateCompanyBody } from '@ksiegowy/types/company';
+import type { CreateContractorBody, UpdateContractorBody } from '@ksiegowy/types/contractor';
+import type { CreatedInvite, CreateInviteBody } from '@ksiegowy/types/member';
+import type {
+  CreateContractorServiceRateBody,
+  CreateServiceTemplateBody,
+  UpdateContractorServiceRateBody,
+  UpdateServiceTemplateBody,
+} from '@ksiegowy/types/service-template';
 import { API_BASE } from './api-base';
 import { householdGoalErrorMessage } from './household-goal-errors';
 import { householdInvestmentErrorMessage, householdReportErrorMessage } from './household-financial-errors';
@@ -72,6 +81,15 @@ export class ApiClientError extends Error {
     this.code = code;
     if (code === RESPONSE_CONTRACT_VIOLATION) this.digest = code;
   }
+}
+
+// The one fallback for a failed read: `.catch(fallbackUnlessContractViolation(null))`.
+// A contract violation is never replaced by a fallback; it reaches the error boundary.
+export function fallbackUnlessContractViolation<T>(fallback: T): (error: unknown) => T {
+  return (error) => {
+    if (error instanceof ApiClientError && error.code === RESPONSE_CONTRACT_VIOLATION) throw error;
+    return fallback;
+  };
 }
 
 // Hard response-contract check: a payload that no longer matches its shared DTO
@@ -197,7 +215,8 @@ export async function clientFetch<T>(path: string, options?: RequestInit, schema
 
   if (!schema) return response.json() as Promise<T>;
 
-  return parseResponseContract(schema, await response.json(), path, response.status);
+  // A non-JSON body parses as null, so it is reported as a contract violation too.
+  return parseResponseContract(schema, await response.json().catch(() => null), path, response.status);
 }
 
 function getKsefEnvironmentHeaders(environment: KsefEnvironment): Record<string, string> {
@@ -260,7 +279,7 @@ export async function updateCompanyKsefDefaultEnvironment(
 
 export async function updateCompany(
   companyId: string,
-  body: Partial<Pick<CreateCompanyBody, 'name' | 'addressLine1' | 'addressLine2' | 'email' | 'phone' | 'bankName' | 'bankAccount'>> & { invoiceNumberPattern?: string | null },
+  body: UpdateCompanyBody,
 ): Promise<Company> {
   return clientFetch<Company>(`/companies/${companyId}`, {
     method: 'PATCH',
@@ -376,8 +395,8 @@ export function pdfUrl(companyId: string, invoiceId: string, environment: KsefEn
 
 export async function createInvite(
   companyId: string,
-  body: { email: string; role?: MemberRole },
-): Promise<{ id: string; email: string; role: MemberRole; token: string; expiresAt: string }> {
+  body: CreateInviteBody,
+): Promise<CreatedInvite> {
   return clientFetch(`/companies/${companyId}/invites`, {
     method: 'POST',
     body: JSON.stringify(body),
@@ -426,7 +445,7 @@ export async function runCompanyBackupPolicy(companyId: string): Promise<Company
 
 export async function createServiceTemplate(
   companyId: string,
-  body: { name: string; unit?: string; vatRate?: string; description?: string },
+  body: CreateServiceTemplateBody,
 ): Promise<ServiceTemplate> {
   return clientFetch<ServiceTemplate>(`/companies/${companyId}/service-templates`, {
     method: 'POST',
@@ -437,7 +456,7 @@ export async function createServiceTemplate(
 export async function updateServiceTemplate(
   companyId: string,
   templateId: string,
-  body: { name?: string; unit?: string; vatRate?: string; description?: string; isActive?: boolean },
+  body: UpdateServiceTemplateBody,
 ): Promise<ServiceTemplate> {
   return clientFetch<ServiceTemplate>(`/companies/${companyId}/service-templates/${templateId}`, {
     method: 'PATCH',
@@ -454,7 +473,7 @@ export async function deleteServiceTemplate(companyId: string, templateId: strin
 export async function upsertContractorServiceRate(
   companyId: string,
   contractorId: string,
-  body: { serviceTemplateId: string; unitNetPrice: string; currency?: string },
+  body: CreateContractorServiceRateBody,
 ): Promise<ContractorServiceRate> {
   return clientFetch<ContractorServiceRate>(`/companies/${companyId}/contractors/${contractorId}/service-rates`, {
     method: 'POST',
@@ -466,7 +485,7 @@ export async function updateContractorServiceRate(
   companyId: string,
   contractorId: string,
   rateId: string,
-  body: { unitNetPrice?: string; currency?: string },
+  body: UpdateContractorServiceRateBody,
 ): Promise<ContractorServiceRate> {
   return clientFetch<ContractorServiceRate>(`/companies/${companyId}/contractors/${contractorId}/service-rates/${rateId}`, {
     method: 'PATCH',
@@ -484,14 +503,7 @@ export async function deleteContractorServiceRate(
 
 export async function createContractor(
   companyId: string,
-  body: {
-    name: string;
-    nip?: string;
-    addressLine1?: string;
-    addressLine2?: string;
-    email?: string;
-    phone?: string;
-  },
+  body: CreateContractorBody,
 ): Promise<Contractor> {
   return clientFetch(`/companies/${companyId}/contractors`, {
     method: 'POST',
@@ -779,19 +791,7 @@ export async function deleteHouseholdGoalAutomationRule(householdId: string, goa
 export async function updateContractor(
   companyId: string,
   contractorId: string,
-  body: {
-    name?: string;
-    nip?: string;
-    pesel?: string;
-    addressLine1?: string;
-    addressLine2?: string;
-    countryCode?: string;
-    email?: string;
-    phone?: string;
-    bankAccount?: string;
-    notes?: string;
-    isActive?: boolean;
-  },
+  body: UpdateContractorBody,
 ): Promise<Contractor> {
   return clientFetch(`/companies/${companyId}/contractors/${contractorId}`, {
     method: 'PATCH',

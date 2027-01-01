@@ -13,6 +13,7 @@ import { SettingsWorkspace } from './SettingsWorkspace';
 import { AdvisorSettings } from '../../../components/advisor/AdvisorSettings';
 import { Surface } from '../../../components/atoms/Surface';
 import { t } from '../../../lib/translations';
+import { fallbackUnlessContractViolation } from '../../../lib/api-client';
 
 export default async function DashboardSettingsPage({ searchParams }: { searchParams: Promise<{ section?: string | string[] }> }) {
   const { section } = await searchParams;
@@ -44,16 +45,16 @@ export default async function DashboardSettingsPage({ searchParams }: { searchPa
     getCompany(activeCompanyId),
     getMembers(activeCompanyId)
       .then((members) => ({ members, hasError: false }))
-      .catch(() => ({ members: [] as Awaited<ReturnType<typeof getMembers>>, hasError: true })),
+      .catch(fallbackUnlessContractViolation({ members: [] as Awaited<ReturnType<typeof getMembers>>, hasError: true })),
     isAdmin
       ? getInvites(activeCompanyId)
           .then((invites) => ({ invites, hasError: false }))
-          .catch(() => ({ invites: [] as Awaited<ReturnType<typeof getInvites>>, hasError: true }))
+          .catch(fallbackUnlessContractViolation({ invites: [] as Awaited<ReturnType<typeof getInvites>>, hasError: true }))
       : Promise.resolve({ invites: [], hasError: false }),
     isAdmin
       ? getCompanyKsefSettings(activeCompanyId)
           .then((ksefSettings) => ({ ksefSettings, hasError: false }))
-          .catch(() => ({ ksefSettings: null, hasError: true }))
+          .catch(fallbackUnlessContractViolation({ ksefSettings: null, hasError: true }))
       : Promise.resolve({ ksefSettings: null, hasError: false }),
     isAdmin
       ? getCompanyBackupPolicy(activeCompanyId)

@@ -10,6 +10,7 @@ import { t } from '../../../lib/translations';
 import { AdvisorInsightStrip } from '../../../components/advisor/AdvisorInsightStrip';
 import { UploadButton } from './UploadButton';
 import { KsefSyncButton } from './KsefSyncButton';
+import { fallbackUnlessContractViolation } from '../../../lib/api-client';
 
 export default async function IncomingPage({
   searchParams,
@@ -40,7 +41,7 @@ export default async function IncomingPage({
   const processingCount = result.data.filter((invoice) => invoice.status === 'OCR_PROCESSING').length;
   const confirmedCount = result.data.filter((invoice) => invoice.status === 'CONFIRMED').length;
 
-  const ksefSettings = await getCompanyKsefSettings(companyId).catch(() => null);
+  const ksefSettings = await getCompanyKsefSettings(companyId).catch(fallbackUnlessContractViolation(null));
   const ksefCredentialStatuses = ksefSettings?.credentials ?? undefined;
   const initialDate = new Date().toISOString().slice(0, 10);
 

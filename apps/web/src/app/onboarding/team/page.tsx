@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { getCompanyKsefSettings } from '../../../lib/api';
 import { requireAuthSession } from '../../../lib/auth';
 import { OnboardingInviteForm } from './OnboardingInviteForm';
+import { fallbackUnlessContractViolation } from '../../../lib/api-client';
 
 export default async function OnboardingTeamPage() {
   const session = await requireAuthSession('/onboarding');
@@ -13,7 +14,7 @@ export default async function OnboardingTeamPage() {
 
   const hasKsefToken = await getCompanyKsefSettings(companyId)
     .then((settings) => settings.credentials.some((credential) => credential.hasToken))
-    .catch(() => false);
+    .catch(fallbackUnlessContractViolation(false));
 
   if (!hasKsefToken) {
     redirect('/onboarding/ksef');

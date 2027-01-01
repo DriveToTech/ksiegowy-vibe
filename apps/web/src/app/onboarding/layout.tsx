@@ -5,6 +5,7 @@ import { requireAuthSession } from '../../lib/auth';
 import { BrandImage } from '../../components/brand/BrandImage';
 import { OnboardingStepRail } from '../../components/organisms/OnboardingStepRail';
 import { t } from '../../lib/translations';
+import { fallbackUnlessContractViolation } from '../../lib/api-client';
 
 export default async function OnboardingLayout({ children }: Readonly<{ children: ReactNode }>) {
   const session = await requireAuthSession('/onboarding');
@@ -14,7 +15,7 @@ export default async function OnboardingLayout({ children }: Readonly<{ children
   const hasKsefToken = companyId
     ? await getCompanyKsefSettings(companyId)
         .then((settings) => settings.credentials.some((credential) => credential.hasToken))
-        .catch(() => false)
+        .catch(fallbackUnlessContractViolation(false))
     : false;
 
   const steps = [

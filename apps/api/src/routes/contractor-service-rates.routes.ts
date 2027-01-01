@@ -1,4 +1,9 @@
 import type { FastifyPluginAsync } from 'fastify';
+import type {
+  ContractorServiceRate,
+  CreateContractorServiceRateBody,
+  UpdateContractorServiceRateBody,
+} from '@ksiegowy/types';
 import { contractorParamsSchema, type ContractorParams } from './contractors.js';
 
 // ── JSON Schema definitions ─────────────────────────────────────────────────
@@ -63,8 +68,6 @@ const patchRateBodySchema = {
 // ── Types ────────────────────────────────────────────────────────────────────
 
 interface RateParams { companyId: string; id: string; rid: string }
-interface CreateRateBody { serviceTemplateId: string; unitNetPrice: string; currency?: string }
-interface PatchRateBody { unitNetPrice?: string; currency?: string }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -77,7 +80,7 @@ const serializeRate = (rate: {
   createdAt: Date;
   updatedAt: Date;
   serviceTemplate: { id: string; name: string; unit: string; vatRate: string; description: string | null };
-}) => ({
+}): ContractorServiceRate => ({
   id: rate.id,
   contractorId: rate.contractorId,
   serviceTemplateId: rate.serviceTemplateId,
@@ -130,7 +133,7 @@ export const contractorServiceRatesRoutes: FastifyPluginAsync = async (fastify):
    * POST /companies/:companyId/contractors/:id/service-rates
    * Creates or upserts a rate override for a contractor + template pair.
    */
-  fastify.post<{ Params: ContractorParams; Body: CreateRateBody }>(
+  fastify.post<{ Params: ContractorParams; Body: CreateContractorServiceRateBody }>(
     '/companies/:companyId/contractors/:id/service-rates',
     {
       onRequest: [fastify.authenticate],
@@ -162,7 +165,7 @@ export const contractorServiceRatesRoutes: FastifyPluginAsync = async (fastify):
    * PATCH /companies/:companyId/contractors/:id/service-rates/:rid
    * Updates unitNetPrice and/or currency for an existing rate override.
    */
-  fastify.patch<{ Params: RateParams; Body: PatchRateBody }>(
+  fastify.patch<{ Params: RateParams; Body: UpdateContractorServiceRateBody }>(
     '/companies/:companyId/contractors/:id/service-rates/:rid',
     {
       onRequest: [fastify.authenticate],

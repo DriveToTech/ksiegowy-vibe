@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { authUserSchema } from '@ksiegowy/types/auth';
-import { ApiClientError, clientFetch, confirmHouseholdStatement, previewHouseholdStatement } from './api-client';
+import { ApiClientError, clientFetch, confirmHouseholdStatement, fallbackUnlessContractViolation, previewHouseholdStatement } from './api-client';
 
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
@@ -80,5 +80,17 @@ describe('previewHouseholdStatement() and confirmHouseholdStatement()', () => {
     expect(fetchMock.mock.calls[0][1].body).toBe(JSON.stringify(body));
 
     await expect(confirmHouseholdStatement('household-1', body)).rejects.toMatchObject({ code: 'IMPORT_EXPIRED', statusCode: 404 });
+  });
+});
+
+describe('fallbackUnlessContractViolation()', () => {
+  it('returns the fallback for any other error', () => {
+    expect(fallbackUnlessContractViolation([])(new ApiClientError('Request failed', 500))).toEqual([]);
+  });
+
+  it('rethrows a contract violation', () => {
+    const violation = new ApiClientError('Response violates its contract', 200, 'RESPONSE_CONTRACT_VIOLATION');
+
+    expect(() => fallbackUnlessContractViolation(null)(violation)).toThrow(violation);
   });
 });

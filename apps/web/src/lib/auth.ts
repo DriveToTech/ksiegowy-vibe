@@ -2,7 +2,8 @@ import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { authMeResponseSchema, type AuthUser as AuthenticatedUser } from '@ksiegowy/types/auth';
-import { ApiClientError, parseResponseContract, RESPONSE_CONTRACT_VIOLATION } from './api-client';
+import { companySchema } from '@ksiegowy/types/company';
+import { fallbackUnlessContractViolation, parseResponseContract } from './api-client';
 import type { Company, HouseholdSummary } from './api-types';
 import { API_BASE, forwardedSessionHeaders } from './api-base';
 import {
@@ -112,7 +113,8 @@ async function loadAuthSession({
     throw new Error(`Companies lookup failed with status ${companiesResponse.status}`);
   }
 
-  const companies = (await companiesResponse.json()) as Company[];
+  const companiesPayload: unknown = await companiesResponse.json().catch(() => null);
+  const companies = parseResponseContract(companySchema.array(), companiesPayload, '/companies', companiesResponse.status);
   const savedCompanyId = cookieStore.get('active_company')?.value;
   const activeCompanyId = companies.find((company) => company.id === savedCompanyId)?.id ?? companies[0]?.id ?? null;
   const activeCompany = companies.find((company) => company.id === activeCompanyId);
@@ -146,13 +148,7 @@ export const getAuthSession = cache(async (): Promise<AuthSession> => {
 // For public pages: a failed lookup reads as signed out. Contract drift does not,
 // it must reach the error boundary instead of showing the sign-in path.
 export async function getOptionalAuthSession(): Promise<AuthSession | null> {
-  return getAuthSession().catch((error: unknown) => {
-    if (error instanceof ApiClientError && error.code === RESPONSE_CONTRACT_VIOLATION) {
-      throw error;
-    }
-
-    return null;
-  });
+  return getAuthSession().catch(fallbackUnlessContractViolation(null));
 }
 
 export async function requireAuthSession(refreshNext = '/'): Promise<AuthSession> {

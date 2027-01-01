@@ -4,6 +4,7 @@ import { getCompanyKsefSettings } from '../../lib/api';
 import { requireAuthSession } from '../../lib/auth';
 import { t } from '../../lib/translations';
 import { Button } from '../../components/atoms/Button';
+import { fallbackUnlessContractViolation } from '../../lib/api-client';
 
 export default async function OnboardingIndexPage() {
   const session = await requireAuthSession('/onboarding');
@@ -12,7 +13,7 @@ export default async function OnboardingIndexPage() {
   if (companyId) {
     const hasKsefToken = await getCompanyKsefSettings(companyId)
       .then((settings) => settings.credentials.some((credential) => credential.hasToken))
-      .catch(() => false);
+      .catch(fallbackUnlessContractViolation(false));
 
     redirect(hasKsefToken ? '/dashboard' : '/onboarding/ksef');
   }

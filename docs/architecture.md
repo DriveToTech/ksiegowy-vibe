@@ -435,15 +435,37 @@ flowchart LR
     MOCK["mock API\n(contract test, #34)"]
     ERROR["ApiClientError\nRESPONSE_CONTRACT_VIOLATION"]
 
-    DTO -. "handler types from z.infer (planned)" .-> API
+    DTO -- "handler types from z.infer\n(auth/me: contract test only)" --> API
     DTO -- "schema.parse(json)" --> WEBSERVER
     DTO -- "schema.parse(json)" --> WEBCLIENT
     DTO -. "contract test (planned)" .-> MOCK
+    API -. "response contract tests" .-> DTO
     WEBSERVER -- "required field missing" --> ERROR
     WEBCLIENT -- "required field missing" --> ERROR
 ```
 
-Roadmap (issue #33): move the remaining `apps/web/src/lib/api-types.ts` interfaces into domain DTO files and delete it, type API handlers from `z.infer` with contract tests, and add the mock-API contract test (#34). Today only `GET /auth/me` is covered.
+Covered domains (issue #33):
+
+| File | Contracts | Parsed by the web app on the server |
+| --- | --- | --- |
+| `auth.ts` | `GET /auth/me` | session loader |
+| `company.ts` | companies, KSeF settings, registry lookup, request bodies | `/companies` (session loader and `getCompanies`), company detail, KSeF settings |
+| `contractor.ts` | contractor, list item with turnover, summary, request bodies | list and detail |
+| `service-template.ts` | service templates and contractor rates | both lists |
+| `member.ts` | members, invites, request bodies | members and pending invites |
+
+Detail, create and update of a contractor return no turnover, so `Contractor` and `ContractorWithTurnover` are separate schemas. Browser mutations, the registry lookup and the contractor summary are typed but not parsed. Request schemas provide types only: Fastify JSON schemas in the routes still validate input, and changing one means changing the other. `apps/api/src/routes/company-contracts.test.ts` sends real route responses through the shared schemas.
+
+A contract violation always reaches the error boundary. Pages that fall back on a failed lookup (an empty service catalogue, for example) use `.catch(fallbackUnlessContractViolation(fallback))` from `apps/web/src/lib/api-client.ts`: it keeps the fallback for other errors and rethrows the violation. A non-JSON 200 on a parsed read is a violation too.
+
+```mermaid
+flowchart TD
+    READ["parsed read"] -->|failed| KIND{"contract violation?"}
+    KIND -->|yes| BOUNDARY["error boundary"]
+    KIND -->|no| FALLBACK["page fallback"]
+```
+
+Roadmap: move the remaining `apps/web/src/lib/api-types.ts` interfaces (invoices, incoming invoices, dashboard, backup, household) into domain DTO files, and add the mock-API contract test (#34).
 
 ## Contextual advisor
 

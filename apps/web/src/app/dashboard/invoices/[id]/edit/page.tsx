@@ -9,6 +9,7 @@ import { t } from '../../../../../lib/translations';
 import InvoiceDraftForm from '../../InvoiceDraftForm';
 import { emptyLine } from '../../../../../lib/invoice-line-calculation';
 import type { VatRate } from '../../../../../lib/api-types';
+import { fallbackUnlessContractViolation } from '../../../../../lib/api-client';
 
 export default async function EditInvoicePage({
   params,
@@ -48,12 +49,12 @@ export default async function EditInvoicePage({
 
   const [contractors, serviceTemplates] = await Promise.all([
     getContractors(companyId, activeEnvironment),
-    getServiceTemplates(companyId).catch(() => []),
+    getServiceTemplates(companyId).catch(fallbackUnlessContractViolation([])),
   ]);
 
   const allRates = await Promise.all(
     contractors.map((contractor) =>
-      getContractorServiceRates(companyId!, contractor.id).catch(() => [] as ContractorServiceRate[]),
+      getContractorServiceRates(companyId!, contractor.id).catch(fallbackUnlessContractViolation<ContractorServiceRate[]>([])),
     ),
   ).then((results) => results.flat());
 
