@@ -82,11 +82,11 @@ C4Component
 
     Boundary(routes, "Routes Layer") {
       Component(route_auth, "auth/google", "Fastify route", "Google OAuth2 login and callback")
-      Component(route_companies, "companies", "Fastify route", "Company CRUD and KSeF settings")
+      Component(route_companies, "companies/company-*", "Fastify routes", "One thin file per sub-resource: lookup, profile, KSeF settings")
       Component(route_company_backup_policy, "companies/backup-policy", "Fastify route", "Company ADMIN Google Drive backup policy and manual trigger")
       Component(route_company_backup_status, "companies/backup-status", "Fastify route", "Company ADMIN read-only backup status for settings")
       Component(route_invoices, "invoices/outgoing*", "Fastify routes", "One thin file per sub-resource: catalog, draft, issuance, delivery, KSeF, correction, payment")
-      Component(route_incoming, "invoices/incoming", "Fastify route", "Incoming invoice upload and OCR review")
+      Component(route_incoming, "invoices/incoming*", "Fastify routes", "One thin file per sub-resource: upload, catalog, OCR status, review, KSeF sync")
       Component(route_contractors, "contractors", "Fastify route", "Contractor CRUD, turnover-annotated list, per-contractor financial summary")
       Component(route_contractor_rates, "contractor-service-rates.routes", "Fastify route", "Per-contractor service rate overrides")
       Component(route_members, "members", "Fastify route", "Company membership and roles")
@@ -107,6 +107,11 @@ C4Component
       Component(svc_invoice_ksef_lifecycle, "InvoiceKsefLifecycleService", "TypeScript class", "Submit, reconcile and poll one invoice, with client-safe errors")
       Component(svc_invoice_email, "InvoiceEmailService", "TypeScript class", "Sends the issued invoice PDF to the buyer via Resend; e-mail copy in invoice-email.template.ts")
       Component(svc_invoice_correction, "InvoiceCorrectionService", "TypeScript class", "Creates KOR correction drafts for invoices accepted by KSeF, idempotent per request")
+      Component(svc_company, "CompanyService", "TypeScript class", "List, read, create and update companies")
+      Component(svc_company_ksef_settings, "CompanyKsefSettingsService", "TypeScript class", "KSeF tokens per environment and the default environment")
+      Component(svc_incoming_upload, "IncomingInvoiceUploadService", "TypeScript class", "Creates the invoice, stores the scan, starts OCR")
+      Component(svc_incoming_query, "IncomingInvoiceQueryService", "TypeScript class", "Incoming invoice list, detail and OCR status")
+      Component(svc_incoming_review, "IncomingInvoiceReviewService", "TypeScript class", "Confirm and reject after review")
       Component(svc_ksef, "KsefService", "TypeScript class", "KSeF session auth, outgoing submission, offline queue retry")
       Component(svc_ksef_incoming, "KsefIncomingService", "TypeScript class", "Sync incoming invoices from KSeF, upsert by ksefReference")
       Component(svc_ocr, "OcrProcessor", "TypeScript module", "Orchestrates Tesseract + OpenRouter OCR; validates extracted schema")
@@ -140,7 +145,12 @@ C4Component
   Rel(route_invoices, svc_invoice, "Calls")
   Rel(route_invoices, svc_ksef, "Calls")
   Rel(route_invoices, svc_invoice_email, "Calls")
-  Rel(route_incoming, svc_ocr, "Calls")
+  Rel(route_incoming, svc_incoming_upload, "Calls")
+  Rel(route_incoming, svc_incoming_query, "Calls")
+  Rel(route_incoming, svc_incoming_review, "Calls")
+  Rel(svc_incoming_upload, svc_ocr, "Starts")
+  Rel(route_companies, svc_company, "Calls")
+  Rel(route_companies, svc_company_ksef_settings, "Calls")
   Rel(route_incoming, svc_ksef_incoming, "Calls")
   Rel(route_backup, svc_backup, "Calls")
   Rel(route_company_backup_policy, svc_backup, "Calls")
@@ -304,6 +314,22 @@ flowchart LR
   Handler -->|"KsefClientError: 502 / 504 (no details)"| Body
   Handler -->|"unknown: log + generic 500"| Body
   Body --> Web["web clientFetch<br/>ApiClientError"]
+```
+
+### Incoming invoice and company route layout
+
+Route files handle authentication, roles, schemas, input checks and serialization; services own the queries, transactions and business rules.
+
+```mermaid
+flowchart LR
+  incoming[incoming.ts] --> upload[incoming-upload.ts] --> Upload[IncomingInvoiceUploadService]
+  incoming --> catalog[incoming-catalog.ts] --> Query[IncomingInvoiceQueryService]
+  incoming --> status[incoming-ocr-status.ts] --> Query
+  incoming --> review[incoming-review.ts] --> Review[IncomingInvoiceReviewService]
+  incoming --> sync[incoming-ksef-sync.ts] --> Sync[syncIncomingInvoicesFromKsef]
+  companies[companies.ts] --> lookup[company-lookup.ts] --> Registry[company-registry.service]
+  companies --> profile[company-profile.ts] --> Company[CompanyService]
+  companies --> ksef[company-ksef.ts] --> Settings[CompanyKsefSettingsService]
 ```
 
 ### Incoming Invoice — OCR Upload
