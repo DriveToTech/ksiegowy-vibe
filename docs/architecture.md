@@ -85,7 +85,7 @@ C4Component
       Component(route_companies, "companies", "Fastify route", "Company CRUD and KSeF settings")
       Component(route_company_backup_policy, "companies/backup-policy", "Fastify route", "Company ADMIN Google Drive backup policy and manual trigger")
       Component(route_company_backup_status, "companies/backup-status", "Fastify route", "Company ADMIN read-only backup status for settings")
-      Component(route_invoices, "invoices/outgoing", "Fastify route", "Invoice lifecycle: create, issue, send to KSeF")
+      Component(route_invoices, "invoices/outgoing*", "Fastify routes", "One thin file per sub-resource: catalog, draft, issuance, delivery, KSeF, correction, payment")
       Component(route_incoming, "invoices/incoming", "Fastify route", "Incoming invoice upload and OCR review")
       Component(route_contractors, "contractors", "Fastify route", "Contractor CRUD, turnover-annotated list, per-contractor financial summary")
       Component(route_contractor_rates, "contractor-service-rates.routes", "Fastify route", "Per-contractor service rate overrides")
@@ -99,6 +99,12 @@ C4Component
 
     Boundary(services, "Service Layer") {
       Component(svc_invoice, "InvoiceService", "TypeScript class", "Invoice business logic: create, issue, VAT totals, PDF/XML generation")
+      Component(svc_invoice_query, "InvoiceQueryService", "TypeScript class", "Filtered, paginated invoice list and single invoice read")
+      Component(svc_invoice_draft, "InvoiceDraftService", "TypeScript class", "Create, edit and revert-to-draft")
+      Component(svc_invoice_issuance, "InvoiceIssuanceService", "TypeScript class", "Issues a draft, persists PDF and XML, finalizes, triggers backup")
+      Component(svc_invoice_document, "InvoiceDocumentService", "TypeScript class", "Reads the stored PDF and FA(3) XML for download")
+      Component(svc_invoice_payment, "InvoicePaymentService", "TypeScript class", "Records the amount received")
+      Component(svc_invoice_ksef_lifecycle, "InvoiceKsefLifecycleService", "TypeScript class", "Submit, reconcile and poll one invoice, with client-safe errors")
       Component(svc_invoice_email, "InvoiceEmailService", "TypeScript class", "Sends the issued invoice PDF to the buyer via Resend; e-mail copy in invoice-email.template.ts")
       Component(svc_invoice_correction, "InvoiceCorrectionService", "TypeScript class", "Creates KOR correction drafts for invoices accepted by KSeF, idempotent per request")
       Component(svc_ksef, "KsefService", "TypeScript class", "KSeF session auth, outgoing submission, offline queue retry")
@@ -219,13 +225,38 @@ flowchart TD
     E -->|no, keep issued| M([Invoice stays ISSUED])
 ```
 
+### Invoice Issuance Flow
+
+`POST /companies/:companyId/invoices/:id/issue` only resolves the KSeF environment and serializes the result in the route; `InvoiceIssuanceService` owns the rest. The number reservation and the final status are the transactions inside `invoice.service.ts`.
+
+```mermaid
+sequenceDiagram
+    participant Route as invoices/outgoing-issuance
+    participant Service as InvoiceIssuanceService
+    participant DB as PostgreSQL
+    participant Storage as File Storage
+
+    Route->>Service: issueInvoice(companyId, invoiceId, environment)
+    Service->>DB: invoice status
+    alt already ISSUED
+        Service->>Storage: read stored PDF and XML (409 if either is missing)
+    else
+        Service->>DB: issueInvoice (reserve number, ISSUING, build PDF and XML)
+        Service->>Storage: save PDF, then XML
+        Service->>DB: finalizeInvoiceIssuance (verify files, ISSUED)
+        Service-)Service: trigger company backup (not awaited)
+    end
+    Service->>DB: invoice with lines, VAT breakdown, KSeF state
+    Service-->>Route: invoice, or InvoiceDomainError
+```
+
 ### Invoice E-mail Flow
 
 `POST /companies/:companyId/invoices/:id/send-email` only resolves the KSeF environment in the route; `InvoiceEmailService` owns the rest.
 
 ```mermaid
 sequenceDiagram
-    participant Route as invoices/outgoing
+    participant Route as invoices/outgoing-delivery
     participant Service as InvoiceEmailService
     participant DB as PostgreSQL
     participant Storage as File Storage
@@ -244,7 +275,7 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    participant Route as invoices/outgoing
+    participant Route as invoices/outgoing-correction
     participant Service as InvoiceCorrectionService
     participant DB as PostgreSQL
 
