@@ -20,7 +20,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createSubmissionScenario, ISSUED_XML, SUBMITTED_AT } from './integration/ksef-submission-scenario.js';
-import { KsefSubmissionConflictError, submitInvoiceToKsef } from './ksef.service.js';
+import { KsefSubmissionConflictError, submitInvoiceToKsef } from './invoice-ksef-submission.service.js';
 
 describe('submitInvoiceToKsef()', () => {
   let storageDirectory: string;

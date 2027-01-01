@@ -129,7 +129,7 @@ fetchInvoiceXml(input: { accessToken: string; ksefReferenceNumber: string }): Pr
 
 Import the new types from `@ksiegowy/types`.
 
-### `packages/ksef-client/src/client.ts`
+### `packages/ksef-client/src/ksef-incoming-invoices.ts`
 
 **New path constants** (add near existing constants):
 
@@ -325,7 +325,7 @@ On KSeF 401: call `initKsefSession(prisma, companyId, encryptionKey)` once to ge
 ### Imports
 
 ```typescript
-import { getOrCreateKsefSession, initKsefSession } from './ksef.service.js';
+import { getOrCreateKsefSession, initKsefSession } from './ksef-session.service.js';
 import { createKsefClient } from '@ksiegowy/ksef-client';
 import { parseFa3Xml } from '@ksiegowy/fa3-xml';
 import type { PrismaClient } from '@prisma/client';

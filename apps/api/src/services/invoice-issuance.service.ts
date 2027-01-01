@@ -4,7 +4,7 @@ import { InvoiceDomainError } from '../lib/invoice-domain-error.js';
 import { triggerCompanyBackupAfterInvoiceIssued } from './backup/company-backup-policy.js';
 import { buildInvoiceDetailInclude } from './invoice-detail-query.js';
 import { assertInvoiceEnvironmentAccess } from './invoice-environment-access.js';
-import { finalizeInvoiceIssuance, issueInvoice } from './invoice.service.js';
+import { finalizeInvoiceIssuance, issueInvoice } from './invoice-issuance-transaction.service.js';
 import { readFile, saveFile } from './storage/local-fs.js';
 
 export interface IssueInvoiceInput {

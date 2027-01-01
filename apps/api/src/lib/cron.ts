@@ -5,7 +5,7 @@ import type { HouseholdDatabase } from '@ksiegowy/household-service';
 import { deleteExpiredStatementImports, generateDueCommitmentTransactions, runGoalAutomations, runRenewalReminderSweep } from '@ksiegowy/household-service';
 import { ICloudBackupProvider } from '../services/backup/icloud.js';
 import { advisorGrantRetentionDays, advisorModelPreviewUsageRetentionDays } from '../services/advisor/advisor-contract.js';
-import { retryOfflineQueue } from '../services/ksef.service.js';
+import { retryOfflineQueue } from '../services/ksef-offline-queue.service.js';
 import { exclusiveJobNames, runJobExclusively } from './exclusive-job-run.js';
 
 /**

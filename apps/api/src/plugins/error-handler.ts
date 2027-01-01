@@ -5,8 +5,8 @@ import type { FastifyError, FastifyInstance } from 'fastify';
 import { InvoiceDomainError } from '../lib/invoice-domain-error.js';
 import { summarizeKsefClientError } from '../lib/ksef-client-error-summary.js';
 import { RegistryLimitError } from '../services/company-registry.service.js';
-import { IssuedInvoiceXmlUnavailableError } from '../services/invoice-ksef-submission.service.js';
-import { KsefManualReconciliationRequiredError, KsefSubmissionConflictError } from '../services/ksef.service.js';
+import { IssuedInvoiceXmlUnavailableError, KsefSubmissionConflictError } from '../services/invoice-ksef-submission.service.js';
+import { KsefManualReconciliationRequiredError } from '../services/ksef-submission-status.service.js';
 import { StoredFileIntegrityError } from '../services/storage/local-fs.js';
 
 /**

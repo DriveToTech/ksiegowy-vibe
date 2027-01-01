@@ -14,7 +14,7 @@ import path from 'node:path';
 import type { PrismaClient } from '@prisma/client';
 import { encrypt } from '@ksiegowy/shared-utils';
 import { createCompanyFixture, createIntegrationDatabase, removeCompanyFixtures } from './integration/company-fixture.js';
-import { KsefSubmissionConflictError, submitInvoiceToKsef } from './ksef.service.js';
+import { KsefSubmissionConflictError, submitInvoiceToKsef } from './invoice-ksef-submission.service.js';
 import { saveFile } from './storage/local-fs.js';
 
 const ENCRYPTION_KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';

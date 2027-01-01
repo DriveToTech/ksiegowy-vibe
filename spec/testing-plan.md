@@ -151,9 +151,9 @@ Source: `packages/fa3-xml/src/parser.ts`
 
 ---
 
-### 6. Invoice Service — `apps/api/src/services/invoice.service.test.ts`
+### 6. Invoice Services — `invoice-numbering.service.test.ts` and `invoice-draft-creation.service.test.ts`
 
-Source: `apps/api/src/services/invoice.service.ts`
+Sources: `apps/api/src/services/invoice-numbering.service.ts`, `apps/api/src/services/invoice-draft-creation.service.ts`
 
 #### `assignNextInvoiceNumber()`
 
@@ -185,7 +185,6 @@ Mocks required: `prisma.invoice.create`
 | Area | Reason |
 |------|--------|
 | `issueInvoice()` | Requires `xmllint` subprocess (XSD validation) + Puppeteer PDF generation — integration-level only |
-| `ksef.service.ts` | Requires mocking KSeF government API session flow; complex and fragile |
 | `ksef-incoming.service.ts` | Same as above |
 | `ocr/` pipeline | External deps: OpenRouter API, Tesseract; fire-and-forget design |
 | `company-registry.service.ts` | External HTTP calls to White List / GUS APIs |

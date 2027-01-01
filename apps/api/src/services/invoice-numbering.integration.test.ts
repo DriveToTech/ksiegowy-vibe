@@ -1,7 +1,12 @@
 import type { PrismaClient } from '@prisma/client';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createCompanyFixture, createIntegrationDatabase, removeCompanyFixtures } from './integration/company-fixture.js';
-import { assignNextInvoiceNumber } from './invoice.service.js';
+import { assignNextInvoiceNumber } from './invoice-numbering.service.js';
+
+// Compile-time check, never called: typecheck:integration fails if a plain PrismaClient becomes assignable.
+export const rejectsClientOutsideTransaction = (database: PrismaClient) =>
+  // @ts-expect-error The row lock needs an open transaction.
+  assignNextInvoiceNumber(database, 'company-1', new Date('2026-12-10'));
 
 describe('assignNextInvoiceNumber()', () => {
   let database: PrismaClient;
@@ -27,7 +32,7 @@ describe('assignNextInvoiceNumber()', () => {
     const concurrentAssignments = 12;
 
     const assignedNumbers = await Promise.all(
-      Array.from({ length: concurrentAssignments }, () => assignNextInvoiceNumber(database, companyId, new Date('2026-12-10'))),
+      Array.from({ length: concurrentAssignments }, () => database.$transaction((transactionClient) => assignNextInvoiceNumber(transactionClient, companyId, new Date('2026-12-10')))),
     );
 
     const expectedNumbers = Array.from({ length: concurrentAssignments }, (_, index) => `FV ${index + 1}/12/2026`);
@@ -41,9 +46,9 @@ describe('assignNextInvoiceNumber()', () => {
     const secondCompany = await createCompanyFixture(database, rememberCompany);
 
     const assignedNumbers = await Promise.all([
-      assignNextInvoiceNumber(database, firstCompany.companyId, new Date('2026-11-05')),
-      assignNextInvoiceNumber(database, firstCompany.companyId, new Date('2026-12-05')),
-      assignNextInvoiceNumber(database, secondCompany.companyId, new Date('2026-12-05')),
+      database.$transaction((transactionClient) => assignNextInvoiceNumber(transactionClient, firstCompany.companyId, new Date('2026-11-05'))),
+      database.$transaction((transactionClient) => assignNextInvoiceNumber(transactionClient, firstCompany.companyId, new Date('2026-12-05'))),
+      database.$transaction((transactionClient) => assignNextInvoiceNumber(transactionClient, secondCompany.companyId, new Date('2026-12-05'))),
     ]);
 
     expect(assignedNumbers).toEqual(['FV 1/11/2026', 'FV 1/12/2026', 'FV 1/12/2026']);

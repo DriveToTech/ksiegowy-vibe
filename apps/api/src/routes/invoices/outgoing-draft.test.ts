@@ -3,7 +3,7 @@ import { invoiceBody, requestOutgoingInvoiceRoute, storedInvoice } from './outgo
 
 const serviceCalls = vi.hoisted(() => ({ createInvoiceDraft: vi.fn() }));
 
-vi.mock('../../services/invoice.service.js', async (importOriginal) => ({
+vi.mock('../../services/invoice-draft-creation.service.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   createInvoiceDraft: serviceCalls.createInvoiceDraft,
 }));

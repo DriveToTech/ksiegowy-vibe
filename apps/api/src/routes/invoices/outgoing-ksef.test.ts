@@ -7,9 +7,15 @@ const serviceCalls = vi.hoisted(() => ({
   pollKsefSubmissionStatus: vi.fn(),
 }));
 
-vi.mock('../../services/ksef.service.js', async (importOriginal) => ({
+vi.mock('../../services/invoice-ksef-submission.service.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  ...serviceCalls,
+  submitInvoiceToKsef: serviceCalls.submitInvoiceToKsef,
+}));
+
+vi.mock('../../services/ksef-submission-status.service.js', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  attachKsefSubmissionReferences: serviceCalls.attachKsefSubmissionReferences,
+  pollKsefSubmissionStatus: serviceCalls.pollKsefSubmissionStatus,
 }));
 
 const submitted = { referenceNumber: 'reference-1', submissionId: 'submission-1' };

@@ -2,6 +2,22 @@
 
 HTTP client for the KSeF v2 API (token authentication, online sessions, invoice submission, incoming invoice query).
 
+## Modules
+
+`createKsefClient` (`src/client.ts`) composes one client from these modules; the package entry point exports are unchanged.
+
+```mermaid
+flowchart TD
+  Client[client.ts] --> Authentication[ksef-authentication.ts]
+  Client --> Session[ksef-invoice-session.ts]
+  Client --> Incoming[ksef-incoming-invoices.ts]
+  Client --> Keys[ksef-public-keys.ts]
+  Authentication --> Request[ksef-request.ts]
+  Session --> Request
+  Incoming --> Request
+  Keys --> Request
+```
+
 ## Error semantics
 
 `KsefClientError.statusCode` is always the HTTP status of the response. KSeF processing outcomes arrive inside a 200 response

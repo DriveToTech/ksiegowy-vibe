@@ -11,9 +11,13 @@ const { submitInvoiceToKsef, attachKsefSubmissionReferences, pollKsefSubmissionS
   pollKsefSubmissionStatus: vi.fn(),
 }));
 
-vi.mock('./ksef.service.js', async (importOriginal) => ({
+vi.mock('./invoice-ksef-submission.service.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   submitInvoiceToKsef,
+}));
+
+vi.mock('./ksef-submission-status.service.js', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   attachKsefSubmissionReferences,
   pollKsefSubmissionStatus,
 }));

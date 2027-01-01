@@ -7,9 +7,13 @@ import type { AuthConfig } from '../../lib/auth-config.js';
 
 const serviceFailure = vi.hoisted(() => ({ error: new Error('unset') }));
 
-vi.mock('../../services/ksef.service.js', async (importOriginal) => ({
+vi.mock('../../services/invoice-ksef-submission.service.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   submitInvoiceToKsef: vi.fn(async () => { throw serviceFailure.error; }),
+}));
+
+vi.mock('../../services/ksef-submission-status.service.js', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   attachKsefSubmissionReferences: vi.fn(async () => { throw serviceFailure.error; }),
   pollKsefSubmissionStatus: vi.fn(async () => { throw serviceFailure.error; }),
 }));

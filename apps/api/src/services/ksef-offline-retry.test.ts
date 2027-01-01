@@ -20,7 +20,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createSubmissionScenario, ISSUED_XML } from './integration/ksef-submission-scenario.js';
-import { retryOfflineQueue } from './ksef.service.js';
+import { retryOfflineQueue } from './ksef-offline-queue.service.js';
 
 describe('retryOfflineQueue()', () => {
   let storageDirectory: string;
