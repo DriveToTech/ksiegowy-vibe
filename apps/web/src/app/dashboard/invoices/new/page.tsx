@@ -8,6 +8,7 @@ import { emptyLine } from '../../../../lib/invoice-line-calculation';
 import { requireAuthSession } from '../../../../lib/auth';
 import { t } from '../../../../lib/translations';
 import InvoiceDraftForm from '../InvoiceDraftForm';
+import { fallbackUnlessContractViolation } from '../../../../lib/api-client';
 
 const backLinkClassName = 'hidden min-h-11 items-center text-[13px] text-muted transition hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:inline-flex';
 
@@ -47,13 +48,13 @@ export default async function NewInvoicePage() {
 
   const [contractors, serviceTemplates] = await Promise.all([
     getContractors(companyId, activeEnvironment),
-    getServiceTemplates(companyId).catch(() => []),
+    getServiceTemplates(companyId).catch(fallbackUnlessContractViolation([])),
   ]);
 
   // Load rates for all contractors so the form can pre-fill prices per contractor
   const allRates = await Promise.all(
     contractors.map((contractor) =>
-      getContractorServiceRates(companyId, contractor.id).catch(() => [] as ContractorServiceRate[]),
+      getContractorServiceRates(companyId, contractor.id).catch(fallbackUnlessContractViolation<ContractorServiceRate[]>([])),
     ),
   ).then((results) => results.flat());
 

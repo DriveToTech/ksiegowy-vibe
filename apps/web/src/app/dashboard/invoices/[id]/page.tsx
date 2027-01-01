@@ -12,6 +12,7 @@ import { requireAuthSession } from '../../../../lib/auth';
 import type { KsefEnvironment } from '../../../../lib/ksef-environment';
 import { t } from '../../../../lib/translations';
 import InvoiceActions from './InvoiceActions';
+import { fallbackUnlessContractViolation } from '../../../../lib/api-client';
 
 function buildClearanceSteps(invoice: {
   createdAt: string;
@@ -76,7 +77,7 @@ export default async function InvoiceDetailPage({
   const paymentMethodLabel = t.invoiceDetail.paymentMethods[invoice.paymentMethod] ?? invoice.paymentMethod;
   const correctionModeLabel = invoice.correctionMode ? t.invoiceDetail.correctionModes[invoice.correctionMode] ?? invoice.correctionMode : null;
 
-  const ksefSettings = await getCompanyKsefSettings(companyId).catch(() => null);
+  const ksefSettings = await getCompanyKsefSettings(companyId).catch(fallbackUnlessContractViolation(null));
   const ksefCredentialStatuses = ksefSettings?.credentials ?? undefined;
 
   const isPaid = parseFloat(invoice.paymentReceived) >= parseFloat(invoice.totalGross) && parseFloat(invoice.totalGross) > 0;

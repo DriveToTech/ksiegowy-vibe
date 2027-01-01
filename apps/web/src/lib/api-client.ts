@@ -83,6 +83,15 @@ export class ApiClientError extends Error {
   }
 }
 
+// The one fallback for a failed read: `.catch(fallbackUnlessContractViolation(null))`.
+// A contract violation is never replaced by a fallback; it reaches the error boundary.
+export function fallbackUnlessContractViolation<T>(fallback: T): (error: unknown) => T {
+  return (error) => {
+    if (error instanceof ApiClientError && error.code === RESPONSE_CONTRACT_VIOLATION) throw error;
+    return fallback;
+  };
+}
+
 // Hard response-contract check: a payload that no longer matches its shared DTO
 // fails loudly instead of leaking undefined fields into the UI. Only issue paths
 // and messages are reported, never the payload itself.
@@ -206,7 +215,8 @@ export async function clientFetch<T>(path: string, options?: RequestInit, schema
 
   if (!schema) return response.json() as Promise<T>;
 
-  return parseResponseContract(schema, await response.json(), path, response.status);
+  // A non-JSON body parses as null, so it is reported as a contract violation too.
+  return parseResponseContract(schema, await response.json().catch(() => null), path, response.status);
 }
 
 function getKsefEnvironmentHeaders(environment: KsefEnvironment): Record<string, string> {

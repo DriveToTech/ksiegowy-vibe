@@ -4,6 +4,7 @@ import { requireAuthSession } from '../../../lib/auth';
 import { Banner } from '../../../components/molecules/Banner';
 import { KsefSettingsForm } from '../../dashboard/settings/KsefSettingsForm';
 import { t } from '../../../lib/translations';
+import { fallbackUnlessContractViolation } from '../../../lib/api-client';
 
 export default async function OnboardingKsefPage() {
   const session = await requireAuthSession('/onboarding');
@@ -13,7 +14,7 @@ export default async function OnboardingKsefPage() {
     redirect('/onboarding/company');
   }
 
-  const settings = await getCompanyKsefSettings(companyId).catch(() => null);
+  const settings = await getCompanyKsefSettings(companyId).catch(fallbackUnlessContractViolation(null));
 
   if (!settings) {
     return <Banner tone="error">{t.onboarding.ksef.loadError}</Banner>;

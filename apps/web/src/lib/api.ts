@@ -4,7 +4,7 @@ import { companyKsefSettingsSchema, companySchema } from '@ksiegowy/types/compan
 import { contractorSchema, contractorWithTurnoverSchema } from '@ksiegowy/types/contractor';
 import { inviteSchema, memberSchema } from '@ksiegowy/types/member';
 import { contractorServiceRateSchema, serviceTemplateSchema } from '@ksiegowy/types/service-template';
-import { parseResponseContract } from './api-client';
+import { fallbackUnlessContractViolation, parseResponseContract } from './api-client';
 import { API_BASE, forwardedSessionHeaders } from './api-base';
 import type { KsefEnvironment } from './ksef-environment';
 import { KSEF_ENVIRONMENT_HEADER_NAME } from './ksef-environment';
@@ -121,7 +121,8 @@ async function apiFetch<T>(path: string, options?: RequestInit, schema?: ZodType
 
   if (!schema) return response.json() as Promise<T>;
 
-  return parseResponseContract(schema, await response.json(), path, response.status);
+  // A non-JSON body parses as null, so it is reported as a contract violation too.
+  return parseResponseContract(schema, await response.json().catch(() => null), path, response.status);
 }
 
 // ─── API helpers (Server Components) ────────────────────────────────────────
@@ -140,7 +141,7 @@ export async function getCompanyKsefSettings(companyId: string): Promise<Company
 
 export async function getActiveCompany(): Promise<{ companies: Company[]; activeCompanyId: string | null }> {
   const cookieStore = await cookies();
-  const companies = await getCompanies().catch(() => [] as Company[]);
+  const companies = await getCompanies().catch(fallbackUnlessContractViolation<Company[]>([]));
   const savedId = cookieStore.get('active_company')?.value;
   const activeCompanyId = companies.find((company) => company.id === savedId)?.id ?? companies[0]?.id ?? null;
 

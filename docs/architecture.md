@@ -456,7 +456,14 @@ Covered domains (issue #33):
 
 Detail, create and update of a contractor return no turnover, so `Contractor` and `ContractorWithTurnover` are separate schemas. Browser mutations, the registry lookup and the contractor summary are typed but not parsed. Request schemas provide types only: Fastify JSON schemas in the routes still validate input, and changing one means changing the other. `apps/api/src/routes/company-contracts.test.ts` sends real route responses through the shared schemas.
 
-Where a page already falls back on a failed lookup (for example an empty service catalogue), a contract violation takes the same fallback. The session loader, list and detail pages without a fallback reach the error boundary.
+A contract violation always reaches the error boundary. Pages that fall back on a failed lookup (an empty service catalogue, for example) use `.catch(fallbackUnlessContractViolation(fallback))` from `apps/web/src/lib/api-client.ts`: it keeps the fallback for other errors and rethrows the violation. A non-JSON 200 on a parsed read is a violation too.
+
+```mermaid
+flowchart TD
+    READ["parsed read"] -->|failed| KIND{"contract violation?"}
+    KIND -->|yes| BOUNDARY["error boundary"]
+    KIND -->|no| FALLBACK["page fallback"]
+```
 
 Roadmap: move the remaining `apps/web/src/lib/api-types.ts` interfaces (invoices, incoming invoices, dashboard, backup, household) into domain DTO files, and add the mock-API contract test (#34).
 

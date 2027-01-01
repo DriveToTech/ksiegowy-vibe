@@ -6,6 +6,7 @@ import { getActiveCompanyRole, requireAuthSession } from '../../../../../lib/aut
 import { t } from '../../../../../lib/translations';
 import { EditContractorForm } from './EditContractorForm';
 import { ContractorServiceRates } from '../../ContractorServiceRates';
+import { fallbackUnlessContractViolation } from '../../../../../lib/api-client';
 
 export default async function EditContractorPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -18,9 +19,9 @@ export default async function EditContractorPage({ params }: { params: Promise<{
   const canEdit = role === 'ADMIN' || role === 'ACCOUNTANT';
 
   const [contractor, templates, rates] = await Promise.all([
-    getContractor(companyId, id).catch(() => null),
-    getServiceTemplates(companyId).catch(() => []),
-    getContractorServiceRates(companyId, id).catch(() => []),
+    getContractor(companyId, id).catch(fallbackUnlessContractViolation(null)),
+    getServiceTemplates(companyId).catch(fallbackUnlessContractViolation([])),
+    getContractorServiceRates(companyId, id).catch(fallbackUnlessContractViolation([])),
   ]);
 
   if (!contractor) notFound();
