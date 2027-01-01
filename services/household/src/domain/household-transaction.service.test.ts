@@ -7,7 +7,10 @@ import {
   createTransfer,
   deleteTransaction,
   getMonthlyInOutSummary,
+  getVisibleTransaction,
+  HouseholdTransactionServiceError,
   listTransactions,
+  updateTransaction,
   recategorizeTransaction
 } from './household-transaction.service.js';
 
@@ -347,6 +350,91 @@ describe('deleteTransaction()', () => {
     } as unknown as PrismaClient;
 
     await expect(deleteTransaction(prisma, 'household-1', 'transaction-1', 'user-1')).rejects.toMatchObject({ code: 'TRANSACTION_IMMUTABLE' });
+  });
+});
+
+// ── updateTransaction() ───────────────────────────────────────────────────────
+
+describe('updateTransaction()', () => {
+  it('writes only the supplied fields', async () => {
+    const update = vi.fn(async () => ({ id: 'transaction-1' }));
+    const prisma = {
+      householdAccount: { findMany: vi.fn(async () => [{ id: 'account-1' }]) },
+      householdTransaction: { findFirst: vi.fn(async () => ({ id: 'transaction-1', goalMovementId: null })), update }
+    } as unknown as PrismaClient;
+
+    await updateTransaction(prisma, 'household-1', 'transaction-1', 'user-1', { payee: 'Shop', categoryId: null, tag: null, date: '2026-08-02' });
+
+    expect(update).toHaveBeenCalledWith({ where: { id: 'transaction-1' }, data: { payee: 'Shop', categoryId: null, tag: null, date: new Date('2026-08-02') } });
+  });
+
+  it.each([
+    [null, 'TRANSACTION_NOT_FOUND', 'Transaction not found'],
+    [{ goalMovementId: 'movement-1' }, 'TRANSACTION_IMMUTABLE', 'Goal movement ledger entries are immutable']
+  ])('rejects %o', async (transaction, code, message) => {
+    const prisma = {
+      householdAccount: { findMany: vi.fn(async () => [{ id: 'account-1' }]) },
+      householdTransaction: { findFirst: vi.fn(async () => transaction) }
+    } as unknown as PrismaClient;
+
+    const failure = await updateTransaction(prisma, 'household-1', 'transaction-1', 'user-1', {}).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(HouseholdTransactionServiceError);
+    expect(failure).toMatchObject({ code, message });
+  });
+});
+
+// ── getVisibleTransaction() ───────────────────────────────────────────────────
+
+describe('getVisibleTransaction()', () => {
+  it.each([['account-1', true], ['account-hidden', false]])('returns a transaction of %s only when visible', async (accountId, visible) => {
+    const prisma = {
+      householdAccount: { findMany: vi.fn(async () => [{ id: 'account-1' }]) },
+      householdTransaction: { findFirst: vi.fn(async () => ({ accountId })) }
+    } as unknown as PrismaClient;
+
+    await expect(getVisibleTransaction(prisma, 'household-1', 'user-1', 'transaction-1')).resolves.toEqual(visible ? { accountId } : null);
+  });
+});
+
+// ── search and transfer validation ────────────────────────────────────────────
+
+describe('listTransactions() filters', () => {
+  it('combines search, amount, date and direction filters', async () => {
+    const findMany = vi.fn(async () => []);
+    const prisma = {
+      householdAccount: { findMany: vi.fn(async () => [{ id: 'account-1' }]) },
+      householdTransaction: { findMany }
+    } as unknown as PrismaClient;
+
+    await listTransactions(prisma, 'household-1', 'user-1', { accountId: 'account-1', categoryId: 'category-1', tag: 'home', direction: 'out', dateFrom: '2026-08-01', dateTo: '2026-08-31', search: ' 12,5 ' });
+
+    expect(findMany).toHaveBeenLastCalledWith({
+      where: {
+        householdId: 'household-1', accountId: 'account-1', categoryId: 'category-1', tag: 'home', amount: { lt: '0' },
+        date: { gte: new Date('2026-08-01'), lte: new Date('2026-08-31') },
+        OR: [
+          { payee: { contains: '12,5', mode: 'insensitive' } }, { note: { contains: '12,5', mode: 'insensitive' } }, { bankDescription: { contains: '12,5', mode: 'insensitive' } },
+          { amount: '12.5' }, { amount: '-12.5' }
+        ]
+      },
+      select: { amount: true, transferGroupId: true }
+    });
+  });
+
+  it('returns an empty page for a hidden account filter', async () => {
+    const prisma = { householdAccount: { findMany: vi.fn(async () => [{ id: 'account-1' }]) } } as unknown as PrismaClient;
+
+    await expect(listTransactions(prisma, 'household-1', 'user-1', { accountId: 'account-hidden' })).resolves.toEqual({ data: [], total: 0, page: 1, limit: 50, moneyIn: '0.00', moneyOut: '0.00' });
+  });
+});
+
+describe('createTransfer() amount validation', () => {
+  it.each([['abc', 'amount must be a valid decimal amount'], ['0', 'amount must be greater than zero']])('rejects %s', async (amount, message) => {
+    const prisma = { householdAccount: { findMany: vi.fn(async () => [{ id: 'account-1' }, { id: 'account-2' }]) } } as unknown as PrismaClient;
+
+    await expect(createTransfer(prisma, { householdId: 'household-1', userId: 'user-1', fromAccountId: 'account-1', toAccountId: 'account-2', amount, date: '2026-08-01' }))
+      .rejects.toMatchObject({ code: 'VALIDATION_ERROR', message });
   });
 });
 
