@@ -255,7 +255,7 @@ const TEST_HOUSEHOLD_ACCOUNT_PRIVATE = {
 
 /**
  * @param {string} householdId
- * @returns {Array<{ id: string, householdId: string, name: string, parentCategoryId: null }>}
+ * @returns {Array<{ id: string, householdId: string, name: string, parentCategoryId: null, cashFlowTreatment: string, createdAt: string, updatedAt: string }>}
  */
 function seedHouseholdCategories(householdId) {
   return DEFAULT_HOUSEHOLD_CATEGORY_NAMES.map((name) => ({
@@ -263,6 +263,9 @@ function seedHouseholdCategories(householdId) {
     householdId,
     name,
     parentCategoryId: null,
+    cashFlowTreatment: 'STANDARD',
+    createdAt: '2024-01-01T00:00:00.000Z',
+    updatedAt: '2024-01-01T00:00:00.000Z',
   }));
 }
 
@@ -2550,6 +2553,7 @@ const server = http.createServer((req, res) => {
           householdId,
           goalId: goal.id,
           ruleType: body.ruleType,
+          automationIdentity: typeof body.automationIdentity === 'string' ? body.automationIdentity : `${goal.id}-series-${crypto.randomUUID()}`,
           fundingAccountId: fundingAccount.id,
           triggerAccountId: body.ruleType === 'FIXED_ON_DAY' ? null : triggerAccount.id,
           createdByUserId: access.member.userId,
@@ -2688,6 +2692,8 @@ const server = http.createServer((req, res) => {
           outstandingBalance: typeof body.outstandingBalance === 'string' ? body.outstandingBalance : null,
           interestRate: typeof body.interestRate === 'string' ? body.interestRate : null,
           termMonths: typeof body.termMonths === 'number' ? body.termMonths : null,
+          coverBreakdown: null,
+          isAutomatic: body.isAutomatic !== false,
           lastUsedAt: null,
           createdAt: now,
           updatedAt: now,

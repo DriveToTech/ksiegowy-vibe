@@ -1,10 +1,16 @@
 import type { FastifyPluginAsync, FastifyReply } from 'fastify';
+import type {
+  HouseholdReportExportQuery,
+  HouseholdReportQuery,
+  HouseholdReportSummary,
+  HouseholdTaxReturnReport,
+} from '@ksiegowy/types';
 import { generateHouseholdReportPdf, HouseholdReportPdfError } from '@ksiegowy/pdf-templates';
 import {
   getHouseholdReportSummary,
   getHouseholdTaxReturnReport,
   ReportServiceError,
-  type HouseholdReportSummary
+  type HouseholdReportSummary as HouseholdReportSummaryResult
 } from '@ksiegowy/household-service';
 import type { AccessTokenPayload } from '../../lib/auth-config.js';
 import { requireHouseholdMembership } from './household-membership-guard.js';
@@ -51,8 +57,6 @@ const taxReturnSchema = {
 } as const;
 
 interface HouseholdParams { householdId: string }
-interface DateRangeQuery { from: string; to: string }
-interface ExportQuery extends DateRangeQuery { format: 'csv' | 'pdf' }
 
 const mapReportError = (fastify: Parameters<FastifyPluginAsync>[0], error: unknown): never => {
   if (error instanceof HouseholdReportPdfError) {
@@ -85,7 +89,7 @@ const csvField = (value: string | null | undefined, userControlled = false): str
 };
 const csvRow = (values: Array<{ value: string | null | undefined; userControlled?: boolean }>): string => values.map((value) => csvField(value.value, value.userControlled)).join(',');
 
-const buildCsv = (report: HouseholdReportSummary): string => {
+const buildCsv = (report: HouseholdReportSummaryResult): string => {
   const lines = [csvRow([{ value: 'Section' }, { value: 'Name' }, { value: 'Value' }, { value: 'Value 2' }])];
   for (const category of report.cashFlow.categories) lines.push(csvRow([{ value: 'Cash flow category' }, { value: category.categoryName, userControlled: true }, { value: category.income }, { value: category.spending }]));
   for (const account of report.netWorth.accounts) lines.push(csvRow([{ value: 'Account' }, { value: account.name, userControlled: true }, { value: account.value }, { value: account.openingBalanceBoundary }]));
@@ -100,23 +104,23 @@ const setPrivateExportHeaders = (reply: FastifyReply, contentType: string, filen
 };
 
 export const reportsRoutes: FastifyPluginAsync = async (fastify): Promise<void> => {
-  fastify.get<{ Params: HouseholdParams; Querystring: DateRangeQuery }>('/households/:householdId/reports/summary', {
+  fastify.get<{ Params: HouseholdParams; Querystring: HouseholdReportQuery }>('/households/:householdId/reports/summary', {
     onRequest: [fastify.authenticate], schema: { params: householdParamsSchema, querystring: dateRangeQuerySchema, response: { 200: summarySchema } }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdReportSummary> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
     return runReportOperation(fastify, async () => getHouseholdReportSummary(fastify.householdDatabase, request.params.householdId, user.sub, request.query));
   });
 
-  fastify.get<{ Params: HouseholdParams; Querystring: DateRangeQuery }>('/households/:householdId/reports/tax-return', {
+  fastify.get<{ Params: HouseholdParams; Querystring: HouseholdReportQuery }>('/households/:householdId/reports/tax-return', {
     onRequest: [fastify.authenticate], schema: { params: householdParamsSchema, querystring: dateRangeQuerySchema, response: { 200: taxReturnSchema } }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdTaxReturnReport> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
     return runReportOperation(fastify, async () => getHouseholdTaxReturnReport(fastify.householdDatabase, request.params.householdId, user.sub, request.query));
   });
 
-  fastify.get<{ Params: HouseholdParams; Querystring: ExportQuery }>('/households/:householdId/reports/export', {
+  fastify.get<{ Params: HouseholdParams; Querystring: HouseholdReportExportQuery }>('/households/:householdId/reports/export', {
     onRequest: [fastify.authenticate], schema: { params: householdParamsSchema, querystring: exportQuerySchema }
   }, async (request, reply) => {
     const user = request.user as AccessTokenPayload;

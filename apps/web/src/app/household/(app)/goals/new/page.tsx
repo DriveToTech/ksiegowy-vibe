@@ -1,4 +1,5 @@
 import { getHouseholdAccounts } from '../../../../../lib/api';
+import { fallbackUnlessContractViolation } from '../../../../../lib/api-client';
 import { requireAuthSession } from '../../../../../lib/auth';
 import { t } from '../../../../../lib/translations';
 import { Button } from '../../../../../components/atoms/Button';
@@ -10,7 +11,7 @@ import { GoalForm } from '../../../../../components/organisms/GoalForm';
 export default async function NewHouseholdGoalPage() {
   const session = await requireAuthSession('/household/goals/new');
   const householdId = session.activeHouseholdId as string;
-  const accounts = await getHouseholdAccounts(householdId).catch(() => null);
+  const accounts = await getHouseholdAccounts(householdId).catch(fallbackUnlessContractViolation(null));
 
   if (!accounts) {
     return (

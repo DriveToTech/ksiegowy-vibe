@@ -1,4 +1,6 @@
 import { getHouseholdAccounts, getHouseholdGoal, getHouseholdGoalsOverview } from '../../../../../lib/api';
+import { fallbackUnlessContractViolation } from '../../../../../lib/api-client';
+import type { HouseholdAccount } from '../../../../../lib/api-types';
 import { requireAuthSession } from '../../../../../lib/auth';
 import { t } from '../../../../../lib/translations';
 import { ErrorState } from '../../../../../components/molecules/ErrorState';
@@ -11,8 +13,8 @@ export default async function HouseholdGoalDetailPage({ params }: { params: Prom
   const householdId = session.activeHouseholdId as string;
   const detail = await getHouseholdGoal(householdId, goalId);
   const [accounts, overview] = await Promise.all([
-    getHouseholdAccounts(householdId).catch(() => []),
-    getHouseholdGoalsOverview(householdId).catch(() => null),
+    getHouseholdAccounts(householdId).catch(fallbackUnlessContractViolation<HouseholdAccount[]>([])),
+    getHouseholdGoalsOverview(householdId).catch(fallbackUnlessContractViolation(null)),
   ]);
   const overviewItem = overview?.goals.find((item) => item.goal.id === goalId) ?? null;
   const account = accounts.find((item) => item.id === detail.goal.accountId) ?? null;

@@ -1,4 +1,12 @@
 import type { FastifyPluginAsync } from 'fastify';
+import type {
+  ConfirmStatementImportBody,
+  RecentStatementImportList,
+  RecentStatementImportQuery,
+  StatementImportReceipt,
+  StatementPreview,
+  StatementPreviewHeaders,
+} from '@ksiegowy/types';
 import {
   assertStatementSessionCapacity,
   confirmStatementFile,
@@ -91,7 +99,7 @@ export const statementImportsRoutes: FastifyPluginAsync = async (fastify): Promi
     onRequest: [fastify.authenticate],
     config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
     schema: { params: householdParamsSchema, response: { 200: statementPreviewResponseSchema } }
-  }, async (request) => statementOperation(async () => {
+  }, async (request): Promise<StatementPreview | StatementPreviewHeaders> => statementOperation(async () => {
     const { householdId } = request.params;
     const { sub: userId } = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, householdId);
@@ -152,7 +160,7 @@ export const statementImportsRoutes: FastifyPluginAsync = async (fastify): Promi
     });
   }));
 
-  fastify.get<{ Params: HouseholdParams; Querystring: { limit: number } }>('/households/:householdId/statement-imports', {
+  fastify.get<{ Params: HouseholdParams; Querystring: RecentStatementImportQuery }>('/households/:householdId/statement-imports', {
     onRequest: [fastify.authenticate],
     schema: {
       params: householdParamsSchema,
@@ -189,7 +197,7 @@ export const statementImportsRoutes: FastifyPluginAsync = async (fastify): Promi
         }
       }
     }
-  }, async (request) => {
+  }, async (request): Promise<RecentStatementImportList> => {
     const { householdId } = request.params;
     const { sub: userId } = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, householdId);
@@ -198,7 +206,7 @@ export const statementImportsRoutes: FastifyPluginAsync = async (fastify): Promi
 
   fastify.post<{
     Params: HouseholdParams;
-    Body: { importId: string; selection: number[]; assignments?: { index: number; categoryId: string | null }[] };
+    Body: ConfirmStatementImportBody;
   }>('/households/:householdId/statement-imports/confirm', {
     onRequest: [fastify.authenticate],
     config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
@@ -243,7 +251,7 @@ export const statementImportsRoutes: FastifyPluginAsync = async (fastify): Promi
         }
       }
     }
-  }, async (request) => statementOperation(async () => {
+  }, async (request): Promise<StatementImportReceipt> => statementOperation(async () => {
     const { householdId } = request.params;
     const { sub: userId } = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, householdId);

@@ -1,4 +1,5 @@
 import { getHouseholdInvestmentPortfolio } from '../../../../../../lib/api';
+import { fallbackUnlessContractViolation } from '../../../../../../lib/api-client';
 import { requireAuthSession } from '../../../../../../lib/auth';
 import { t } from '../../../../../../lib/phase3-translations';
 import { ErrorState } from '../../../../../../components/molecules/ErrorState';
@@ -9,7 +10,7 @@ export default async function EditHouseholdInvestmentPage({ params }: { params: 
   const { positionId } = await params;
   const session = await requireAuthSession(`/household/investing/${positionId}/edit`);
   const householdId = session.activeHouseholdId as string;
-  const portfolio = await getHouseholdInvestmentPortfolio(householdId).catch(() => null);
+  const portfolio = await getHouseholdInvestmentPortfolio(householdId).catch(fallbackUnlessContractViolation(null));
   const position = portfolio?.positions.find((item) => item.position.id === positionId)?.position;
 
   if (!position) {

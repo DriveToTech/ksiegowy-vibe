@@ -484,8 +484,15 @@ Covered domains (issue #33):
 | `contractor.ts` | contractor, list item with turnover, summary, request bodies | list and detail |
 | `service-template.ts` | service templates and contractor rates | both lists |
 | `member.ts` | members, invites, request bodies | members and pending invites |
+| `household.ts` | households and household members, create body | members |
+| `household-ledger.ts` | accounts, categories, categorization rules, transactions, transfers, envelopes, dashboard, request bodies | accounts, categories, transactions, envelopes, dashboard |
+| `household-commitment.ts` | commitments, upcoming commitments, amortization schedule, request bodies | list, detail and amortization schedule |
+| `household-goal.ts` | goals, overview, movements, automation rules, request bodies | every goal read |
+| `household-investment.ts` | portfolio, positions, journal, value history, contributions, request bodies | every investment read |
+| `household-report.ts` | report summary, tax evidence, report and export queries | both reports |
+| `household-statement-import.ts` | preview, receipt, recent imports, confirm body | recent imports |
 
-Detail, create and update of a contractor return no turnover, so `Contractor` and `ContractorWithTurnover` are separate schemas. Browser mutations, the registry lookup and the contractor summary are typed but not parsed. Request schemas provide types only: Fastify JSON schemas in the routes still validate input, and changing one means changing the other. `apps/api/src/routes/company-contracts.test.ts` sends real route responses through the shared schemas.
+Detail, create and update of a contractor return no turnover, so `Contractor` and `ContractorWithTurnover` are separate schemas. Browser mutations, the registry lookup and the contractor summary are typed but not parsed. DTO files cannot import each other, so the dashboard lives in `household-ledger.ts` next to the account and envelope schemas it reuses, and `householdGoalMovementResultSchema` takes the transaction schema as an argument. `commitment.coverBreakdown` is a free-form JSON column that no endpoint writes; an unreadable value is read as `null`. The deprecated preview row `issue` is left out of the DTO. Request schemas provide types only: Fastify JSON schemas in the routes still validate input, and changing one means changing the other. `apps/api/src/routes/company-contracts.test.ts` and `apps/api/src/routes/household/household-contracts.test.ts` send real route responses through the shared schemas.
 
 A contract violation always reaches the error boundary. Pages that fall back on a failed lookup (an empty service catalogue, for example) use `.catch(fallbackUnlessContractViolation(fallback))` from `apps/web/src/lib/api-client.ts`: it keeps the fallback for other errors and rethrows the violation. A non-JSON 200 on a parsed read is a violation too.
 
@@ -496,7 +503,7 @@ flowchart TD
     KIND -->|no| FALLBACK["page fallback"]
 ```
 
-Roadmap: move the remaining `apps/web/src/lib/api-types.ts` interfaces (invoices, incoming invoices, dashboard, backup, household) into domain DTO files, and add the mock-API contract test (#34).
+Roadmap: move the remaining `apps/web/src/lib/api-types.ts` interfaces (invoices, incoming invoices, dashboard, backup) into domain DTO files, and add the mock-API contract test (#34).
 
 ## Contextual advisor
 

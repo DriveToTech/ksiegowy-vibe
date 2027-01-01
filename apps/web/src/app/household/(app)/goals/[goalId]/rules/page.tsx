@@ -1,4 +1,6 @@
 import { getHouseholdAccounts, getHouseholdGoal, getHouseholdGoalAutomationRules } from '../../../../../../lib/api';
+import { fallbackUnlessContractViolation } from '../../../../../../lib/api-client';
+import type { HouseholdAccount } from '../../../../../../lib/api-types';
 import { requireAuthSession } from '../../../../../../lib/auth';
 import { t } from '../../../../../../lib/translations';
 import { Banner } from '../../../../../../components/molecules/Banner';
@@ -12,8 +14,8 @@ export default async function HouseholdGoalRulesPage({ params }: { params: Promi
   const householdId = session.activeHouseholdId as string;
   const detail = await getHouseholdGoal(householdId, goalId);
   const [accounts, rules] = await Promise.all([
-    getHouseholdAccounts(householdId).catch(() => []),
-    getHouseholdGoalAutomationRules(householdId, goalId).catch(() => null),
+    getHouseholdAccounts(householdId).catch(fallbackUnlessContractViolation<HouseholdAccount[]>([])),
+    getHouseholdGoalAutomationRules(householdId, goalId).catch(fallbackUnlessContractViolation(null)),
   ]);
 
   return (

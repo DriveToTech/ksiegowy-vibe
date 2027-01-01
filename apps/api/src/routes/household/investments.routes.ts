@@ -1,4 +1,18 @@
 import type { FastifyPluginAsync } from 'fastify';
+import type {
+  CreateHouseholdInvestmentPositionBody,
+  CreateHouseholdInvestmentTransactionBody,
+  HouseholdInvestmentContributions,
+  HouseholdInvestmentContributionsQuery,
+  HouseholdInvestmentPortfolio,
+  HouseholdInvestmentPortfolioPosition,
+  HouseholdInvestmentPosition,
+  HouseholdInvestmentTransaction,
+  HouseholdInvestmentTransactionResult,
+  HouseholdInvestmentValueHistory,
+  HouseholdInvestmentValueHistoryQuery,
+  UpdateHouseholdInvestmentPositionBody,
+} from '@ksiegowy/types';
 import {
   createInvestmentPosition,
   getInvestmentContributions,
@@ -79,24 +93,18 @@ const contributionsSchema = {
 interface HouseholdParams { householdId: string }
 interface PositionParams extends HouseholdParams { positionId: string }
 interface TransactionParams extends PositionParams { transactionId: string }
-interface DateRangeQuery { from?: string; to?: string }
-interface ContributionsQuery { year?: number; annualLimit?: string; annualLimitSource?: string; annualLimitConfirmation?: 'USER_CONFIRMED' }
-interface CreatePositionBody { wrapper: (typeof WRAPPERS)[number]; instrument: string; visibility?: (typeof VISIBILITIES)[number]; targetAllocationPercent?: string | null }
-interface UpdatePositionBody { wrapper?: (typeof WRAPPERS)[number]; instrument?: string; visibility?: (typeof VISIBILITIES)[number]; targetAllocationPercent?: string | null; archive?: boolean }
-interface CreateTransactionBody { type: (typeof TRANSACTION_TYPES)[number]; units?: string; amount: string; date: string; operationId: string }
-
-const serializePosition = (position: InvestmentPosition) => ({
+const serializePosition = (position: InvestmentPosition): HouseholdInvestmentPosition => ({
   id: position.id, householdId: position.householdId, ownerUserId: position.ownerUserId, wrapper: position.wrapper, visibility: position.visibility, instrument: position.instrument,
   units: position.units.toString(), costBasis: position.costBasis.toString(), currentValue: position.currentValue?.toString() ?? null, targetAllocationPercent: position.targetAllocationPercent?.toString() ?? null,
   lastValuedAt: position.lastValuedAt?.toISOString() ?? null, archivedAt: position.archivedAt?.toISOString() ?? null, createdAt: position.createdAt.toISOString(), updatedAt: position.updatedAt.toISOString()
 });
 
-const serializeTransaction = (transaction: InvestmentTransaction) => ({
+const serializeTransaction = (transaction: InvestmentTransaction): HouseholdInvestmentTransaction => ({
   id: transaction.id, householdId: transaction.householdId, positionId: transaction.positionId, type: transaction.type, units: transaction.units?.toString() ?? null, amount: transaction.amount.toString(), date: transaction.date.toISOString().slice(0, 10), operationId: transaction.operationId,
   voidedAt: transaction.voidedAt?.toISOString() ?? null, voidedByUserId: transaction.voidedByUserId, createdAt: transaction.createdAt.toISOString()
 });
 
-const serializePortfolioPosition = (item: InvestmentPortfolioPosition) => ({ position: serializePosition(item.position), currentAllocationPercent: item.currentAllocationPercent, driftPercent: item.driftPercent });
+const serializePortfolioPosition = (item: InvestmentPortfolioPosition): HouseholdInvestmentPortfolioPosition => ({ position: serializePosition(item.position), currentAllocationPercent: item.currentAllocationPercent, driftPercent: item.driftPercent });
 
 const mapInvestmentError = (fastify: Parameters<FastifyPluginAsync>[0], error: unknown): never => {
   if (!(error instanceof InvestmentServiceError)) throw error;
@@ -111,7 +119,7 @@ const runInvestmentOperation = async <Result>(fastify: Parameters<FastifyPluginA
 export const investmentsRoutes: FastifyPluginAsync = async (fastify): Promise<void> => {
   fastify.get<{ Params: HouseholdParams }>('/households/:householdId/investments', {
     onRequest: [fastify.authenticate], schema: { params: householdParamsSchema, response: { 200: portfolioSchema } }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdInvestmentPortfolio> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
     return runInvestmentOperation(fastify, async () => {
@@ -120,7 +128,7 @@ export const investmentsRoutes: FastifyPluginAsync = async (fastify): Promise<vo
     });
   });
 
-  fastify.post<{ Params: HouseholdParams; Body: CreatePositionBody }>('/households/:householdId/investments', {
+  fastify.post<{ Params: HouseholdParams; Body: CreateHouseholdInvestmentPositionBody }>('/households/:householdId/investments', {
     onRequest: [fastify.authenticate], schema: { params: householdParamsSchema, body: { type: 'object', additionalProperties: false, required: ['wrapper', 'instrument'], properties: { wrapper: { type: 'string', enum: WRAPPERS }, instrument: { type: 'string', minLength: 1, maxLength: 160 }, visibility: { type: 'string', enum: VISIBILITIES }, targetAllocationPercent: { type: ['string', 'null'] } } }, response: { 201: positionSchema } }
   }, async (request, reply) => {
     const user = request.user as AccessTokenPayload;
@@ -128,9 +136,9 @@ export const investmentsRoutes: FastifyPluginAsync = async (fastify): Promise<vo
     return runInvestmentOperation(fastify, async () => reply.code(201).send(serializePosition(await createInvestmentPosition(fastify.householdDatabase, { householdId: request.params.householdId, userId: user.sub, ...request.body }))));
   });
 
-  fastify.get<{ Params: HouseholdParams; Querystring: DateRangeQuery }>('/households/:householdId/investments/value-history', {
+  fastify.get<{ Params: HouseholdParams; Querystring: HouseholdInvestmentValueHistoryQuery }>('/households/:householdId/investments/value-history', {
     onRequest: [fastify.authenticate], schema: { params: householdParamsSchema, querystring: dateRangeQuerySchema, response: { 200: valueHistorySchema } }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdInvestmentValueHistory> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
     return runInvestmentOperation(fastify, async () => {
@@ -139,9 +147,9 @@ export const investmentsRoutes: FastifyPluginAsync = async (fastify): Promise<vo
     });
   });
 
-  fastify.get<{ Params: HouseholdParams; Querystring: ContributionsQuery }>('/households/:householdId/investments/contributions', {
+  fastify.get<{ Params: HouseholdParams; Querystring: HouseholdInvestmentContributionsQuery }>('/households/:householdId/investments/contributions', {
     onRequest: [fastify.authenticate], schema: { params: householdParamsSchema, querystring: { type: 'object', additionalProperties: false, properties: { year: { type: 'integer', minimum: 2000, maximum: 2100 }, annualLimit: { type: 'string' }, annualLimitSource: { type: 'string', minLength: 1, maxLength: 300 }, annualLimitConfirmation: { type: 'string', enum: ['USER_CONFIRMED'] } } }, response: { 200: contributionsSchema } }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdInvestmentContributions> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
     return runInvestmentOperation(fastify, async () => {
@@ -150,9 +158,9 @@ export const investmentsRoutes: FastifyPluginAsync = async (fastify): Promise<vo
     });
   });
 
-  fastify.patch<{ Params: PositionParams; Body: UpdatePositionBody }>('/households/:householdId/investments/:positionId', {
+  fastify.patch<{ Params: PositionParams; Body: UpdateHouseholdInvestmentPositionBody }>('/households/:householdId/investments/:positionId', {
     onRequest: [fastify.authenticate], schema: { params: positionParamsSchema, body: { type: 'object', additionalProperties: false, properties: { wrapper: { type: 'string', enum: WRAPPERS }, instrument: { type: 'string', minLength: 1, maxLength: 160 }, visibility: { type: 'string', enum: VISIBILITIES }, targetAllocationPercent: { type: ['string', 'null'] }, archive: { type: 'boolean' } } }, response: { 200: positionSchema } }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdInvestmentPosition> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
     return runInvestmentOperation(fastify, async () => serializePosition(await updateInvestmentPosition(fastify.householdDatabase, request.params.householdId, request.params.positionId, { userId: user.sub, ...request.body })));
@@ -160,13 +168,13 @@ export const investmentsRoutes: FastifyPluginAsync = async (fastify): Promise<vo
 
   fastify.get<{ Params: PositionParams }>('/households/:householdId/investments/:positionId/transactions', {
     onRequest: [fastify.authenticate], schema: { params: positionParamsSchema, response: { 200: { type: 'array', items: investmentTransactionSchema } } }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdInvestmentTransaction[]> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
     return runInvestmentOperation(fastify, async () => (await listInvestmentTransactions(fastify.householdDatabase, request.params.householdId, user.sub, request.params.positionId)).map(serializeTransaction));
   });
 
-  fastify.post<{ Params: PositionParams; Body: CreateTransactionBody }>('/households/:householdId/investments/:positionId/transactions', {
+  fastify.post<{ Params: PositionParams; Body: CreateHouseholdInvestmentTransactionBody }>('/households/:householdId/investments/:positionId/transactions', {
     onRequest: [fastify.authenticate], schema: { params: positionParamsSchema, body: { type: 'object', additionalProperties: false, required: ['type', 'amount', 'date', 'operationId'], properties: { type: { type: 'string', enum: TRANSACTION_TYPES }, units: { type: 'string' }, amount: { type: 'string', minLength: 1 }, date: { type: 'string', format: 'date' }, operationId: { type: 'string', minLength: 1, maxLength: 128 } } }, response: { 200: transactionResultSchema, 201: transactionResultSchema } }
   }, async (request, reply) => {
     const user = request.user as AccessTokenPayload;
@@ -179,7 +187,7 @@ export const investmentsRoutes: FastifyPluginAsync = async (fastify): Promise<vo
 
   fastify.post<{ Params: TransactionParams }>('/households/:householdId/investments/:positionId/transactions/:transactionId/void', {
     onRequest: [fastify.authenticate], schema: { params: transactionParamsSchema, response: { 200: transactionResultSchema } }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdInvestmentTransactionResult> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
     return runInvestmentOperation(fastify, async () => {

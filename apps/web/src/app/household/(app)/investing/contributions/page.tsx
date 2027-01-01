@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { getHouseholdInvestmentContributions, getHouseholdInvestmentPortfolio } from '../../../../../lib/api';
+import { fallbackUnlessContractViolation } from '../../../../../lib/api-client';
 import { requireAuthSession } from '../../../../../lib/auth';
 import { formatDate, formatMoney } from '../../../../../lib/format';
 import { t } from '../../../../../lib/phase3-translations';
@@ -24,7 +25,7 @@ export default async function HouseholdInvestmentContributionsPage({ searchParam
   const result = await Promise.all([
     getHouseholdInvestmentContributions(householdId, year === undefined ? undefined : { year }),
     getHouseholdInvestmentPortfolio(householdId),
-  ]).catch(() => null);
+  ]).catch(fallbackUnlessContractViolation(null));
   if (!result) return <ContributionsFrame><ErrorState message="Nie udało się wczytać historii wpłat." /></ContributionsFrame>;
 
   const [contributions, portfolio] = result;

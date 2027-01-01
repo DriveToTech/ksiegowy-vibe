@@ -1,4 +1,9 @@
 import type { FastifyPluginAsync } from 'fastify';
+import type {
+  CreateHouseholdAccountBody,
+  HouseholdAccount,
+  UpdateHouseholdAccountBody,
+} from '@ksiegowy/types';
 import { createAccount, getVisibleAccount, HouseholdAccountServiceError, listVisibleAccounts, updateAccount, type HouseholdAccountWithBalance } from '@ksiegowy/household-service';
 import type { AccessTokenPayload } from '../../lib/auth-config.js';
 import { requireHouseholdMembership } from './household-membership-guard.js';
@@ -84,26 +89,9 @@ interface AccountParams {
   accountId: string;
 }
 
-interface CreateAccountBody {
-  name: string;
-  type: (typeof ACCOUNT_TYPES)[number];
-  accountNumberMask?: string;
-  visibility?: (typeof ACCOUNT_VISIBILITIES)[number];
-  openingBalance?: string;
-  creditLimit?: string;
-  statementDay?: number;
-}
-
-interface UpdateAccountBody {
-  name?: string;
-  accountNumberMask?: string | null;
-  creditLimit?: string | null;
-  statementDay?: number | null;
-}
-
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-export const serializeAccount = (account: HouseholdAccountWithBalance) => ({
+export const serializeAccount = (account: HouseholdAccountWithBalance): HouseholdAccount => ({
   id: account.id,
   householdId: account.householdId,
   name: account.name,
@@ -141,7 +129,7 @@ export const accountsRoutes: FastifyPluginAsync = async (fastify): Promise<void>
       params: householdParamsSchema,
       response: { 200: { type: 'array', items: accountSchema } }
     }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdAccount[]> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
 
@@ -149,7 +137,7 @@ export const accountsRoutes: FastifyPluginAsync = async (fastify): Promise<void>
     return accounts.map(serializeAccount);
   });
 
-  fastify.post<{ Params: HouseholdParams; Body: CreateAccountBody }>('/households/:householdId/accounts', {
+  fastify.post<{ Params: HouseholdParams; Body: CreateHouseholdAccountBody }>('/households/:householdId/accounts', {
     onRequest: [fastify.authenticate],
     schema: {
       params: householdParamsSchema,
@@ -179,7 +167,7 @@ export const accountsRoutes: FastifyPluginAsync = async (fastify): Promise<void>
       params: accountParamsSchema,
       response: { 200: accountSchema }
     }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdAccount> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
 
@@ -191,14 +179,14 @@ export const accountsRoutes: FastifyPluginAsync = async (fastify): Promise<void>
     return serializeAccount(account);
   });
 
-  fastify.patch<{ Params: AccountParams; Body: UpdateAccountBody }>('/households/:householdId/accounts/:accountId', {
+  fastify.patch<{ Params: AccountParams; Body: UpdateHouseholdAccountBody }>('/households/:householdId/accounts/:accountId', {
     onRequest: [fastify.authenticate],
     schema: {
       params: accountParamsSchema,
       body: updateAccountBodySchema,
       response: { 200: accountSchema }
     }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdAccount> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
 
