@@ -2,6 +2,31 @@ import { cookies } from 'next/headers';
 import type { ZodType } from 'zod';
 import { companyKsefSettingsSchema, companySchema } from '@ksiegowy/types/company';
 import { contractorSchema, contractorWithTurnoverSchema } from '@ksiegowy/types/contractor';
+import { householdMemberSchema } from '@ksiegowy/types/household';
+import { commitmentAmortizationScheduleEntrySchema, commitmentSchema } from '@ksiegowy/types/household-commitment';
+import {
+  householdGoalAutomationRuleSchema,
+  householdGoalDetailSchema,
+  householdGoalMovementPageSchema,
+  householdGoalSchema,
+  householdGoalsOverviewSchema,
+} from '@ksiegowy/types/household-goal';
+import {
+  householdInvestmentContributionsSchema,
+  householdInvestmentPortfolioSchema,
+  householdInvestmentTransactionSchema,
+  householdInvestmentValueHistorySchema,
+} from '@ksiegowy/types/household-investment';
+import {
+  budgetEnvelopeSchema,
+  householdAccountSchema,
+  householdCategorySchema,
+  householdDashboardSchema,
+  householdTransactionListSchema,
+  householdTransactionSchema,
+} from '@ksiegowy/types/household-ledger';
+import { householdReportSummarySchema, householdTaxReturnReportSchema } from '@ksiegowy/types/household-report';
+import { recentStatementImportListSchema } from '@ksiegowy/types/household-statement-import';
 import { inviteSchema, memberSchema } from '@ksiegowy/types/member';
 import { contractorServiceRateSchema, serviceTemplateSchema } from '@ksiegowy/types/service-template';
 import { fallbackUnlessContractViolation, parseResponseContract } from './api-client';
@@ -13,6 +38,7 @@ import { householdInvestmentErrorMessage, householdReportErrorMessage } from './
 import type {
   BudgetEnvelope,
   Commitment,
+  CommitmentAmortizationScheduleEntry,
   Company,
   CompanyKsefSettings,
   CompanyBackupStatusReadModel,
@@ -28,7 +54,7 @@ import type {
   HouseholdGoal,
   HouseholdGoalAutomationRule,
   HouseholdGoalDetail,
-  HouseholdGoalMovement,
+  HouseholdGoalMovementPage,
   HouseholdGoalsOverview,
   HouseholdInvestmentContributions,
   HouseholdInvestmentPortfolio,
@@ -37,6 +63,7 @@ import type {
   HouseholdReportSummary,
   HouseholdTaxReturnReport,
   HouseholdTransaction,
+  HouseholdTransactionList,
   IncomingInvoiceDetail,
   IncomingInvoiceSummary,
   Invite,
@@ -49,6 +76,7 @@ import type {
 
 export type {
   AuthUser,
+  CommitmentAmortizationScheduleEntry,
   Company,
   CompanyKsefEnvironment,
   CompanyKsefSettings,
@@ -253,81 +281,73 @@ export async function getContractorServiceRates(companyId: string, contractorId:
 // missing endpoint fails at request time, not at build time.
 
 export async function getHouseholdAccounts(householdId: string): Promise<HouseholdAccount[]> {
-  return apiFetch<HouseholdAccount[]>(`/households/${householdId}/accounts`);
+  return apiFetch(`/households/${householdId}/accounts`, undefined, householdAccountSchema.array());
 }
 
 export async function getHouseholdDashboard(householdId: string): Promise<HouseholdDashboard> {
-  return apiFetch<HouseholdDashboard>(`/households/${householdId}/dashboard`);
+  return apiFetch(`/households/${householdId}/dashboard`, undefined, householdDashboardSchema);
 }
 
 export async function getHouseholdTransactions(
   householdId: string,
   params?: Record<string, string>,
-): Promise<{ data: HouseholdTransaction[]; total: number; page: number; limit: number; moneyIn: string; moneyOut: string }> {
+): Promise<HouseholdTransactionList> {
   const qs = params ? '?' + new URLSearchParams(params).toString() : '';
-  return apiFetch(`/households/${householdId}/transactions${qs}`);
+  return apiFetch(`/households/${householdId}/transactions${qs}`, undefined, householdTransactionListSchema);
 }
 
 export async function getHouseholdStatementImports(householdId: string, limit: number): Promise<RecentStatementImport[]> {
-  const response = await apiFetch<{ data: RecentStatementImport[] }>(`/households/${householdId}/statement-imports?limit=${limit}`);
+  const response = await apiFetch(`/households/${householdId}/statement-imports?limit=${limit}`, undefined, recentStatementImportListSchema);
   return response.data;
 }
 
 export async function getHouseholdTransaction(householdId: string, transactionId: string): Promise<HouseholdTransaction> {
-  return apiFetch<HouseholdTransaction>(`/households/${householdId}/transactions/${transactionId}`);
+  return apiFetch(`/households/${householdId}/transactions/${transactionId}`, undefined, householdTransactionSchema);
 }
 
 export async function getHouseholdCategories(householdId: string): Promise<HouseholdCategory[]> {
-  return apiFetch<HouseholdCategory[]>(`/households/${householdId}/categories`);
+  return apiFetch(`/households/${householdId}/categories`, undefined, householdCategorySchema.array());
 }
 
 export async function getHouseholdEnvelopes(householdId: string): Promise<BudgetEnvelope[]> {
-  return apiFetch<BudgetEnvelope[]>(`/households/${householdId}/envelopes`);
+  return apiFetch(`/households/${householdId}/envelopes`, undefined, budgetEnvelopeSchema.array());
 }
 
 export async function getHouseholdCommitments(householdId: string): Promise<Commitment[]> {
-  return apiFetch<Commitment[]>(`/households/${householdId}/commitments`);
+  return apiFetch(`/households/${householdId}/commitments`, undefined, commitmentSchema.array());
 }
 
 export async function getHouseholdCommitment(householdId: string, commitmentId: string): Promise<Commitment> {
-  return apiFetch<Commitment>(`/households/${householdId}/commitments/${commitmentId}`);
+  return apiFetch(`/households/${householdId}/commitments/${commitmentId}`, undefined, commitmentSchema);
 }
 
 export async function getHouseholdGoalsOverview(householdId: string, asOfDate?: string): Promise<HouseholdGoalsOverview> {
   const query = asOfDate ? `?${new URLSearchParams({ asOfDate }).toString()}` : '';
-  return apiFetch<HouseholdGoalsOverview>(`/households/${householdId}/goals/overview${query}`);
+  return apiFetch(`/households/${householdId}/goals/overview${query}`, undefined, householdGoalsOverviewSchema);
 }
 
 export async function getHouseholdGoals(householdId: string): Promise<HouseholdGoal[]> {
-  return apiFetch<HouseholdGoal[]>(`/households/${householdId}/goals`);
+  return apiFetch(`/households/${householdId}/goals`, undefined, householdGoalSchema.array());
 }
 
 export async function getHouseholdGoal(householdId: string, goalId: string): Promise<HouseholdGoalDetail> {
-  return apiFetch<HouseholdGoalDetail>(`/households/${householdId}/goals/${goalId}`);
+  return apiFetch(`/households/${householdId}/goals/${goalId}`, undefined, householdGoalDetailSchema);
 }
 
 export async function getHouseholdGoalMovements(
   householdId: string,
   goalId: string,
   params?: { cursor?: string; limit?: number },
-): Promise<{ data: HouseholdGoalMovement[]; nextCursor: string | null }> {
+): Promise<HouseholdGoalMovementPage> {
   const query = params ? `?${new URLSearchParams({
     ...(params.cursor ? { cursor: params.cursor } : {}),
     ...(params.limit !== undefined ? { limit: String(params.limit) } : {}),
   }).toString()}` : '';
-  return apiFetch(`/households/${householdId}/goals/${goalId}/movements${query}`);
+  return apiFetch(`/households/${householdId}/goals/${goalId}/movements${query}`, undefined, householdGoalMovementPageSchema);
 }
 
 export async function getHouseholdGoalAutomationRules(householdId: string, goalId: string): Promise<HouseholdGoalAutomationRule[]> {
-  return apiFetch<HouseholdGoalAutomationRule[]>(`/households/${householdId}/goals/${goalId}/automation-rules`);
-}
-
-export interface CommitmentAmortizationScheduleEntry {
-  month: number;
-  payment: string;
-  principalPortion: string;
-  interestPortion: string;
-  remainingBalance: string;
+  return apiFetch(`/households/${householdId}/goals/${goalId}/automation-rules`, undefined, householdGoalAutomationRuleSchema.array());
 }
 
 /** Loan-only. Only ever call this for a fully-specified LOAN commitment. */
@@ -335,15 +355,15 @@ export async function getHouseholdCommitmentAmortizationSchedule(
   householdId: string,
   commitmentId: string,
 ): Promise<CommitmentAmortizationScheduleEntry[]> {
-  return apiFetch<CommitmentAmortizationScheduleEntry[]>(`/households/${householdId}/commitments/${commitmentId}/amortization-schedule`);
+  return apiFetch(`/households/${householdId}/commitments/${commitmentId}/amortization-schedule`, undefined, commitmentAmortizationScheduleEntrySchema.array());
 }
 
 export async function getHouseholdMembers(householdId: string): Promise<HouseholdMember[]> {
-  return apiFetch<HouseholdMember[]>(`/households/${householdId}/members`);
+  return apiFetch(`/households/${householdId}/members`, undefined, householdMemberSchema.array());
 }
 
 export async function getHouseholdInvestmentPortfolio(householdId: string): Promise<HouseholdInvestmentPortfolio> {
-  return apiFetch<HouseholdInvestmentPortfolio>(`/households/${householdId}/investments`);
+  return apiFetch(`/households/${householdId}/investments`, undefined, householdInvestmentPortfolioSchema);
 }
 
 export async function getHouseholdInvestmentValueHistory(
@@ -353,7 +373,7 @@ export async function getHouseholdInvestmentValueHistory(
   const query = params && (params.from || params.to)
     ? `?${new URLSearchParams({ ...(params.from ? { from: params.from } : {}), ...(params.to ? { to: params.to } : {}) }).toString()}`
     : '';
-  return apiFetch<HouseholdInvestmentValueHistory>(`/households/${householdId}/investments/value-history${query}`);
+  return apiFetch(`/households/${householdId}/investments/value-history${query}`, undefined, householdInvestmentValueHistorySchema);
 }
 
 export async function getHouseholdInvestmentContributions(
@@ -368,19 +388,19 @@ export async function getHouseholdInvestmentContributions(
       ...(params.annualLimitConfirmation ? { annualLimitConfirmation: params.annualLimitConfirmation } : {}),
     }).toString()}`
     : '';
-  return apiFetch<HouseholdInvestmentContributions>(`/households/${householdId}/investments/contributions${query}`);
+  return apiFetch(`/households/${householdId}/investments/contributions${query}`, undefined, householdInvestmentContributionsSchema);
 }
 
 export async function getHouseholdInvestmentTransactions(householdId: string, positionId: string): Promise<HouseholdInvestmentTransaction[]> {
-  return apiFetch<HouseholdInvestmentTransaction[]>(`/households/${householdId}/investments/${positionId}/transactions`);
+  return apiFetch(`/households/${householdId}/investments/${positionId}/transactions`, undefined, householdInvestmentTransactionSchema.array());
 }
 
 export async function getHouseholdReportSummary(householdId: string, from: string, to: string): Promise<HouseholdReportSummary> {
   const query = new URLSearchParams({ from, to }).toString();
-  return apiFetch<HouseholdReportSummary>(`/households/${householdId}/reports/summary?${query}`);
+  return apiFetch(`/households/${householdId}/reports/summary?${query}`, undefined, householdReportSummarySchema);
 }
 
 export async function getHouseholdTaxReturnReport(householdId: string, from: string, to: string): Promise<HouseholdTaxReturnReport> {
   const query = new URLSearchParams({ from, to }).toString();
-  return apiFetch<HouseholdTaxReturnReport>(`/households/${householdId}/reports/tax-return?${query}`);
+  return apiFetch(`/households/${householdId}/reports/tax-return?${query}`, undefined, householdTaxReturnReportSchema);
 }

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { HouseholdAccount } from '../../../../lib/api-types';
 import { getHouseholdAccounts, getHouseholdGoalsOverview } from '../../../../lib/api';
+import { fallbackUnlessContractViolation } from '../../../../lib/api-client';
 import { requireAuthSession } from '../../../../lib/auth';
 import { formatDate, formatMoney, todayAsCalendarDate } from '../../../../lib/format';
 import { getHouseholdGoalForecast } from '../../../../lib/household-goal-forecast';
@@ -19,7 +20,7 @@ export default async function HouseholdGoalsPage() {
   const result = await Promise.all([
     getHouseholdGoalsOverview(householdId),
     getHouseholdAccounts(householdId),
-  ]).catch(() => null);
+  ]).catch(fallbackUnlessContractViolation(null));
 
   if (!result) {
     return (

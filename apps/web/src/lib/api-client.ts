@@ -1,6 +1,8 @@
 import type { ZodType } from 'zod';
 import type { UpdateCompanyBody } from '@ksiegowy/types/company';
 import type { CreateContractorBody, UpdateContractorBody } from '@ksiegowy/types/contractor';
+import type { CreateHouseholdBody, Household } from '@ksiegowy/types/household';
+import type { CreateHouseholdAccountBody } from '@ksiegowy/types/household-ledger';
 import type { CreatedInvite, CreateInviteBody } from '@ksiegowy/types/member';
 import type {
   CreateContractorServiceRateBody,
@@ -46,10 +48,8 @@ import type {
   CreateHouseholdInvestmentTransactionBody,
   UpdateHouseholdInvestmentPositionBody,
   HouseholdAccount,
-  HouseholdAccountType,
-  HouseholdAccountVisibility,
-  HouseholdSummary,
   HouseholdTransaction,
+  HouseholdTransfer,
   InvoiceDetail,
   KsefIncomingSyncResult,
   KsefSubmitResponse,
@@ -554,8 +554,8 @@ export async function getContractorSummary(
 // Routes live under apps/api/src/routes/household/* — see lib/api.ts for the
 // matching note on the read-side helpers.
 
-export async function createHousehold(body: { name: string }): Promise<HouseholdSummary> {
-  return clientFetch<HouseholdSummary>('/households', {
+export async function createHousehold(body: CreateHouseholdBody): Promise<Household> {
+  return clientFetch<Household>('/households', {
     method: 'POST',
     body: JSON.stringify(body),
   });
@@ -563,15 +563,7 @@ export async function createHousehold(body: { name: string }): Promise<Household
 
 export async function createHouseholdAccount(
   householdId: string,
-  body: {
-    name: string;
-    type: HouseholdAccountType;
-    visibility: HouseholdAccountVisibility;
-    accountNumberMask?: string;
-    openingBalance?: string;
-    creditLimit?: string;
-    statementDay?: number;
-  },
+  body: CreateHouseholdAccountBody,
 ): Promise<HouseholdAccount> {
   return clientFetch<HouseholdAccount>(`/households/${householdId}/accounts`, {
     method: 'POST',
@@ -634,8 +626,8 @@ export async function deleteHouseholdTransaction(householdId: string, transactio
 export async function createHouseholdTransfer(
   householdId: string,
   body: CreateHouseholdTransferBody,
-): Promise<[HouseholdTransaction, HouseholdTransaction]> {
-  return clientFetch<[HouseholdTransaction, HouseholdTransaction]>(`/households/${householdId}/transfers`, {
+): Promise<HouseholdTransfer> {
+  return clientFetch<HouseholdTransfer>(`/households/${householdId}/transfers`, {
     method: 'POST',
     body: JSON.stringify(body),
   });

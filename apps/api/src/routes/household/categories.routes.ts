@@ -1,4 +1,11 @@
 import type { FastifyPluginAsync } from 'fastify';
+import type {
+  CreateHouseholdCategorizationRuleBody,
+  CreateHouseholdCategoryBody,
+  HouseholdCategorizationRule,
+  HouseholdCategory,
+  UpdateHouseholdCategoryBody,
+} from '@ksiegowy/types';
 import {
   createCategory,
   deleteCategory,
@@ -7,7 +14,9 @@ import {
   createRule,
   deleteRule,
   listRules,
-  HouseholdCategoryServiceError
+  HouseholdCategoryServiceError,
+  type CategorizationRule,
+  type HouseholdCategory as HouseholdCategoryRecord
 } from '@ksiegowy/household-service';
 import { requireHouseholdMembership } from './household-membership-guard.js';
 
@@ -104,13 +113,10 @@ const createRuleBodySchema = {
 interface HouseholdParams { householdId: string }
 interface CategoryParams { householdId: string; categoryId: string }
 interface RuleParams { householdId: string; ruleId: string }
-interface CreateCategoryBody { name: string; parentCategoryId?: string; cashFlowTreatment?: 'STANDARD' | 'TRANSFER' }
-interface UpdateCategoryBody { name?: string; parentCategoryId?: string | null; cashFlowTreatment?: 'STANDARD' | 'TRANSFER' }
-interface CreateRuleBody { matchType: 'EXACT' | 'SUBSTRING'; payeePattern: string; categoryId: string }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-const serializeCategory = (category: { id: string; householdId: string; name: string; parentCategoryId: string | null; cashFlowTreatment: string; createdAt: Date; updatedAt: Date }) => ({
+const serializeCategory = (category: HouseholdCategoryRecord): HouseholdCategory => ({
   id: category.id,
   householdId: category.householdId,
   name: category.name,
@@ -120,7 +126,7 @@ const serializeCategory = (category: { id: string; householdId: string; name: st
   updatedAt: category.updatedAt.toISOString()
 });
 
-const serializeRule = (rule: { id: string; householdId: string; matchType: string; payeePattern: string; categoryId: string; createdAt: Date; updatedAt: Date }) => ({
+const serializeRule = (rule: CategorizationRule): HouseholdCategorizationRule => ({
   id: rule.id,
   householdId: rule.householdId,
   matchType: rule.matchType,
@@ -144,13 +150,13 @@ export const categoriesRoutes: FastifyPluginAsync = async (fastify): Promise<voi
   fastify.get<{ Params: HouseholdParams }>('/households/:householdId/categories', {
     onRequest: [fastify.authenticate],
     schema: { params: householdParamsSchema, response: { 200: { type: 'array', items: categorySchema } } }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdCategory[]> => {
     await requireHouseholdMembership(fastify, request, request.params.householdId);
     const categories = await listCategories(fastify.householdDatabase, request.params.householdId);
     return categories.map(serializeCategory);
   });
 
-  fastify.post<{ Params: HouseholdParams; Body: CreateCategoryBody }>('/households/:householdId/categories', {
+  fastify.post<{ Params: HouseholdParams; Body: CreateHouseholdCategoryBody }>('/households/:householdId/categories', {
     onRequest: [fastify.authenticate],
     schema: { params: householdParamsSchema, body: createCategoryBodySchema, response: { 201: categorySchema } }
   }, async (request, reply) => {
@@ -159,10 +165,10 @@ export const categoriesRoutes: FastifyPluginAsync = async (fastify): Promise<voi
     return reply.code(201).send(serializeCategory(category));
   });
 
-  fastify.patch<{ Params: CategoryParams; Body: UpdateCategoryBody }>('/households/:householdId/categories/:categoryId', {
+  fastify.patch<{ Params: CategoryParams; Body: UpdateHouseholdCategoryBody }>('/households/:householdId/categories/:categoryId', {
     onRequest: [fastify.authenticate],
     schema: { params: categoryParamsSchema, body: updateCategoryBodySchema, response: { 200: categorySchema } }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdCategory> => {
     await requireHouseholdMembership(fastify, request, request.params.householdId);
     const category = await runCategoryOperation(fastify, () => updateCategory(fastify.householdDatabase, request.params.householdId, request.params.categoryId, request.body));
     return serializeCategory(category);
@@ -182,7 +188,7 @@ export const categoriesRoutes: FastifyPluginAsync = async (fastify): Promise<voi
   fastify.get<{ Params: HouseholdParams }>('/households/:householdId/categorization-rules', {
     onRequest: [fastify.authenticate],
     schema: { params: householdParamsSchema, response: { 200: { type: 'array', items: ruleSchema } } }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdCategorizationRule[]> => {
     await requireHouseholdMembership(fastify, request, request.params.householdId);
     const rules = await listRules(fastify.householdDatabase, request.params.householdId);
     return rules.map(serializeRule);
@@ -193,7 +199,7 @@ export const categoriesRoutes: FastifyPluginAsync = async (fastify): Promise<voi
    * recategorize call (see transactions.routes.ts's recategorize endpoint,
    * which calls the package's own opt-in flow instead of this endpoint).
    */
-  fastify.post<{ Params: HouseholdParams; Body: CreateRuleBody }>('/households/:householdId/categorization-rules', {
+  fastify.post<{ Params: HouseholdParams; Body: CreateHouseholdCategorizationRuleBody }>('/households/:householdId/categorization-rules', {
     onRequest: [fastify.authenticate],
     schema: { params: householdParamsSchema, body: createRuleBodySchema, response: { 201: ruleSchema } }
   }, async (request, reply) => {

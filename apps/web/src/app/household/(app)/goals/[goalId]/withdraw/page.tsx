@@ -1,4 +1,5 @@
 import { getHouseholdAccounts, getHouseholdGoal } from '../../../../../../lib/api';
+import { fallbackUnlessContractViolation } from '../../../../../../lib/api-client';
 import { getHouseholdGoalActionAvailability } from '../../../../../../lib/household-goal-availability';
 import { requireAuthSession } from '../../../../../../lib/auth';
 import { t } from '../../../../../../lib/translations';
@@ -13,7 +14,7 @@ export default async function WithdrawFromHouseholdGoalPage({ params }: { params
   const result = await Promise.all([
     getHouseholdGoal(householdId, goalId),
     getHouseholdAccounts(householdId),
-  ]).catch(() => null);
+  ]).catch(fallbackUnlessContractViolation(null));
 
   if (!result) {
     return (

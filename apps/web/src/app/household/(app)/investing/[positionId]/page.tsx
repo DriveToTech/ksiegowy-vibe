@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { getHouseholdInvestmentPortfolio, getHouseholdInvestmentTransactions } from '../../../../../lib/api';
+import { fallbackUnlessContractViolation } from '../../../../../lib/api-client';
 import { requireAuthSession } from '../../../../../lib/auth';
 import { formatDate, formatMoney } from '../../../../../lib/format';
 import { t } from '../../../../../lib/phase3-translations';
@@ -17,7 +18,7 @@ export default async function HouseholdInvestmentDetailPage({ params }: { params
   const result = await Promise.all([
     getHouseholdInvestmentPortfolio(householdId),
     getHouseholdInvestmentTransactions(householdId, positionId),
-  ]).catch(() => null);
+  ]).catch(fallbackUnlessContractViolation(null));
 
   const positionItem = result?.[0].positions.find((item) => item.position.id === positionId);
   if (!result || !positionItem) {

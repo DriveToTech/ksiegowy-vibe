@@ -1,4 +1,5 @@
 import { getHouseholdAccounts, getHouseholdCategories, getHouseholdStatementImports } from '../../../../../lib/api';
+import { fallbackUnlessContractViolation } from '../../../../../lib/api-client';
 import { requireAuthSession } from '../../../../../lib/auth';
 import { t } from '../../../../../lib/translations';
 import { Button } from '../../../../../components/atoms/Button';
@@ -16,7 +17,7 @@ export default async function ImportStatementPage() {
   const [accounts, categories, recentImports] = await Promise.all([
     getHouseholdAccounts(householdId),
     getHouseholdCategories(householdId),
-    getHouseholdStatementImports(householdId, 5).catch(() => null),
+    getHouseholdStatementImports(householdId, 5).catch(fallbackUnlessContractViolation(null)),
   ]);
 
   return (

@@ -1,4 +1,8 @@
 import type { FastifyPluginAsync } from 'fastify';
+import type {
+  HouseholdDashboard,
+  HouseholdMonthQuery,
+} from '@ksiegowy/types';
 import {
   calculateMoneySummary,
   calculateSafeToSpend,
@@ -53,7 +57,6 @@ const monthlyInOutEntrySchema = {
 // ── Types ────────────────────────────────────────────────────────────────────
 
 interface HouseholdParams { householdId: string }
-interface MonthQuery { month?: string }
 
 // ── Plugin ───────────────────────────────────────────────────────────────────
 
@@ -67,7 +70,7 @@ interface MonthQuery { month?: string }
  * response reusing the same serializers as the accounts/envelopes endpoints.
  */
 export const dashboardRoutes: FastifyPluginAsync = async (fastify): Promise<void> => {
-  fastify.get<{ Params: HouseholdParams; Querystring: MonthQuery }>('/households/:householdId/dashboard', {
+  fastify.get<{ Params: HouseholdParams; Querystring: HouseholdMonthQuery }>('/households/:householdId/dashboard', {
     onRequest: [fastify.authenticate],
     schema: {
       params: householdParamsSchema,
@@ -96,7 +99,7 @@ export const dashboardRoutes: FastifyPluginAsync = async (fastify): Promise<void
         }
       }
     }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdDashboard> => {
     const user = request.user as AccessTokenPayload;
     const { householdId } = request.params;
     await requireHouseholdMembership(fastify, request, householdId);

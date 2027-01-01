@@ -1,4 +1,13 @@
 import type { FastifyPluginAsync } from 'fastify';
+import type {
+  Commitment as CommitmentResponse,
+  CommitmentAmortizationScheduleEntry,
+  CommitmentListQuery,
+  CreateCommitmentBody,
+  UpcomingCommitment,
+  UpcomingCommitmentQuery,
+  UpdateCommitmentBody,
+} from '@ksiegowy/types';
 import {
   calculateAmortizationSchedule,
   createCommitment,
@@ -134,41 +143,12 @@ const amortizationScheduleResponseSchema = {
 
 interface HouseholdParams { householdId: string }
 interface CommitmentParams { householdId: string; commitmentId: string }
-interface ListCommitmentsQuery { status?: (typeof COMMITMENT_STATUSES)[number] }
-interface UpcomingQuery { withinDays?: number }
-
-interface CreateCommitmentBody {
-  accountId: string;
-  type: (typeof COMMITMENT_TYPES)[number];
-  name: string;
-  amount: string;
-  billingFrequency: (typeof BILLING_FREQUENCIES)[number];
-  nextDueDate: string;
-  provider?: string;
-  policyNumber?: string;
-  insuredObject?: string;
-  sumInsured?: string;
-  principal?: string;
-  outstandingBalance?: string;
-  interestRate?: string;
-  termMonths?: number;
-  isAutomatic?: boolean;
-}
-
-interface UpdateCommitmentBody {
-  name?: string;
-  amount?: string;
-  billingFrequency?: (typeof BILLING_FREQUENCIES)[number];
-  nextDueDate?: string;
-  status?: (typeof COMMITMENT_STATUSES)[number];
-  outstandingBalance?: string;
-  lastUsedAt?: string;
-  isAutomatic?: boolean;
-}
-
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-const serializeCommitment = (commitment: Commitment) => ({
+// coverBreakdown is passed through from the JSON column; the shared schema reads it leniently.
+type SerializedCommitment = Omit<CommitmentResponse, 'coverBreakdown'> & { coverBreakdown: Commitment['coverBreakdown'] };
+
+const serializeCommitment = (commitment: Commitment): SerializedCommitment => ({
   id: commitment.id,
   householdId: commitment.householdId,
   accountId: commitment.accountId,
@@ -196,24 +176,24 @@ const serializeCommitment = (commitment: Commitment) => ({
 // ── Plugin ───────────────────────────────────────────────────────────────────
 
 export const commitmentsRoutes: FastifyPluginAsync = async (fastify): Promise<void> => {
-  fastify.get<{ Params: HouseholdParams; Querystring: ListCommitmentsQuery }>('/households/:householdId/commitments', {
+  fastify.get<{ Params: HouseholdParams; Querystring: CommitmentListQuery }>('/households/:householdId/commitments', {
     onRequest: [fastify.authenticate],
     schema: { params: householdParamsSchema, querystring: listCommitmentsQuerySchema, response: { 200: { type: 'array', items: commitmentSchema } } }
-  }, async (request) => {
+  }, async (request): Promise<SerializedCommitment[]> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
     const commitments = await listCommitments(fastify.householdDatabase, request.params.householdId, user.sub, request.query.status);
     return commitments.map(serializeCommitment);
   });
 
-  fastify.get<{ Params: HouseholdParams; Querystring: UpcomingQuery }>('/households/:householdId/commitments/upcoming', {
+  fastify.get<{ Params: HouseholdParams; Querystring: UpcomingCommitmentQuery }>('/households/:householdId/commitments/upcoming', {
     onRequest: [fastify.authenticate],
     schema: {
       params: householdParamsSchema,
       querystring: upcomingQuerySchema,
       response: { 200: { type: 'array', items: { ...commitmentSchema, properties: { ...commitmentSchema.properties, daysUntilDue: { type: 'number' } }, required: [...commitmentSchema.required, 'daysUntilDue'] } } }
     }
-  }, async (request) => {
+  }, async (request): Promise<(SerializedCommitment & Pick<UpcomingCommitment, 'daysUntilDue'>)[]> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
     const commitments = await listUpcomingCommitments(fastify.householdDatabase, request.params.householdId, user.sub, request.query.withinDays);
@@ -233,7 +213,7 @@ export const commitmentsRoutes: FastifyPluginAsync = async (fastify): Promise<vo
   fastify.get<{ Params: CommitmentParams }>('/households/:householdId/commitments/:commitmentId', {
     onRequest: [fastify.authenticate],
     schema: { params: commitmentParamsSchema, response: { 200: commitmentSchema } }
-  }, async (request) => {
+  }, async (request): Promise<SerializedCommitment> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
     const commitment = await getCommitment(fastify.householdDatabase, request.params.householdId, user.sub, request.params.commitmentId);
@@ -246,7 +226,7 @@ export const commitmentsRoutes: FastifyPluginAsync = async (fastify): Promise<vo
   fastify.patch<{ Params: CommitmentParams; Body: UpdateCommitmentBody }>('/households/:householdId/commitments/:commitmentId', {
     onRequest: [fastify.authenticate],
     schema: { params: commitmentParamsSchema, body: updateCommitmentBodySchema, response: { 200: commitmentSchema } }
-  }, async (request) => {
+  }, async (request): Promise<SerializedCommitment> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
     const commitment = await updateCommitment(fastify.householdDatabase, request.params.householdId, request.params.commitmentId, { userId: user.sub, ...request.body });
@@ -257,7 +237,7 @@ export const commitmentsRoutes: FastifyPluginAsync = async (fastify): Promise<vo
   fastify.get<{ Params: CommitmentParams }>('/households/:householdId/commitments/:commitmentId/amortization-schedule', {
     onRequest: [fastify.authenticate],
     schema: { params: commitmentParamsSchema, response: { 200: amortizationScheduleResponseSchema } }
-  }, async (request) => {
+  }, async (request): Promise<CommitmentAmortizationScheduleEntry[]> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
 

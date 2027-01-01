@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { getHouseholdInvestmentPortfolio, getHouseholdInvestmentValueHistory } from '../../../../lib/api';
+import { fallbackUnlessContractViolation } from '../../../../lib/api-client';
 import { requireAuthSession } from '../../../../lib/auth';
 import { formatDate, formatMoney, formatPercentage, formatSignedPercentagePoints } from '../../../../lib/format';
 import { t } from '../../../../lib/phase3-translations';
@@ -13,8 +14,8 @@ import { PageHeader } from '../../../../components/molecules/PageHeader';
 export default async function HouseholdInvestingPage() {
   const session = await requireAuthSession('/household/investing');
   const householdId = session.activeHouseholdId as string;
-  const portfolio = await getHouseholdInvestmentPortfolio(householdId).catch(() => null);
-  const history = portfolio ? await getHouseholdInvestmentValueHistory(householdId).catch(() => null) : null;
+  const portfolio = await getHouseholdInvestmentPortfolio(householdId).catch(fallbackUnlessContractViolation(null));
+  const history = portfolio ? await getHouseholdInvestmentValueHistory(householdId).catch(fallbackUnlessContractViolation(null)) : null;
 
   if (!portfolio) {
     return (

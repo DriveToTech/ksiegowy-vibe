@@ -1,4 +1,5 @@
 import { getHouseholdReportSummary, getHouseholdTaxReturnReport } from '../../../../lib/api';
+import { fallbackUnlessContractViolation } from '../../../../lib/api-client';
 import { requireAuthSession } from '../../../../lib/auth';
 import { formatDate, formatMoney } from '../../../../lib/format';
 import { parseHouseholdReportPeriod } from '../../../../lib/household-report-period';
@@ -28,8 +29,8 @@ export default async function HouseholdReportsPage({ searchParams }: { searchPar
   }
 
   const period = parsedPeriod.period!;
-  const report = await getHouseholdReportSummary(householdId, period.from, period.to).catch(() => null);
-  const taxReport = report ? await getHouseholdTaxReturnReport(householdId, report.from, report.to).catch(() => null) : null;
+  const report = await getHouseholdReportSummary(householdId, period.from, period.to).catch(fallbackUnlessContractViolation(null));
+  const taxReport = report ? await getHouseholdTaxReturnReport(householdId, report.from, report.to).catch(fallbackUnlessContractViolation(null)) : null;
 
   return (
     <div className="space-y-6">

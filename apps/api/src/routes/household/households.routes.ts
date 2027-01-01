@@ -1,4 +1,10 @@
 import type { FastifyPluginAsync } from 'fastify';
+import type {
+  CreateHouseholdBody,
+  Household,
+  HouseholdMember,
+  HouseholdMembershipSummary,
+} from '@ksiegowy/types';
 import { createHousehold, getHousehold, listHouseholdMembers, listHouseholdsForUser } from '@ksiegowy/household-service';
 import type { AccessTokenPayload } from '../../lib/auth-config.js';
 import { requireHouseholdMembership } from './household-membership-guard.js';
@@ -63,14 +69,9 @@ interface HouseholdParams {
   householdId: string;
 }
 
-interface CreateHouseholdBody {
-  name: string;
-  currency?: string;
-}
-
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-const serializeHousehold = (household: { id: string; name: string; currency: string; createdAt: Date; updatedAt: Date }) => ({
+const serializeHousehold = (household: { id: string; name: string; currency: string; createdAt: Date; updatedAt: Date }): Household => ({
   id: household.id,
   name: household.name,
   currency: household.currency,
@@ -90,7 +91,7 @@ export const householdsRoutes: FastifyPluginAsync = async (fastify): Promise<voi
     schema: {
       response: { 200: { type: 'array', items: householdMembershipSummarySchema } }
     }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdMembershipSummary[]> => {
     const user = request.user as AccessTokenPayload;
     return listHouseholdsForUser(fastify.householdDatabase, user.sub);
   });
@@ -132,7 +133,7 @@ export const householdsRoutes: FastifyPluginAsync = async (fastify): Promise<voi
       params: householdParamsSchema,
       response: { 200: householdSchema }
     }
-  }, async (request) => {
+  }, async (request): Promise<Household> => {
     await requireHouseholdMembership(fastify, request, request.params.householdId);
 
     const household = await getHousehold(fastify.householdDatabase, request.params.householdId);
@@ -154,7 +155,7 @@ export const householdsRoutes: FastifyPluginAsync = async (fastify): Promise<voi
       params: householdParamsSchema,
       response: { 200: { type: 'array', items: householdMemberSchema } }
     }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdMember[]> => {
     await requireHouseholdMembership(fastify, request, request.params.householdId);
 
     return listHouseholdMembers(fastify.householdDatabase, request.params.householdId);

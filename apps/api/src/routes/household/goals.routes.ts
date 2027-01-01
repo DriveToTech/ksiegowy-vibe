@@ -1,4 +1,20 @@
 import type { FastifyPluginAsync } from 'fastify';
+import type {
+  CreateHouseholdGoalAutomationRuleBody,
+  CreateHouseholdGoalBody,
+  CreateHouseholdGoalMovementBody,
+  HouseholdGoal,
+  HouseholdGoalAutomationRule,
+  HouseholdGoalDetail,
+  HouseholdGoalMovement,
+  HouseholdGoalMovementPage,
+  HouseholdGoalMovementQuery,
+  HouseholdGoalOverviewQuery,
+  HouseholdGoalsOverview,
+  HouseholdTransaction as HouseholdTransactionResponse,
+  UpdateHouseholdGoalAutomationRuleBody,
+  UpdateHouseholdGoalBody,
+} from '@ksiegowy/types';
 import {
   createGoal,
   createGoalAutomationRule,
@@ -143,41 +159,33 @@ const updateRuleBodySchema = {
 interface HouseholdParams { householdId: string }
 interface GoalParams extends HouseholdParams { goalId: string }
 interface RuleParams extends GoalParams { ruleId: string }
-interface CreateGoalBody { accountId: string; name: string; description?: string; kind: (typeof GOAL_KINDS)[number]; targetAmount?: string; targetDate?: string; monthlyAmount?: string }
-interface UpdateGoalBody { accountId?: string; name?: string; description?: string | null; kind?: (typeof GOAL_KINDS)[number]; targetAmount?: string | null; targetDate?: string | null; monthlyAmount?: string | null; status?: (typeof GOAL_STATUSES)[number] }
-interface MovementBody { accountId: string; direction: (typeof MOVEMENT_DIRECTIONS)[number]; amount: string; effectiveDate: string; operationId: string; note?: string }
-interface CreateRuleBody { ruleType: (typeof RULE_TYPES)[number]; automationIdentity?: string; fundingAccountId: string; triggerAccountId?: string; startsOn: string; isActive?: boolean; fixedAmount?: string; dayOfMonth?: number; percentage?: string; incomeThreshold?: string; roundUpToAmount?: string }
-interface UpdateRuleBody { fundingAccountId?: string; triggerAccountId?: string | null; startsOn?: string; isActive?: boolean; fixedAmount?: string | null; dayOfMonth?: number | null; percentage?: string | null; incomeThreshold?: string | null; roundUpToAmount?: string | null }
-interface MovementQuery { cursor?: string; limit?: number }
-interface OverviewQuery { asOfDate?: string }
-
-const serializeRule = (rule: GoalAutomationRule) => ({
+const serializeRule = (rule: GoalAutomationRule): HouseholdGoalAutomationRule => ({
   id: rule.id, householdId: rule.householdId, goalId: rule.goalId, ruleType: rule.ruleType, automationIdentity: rule.automationIdentity, fundingAccountId: rule.fundingAccountId, triggerAccountId: rule.triggerAccountId,
   createdByUserId: rule.createdByUserId, startsOn: rule.startsOn.toISOString().slice(0, 10), isActive: rule.isActive, fixedAmount: rule.fixedAmount?.toString() ?? null, dayOfMonth: rule.dayOfMonth,
   percentage: rule.percentage?.toString() ?? null, incomeThreshold: rule.incomeThreshold?.toString() ?? null, roundUpToAmount: rule.roundUpToAmount?.toString() ?? null, createdAt: rule.createdAt.toISOString(), updatedAt: rule.updatedAt.toISOString()
 });
 
-const serializeGoal = (goal: GoalWithAccount) => ({
+const serializeGoal = (goal: GoalWithAccount): HouseholdGoal => ({
   id: goal.id, householdId: goal.householdId, accountId: goal.accountId, name: goal.name, description: goal.description, kind: goal.kind, status: goal.status,
   targetAmount: goal.targetAmount?.toString() ?? null, currentAmount: goal.currentAmount.toString(), targetDate: goal.targetDate?.toISOString().slice(0, 10) ?? null, monthlyAmount: goal.monthlyAmount?.toString() ?? null,
   accountBalance: goal.accountBalance, activeRules: goal.activeRules.map(serializeRule), createdAt: goal.createdAt.toISOString(), updatedAt: goal.updatedAt.toISOString()
 });
 
-const serializeMovement = (movement: GoalMovement) => ({
+const serializeMovement = (movement: GoalMovement): HouseholdGoalMovement => ({
   id: movement.id, householdId: movement.householdId, goalId: movement.goalId, amount: movement.amount.toString(), source: movement.source, effectiveDate: movement.effectiveDate.toISOString().slice(0, 10),
   note: movement.note, createdByUserId: movement.createdByUserId, automationRuleId: movement.automationRuleId, sourceTransactionId: movement.sourceTransactionId, transferGroupId: movement.transferGroupId,
   idempotencyKey: movement.idempotencyKey, calculationWindowStart: movement.calculationWindowStart?.toISOString().slice(0, 10) ?? null, calculationWindowEnd: movement.calculationWindowEnd?.toISOString().slice(0, 10) ?? null,
   balanceAfter: movement.balanceAfter.toString(), createdAt: movement.createdAt.toISOString()
 });
 
-const serializeTransaction = (transaction: HouseholdTransaction) => ({
+const serializeTransaction = (transaction: HouseholdTransaction): HouseholdTransactionResponse => ({
   id: transaction.id, householdId: transaction.householdId, accountId: transaction.accountId, categoryId: transaction.categoryId, payee: transaction.payee,
   payerUserId: transaction.payerUserId, bankDescription: transaction.bankDescription, amount: transaction.amount.toString(), date: transaction.date.toISOString().slice(0, 10),
   tag: transaction.tag, note: transaction.note, isRecurring: transaction.isRecurring, commitmentId: transaction.commitmentId, goalMovementId: transaction.goalMovementId,
   categorizationSource: transaction.categorizationSource, importBatchId: transaction.importBatchId, transferGroupId: transaction.transferGroupId, createdAt: transaction.createdAt.toISOString(), updatedAt: transaction.updatedAt.toISOString()
 });
 
-const serializeGoalDetail = (detail: GoalDetail) => ({
+const serializeGoalDetail = (detail: GoalDetail): HouseholdGoalDetail => ({
   goal: serializeGoal(detail.goal), movements: detail.movements.map(serializeMovement), totals: detail.totals
 });
 
@@ -194,9 +202,9 @@ const runGoalOperation = async <Result>(fastify: Parameters<FastifyPluginAsync>[
 const parseAsOfDate = (value?: string): Date | undefined => value === undefined ? undefined : new Date(`${value}T12:00:00.000Z`);
 
 export const goalsRoutes: FastifyPluginAsync = async (fastify): Promise<void> => {
-  fastify.get<{ Params: HouseholdParams; Querystring: OverviewQuery }>('/households/:householdId/goals/overview', {
+  fastify.get<{ Params: HouseholdParams; Querystring: HouseholdGoalOverviewQuery }>('/households/:householdId/goals/overview', {
     onRequest: [fastify.authenticate], schema: { params: householdParamsSchema, querystring: { type: 'object', additionalProperties: false, properties: { asOfDate: { type: 'string', format: 'date' } } }, response: { 200: goalOverviewSchema } }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdGoalsOverview> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
     return runGoalOperation(fastify, async () => {
@@ -207,13 +215,13 @@ export const goalsRoutes: FastifyPluginAsync = async (fastify): Promise<void> =>
 
   fastify.get<{ Params: HouseholdParams }>('/households/:householdId/goals', {
     onRequest: [fastify.authenticate], schema: { params: householdParamsSchema, response: { 200: { type: 'array', items: goalSchema } } }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdGoal[]> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
     return runGoalOperation(fastify, async () => (await listGoals(fastify.householdDatabase, request.params.householdId, user.sub)).map(serializeGoal));
   });
 
-  fastify.post<{ Params: HouseholdParams; Body: CreateGoalBody }>('/households/:householdId/goals', {
+  fastify.post<{ Params: HouseholdParams; Body: CreateHouseholdGoalBody }>('/households/:householdId/goals', {
     onRequest: [fastify.authenticate], schema: { params: householdParamsSchema, body: createGoalBodySchema, response: { 201: goalSchema } }
   }, async (request, reply) => {
     const user = request.user as AccessTokenPayload;
@@ -228,7 +236,7 @@ export const goalsRoutes: FastifyPluginAsync = async (fastify): Promise<void> =>
 
   fastify.get<{ Params: GoalParams }>('/households/:householdId/goals/:goalId', {
     onRequest: [fastify.authenticate], schema: { params: goalParamsSchema, response: { 200: goalDetailSchema } }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdGoalDetail> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
     return runGoalOperation(fastify, async () => {
@@ -238,9 +246,9 @@ export const goalsRoutes: FastifyPluginAsync = async (fastify): Promise<void> =>
     });
   });
 
-  fastify.patch<{ Params: GoalParams; Body: UpdateGoalBody }>('/households/:householdId/goals/:goalId', {
+  fastify.patch<{ Params: GoalParams; Body: UpdateHouseholdGoalBody }>('/households/:householdId/goals/:goalId', {
     onRequest: [fastify.authenticate], schema: { params: goalParamsSchema, body: updateGoalBodySchema, response: { 200: goalDetailSchema } }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdGoalDetail> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
     return runGoalOperation(fastify, async () => {
@@ -251,7 +259,7 @@ export const goalsRoutes: FastifyPluginAsync = async (fastify): Promise<void> =>
     });
   });
 
-  fastify.post<{ Params: GoalParams; Body: MovementBody }>('/households/:householdId/goals/:goalId/transfers', {
+  fastify.post<{ Params: GoalParams; Body: CreateHouseholdGoalMovementBody }>('/households/:householdId/goals/:goalId/transfers', {
     onRequest: [fastify.authenticate], schema: { params: goalParamsSchema, body: movementBodySchema, response: { 200: goalMovementResultSchema, 201: goalMovementResultSchema } }
   }, async (request, reply) => {
     const user = request.user as AccessTokenPayload;
@@ -263,9 +271,9 @@ export const goalsRoutes: FastifyPluginAsync = async (fastify): Promise<void> =>
     });
   });
 
-  fastify.get<{ Params: GoalParams; Querystring: MovementQuery }>('/households/:householdId/goals/:goalId/movements', {
+  fastify.get<{ Params: GoalParams; Querystring: HouseholdGoalMovementQuery }>('/households/:householdId/goals/:goalId/movements', {
     onRequest: [fastify.authenticate], schema: { params: goalParamsSchema, querystring: { type: 'object', additionalProperties: false, properties: { cursor: { type: 'string', maxLength: 512 }, limit: { type: 'integer', minimum: 1, maximum: 200, default: 50 } } }, response: { 200: { type: 'object', additionalProperties: false, properties: { data: { type: 'array', items: movementSchema }, nextCursor: { type: ['string', 'null'], maxLength: 512 } }, required: ['data', 'nextCursor'] } } }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdGoalMovementPage> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
     return runGoalOperation(fastify, async () => {
@@ -276,13 +284,13 @@ export const goalsRoutes: FastifyPluginAsync = async (fastify): Promise<void> =>
 
   fastify.get<{ Params: GoalParams }>('/households/:householdId/goals/:goalId/automation-rules', {
     onRequest: [fastify.authenticate], schema: { params: goalParamsSchema, response: { 200: { type: 'array', items: ruleSchema } } }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdGoalAutomationRule[]> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
     return runGoalOperation(fastify, async () => (await listGoalAutomationRules(fastify.householdDatabase, request.params.householdId, user.sub, request.params.goalId)).map(serializeRule));
   });
 
-  fastify.post<{ Params: GoalParams; Body: CreateRuleBody }>('/households/:householdId/goals/:goalId/automation-rules', {
+  fastify.post<{ Params: GoalParams; Body: CreateHouseholdGoalAutomationRuleBody }>('/households/:householdId/goals/:goalId/automation-rules', {
     onRequest: [fastify.authenticate], schema: { params: goalParamsSchema, body: createRuleBodySchema, response: { 201: ruleSchema } }
   }, async (request, reply) => {
     const user = request.user as AccessTokenPayload;
@@ -290,9 +298,9 @@ export const goalsRoutes: FastifyPluginAsync = async (fastify): Promise<void> =>
     return runGoalOperation(fastify, async () => reply.code(201).send(serializeRule(await createGoalAutomationRule(fastify.householdDatabase, { householdId: request.params.householdId, userId: user.sub, goalId: request.params.goalId, ...request.body }))));
   });
 
-  fastify.patch<{ Params: RuleParams; Body: UpdateRuleBody }>('/households/:householdId/goals/:goalId/automation-rules/:ruleId', {
+  fastify.patch<{ Params: RuleParams; Body: UpdateHouseholdGoalAutomationRuleBody }>('/households/:householdId/goals/:goalId/automation-rules/:ruleId', {
     onRequest: [fastify.authenticate], schema: { params: ruleParamsSchema, body: updateRuleBodySchema, response: { 200: ruleSchema } }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdGoalAutomationRule> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
     return runGoalOperation(fastify, async () => serializeRule(await updateGoalAutomationRule(fastify.householdDatabase, request.params.householdId, request.params.ruleId, { userId: user.sub, ...request.body }, request.params.goalId)));

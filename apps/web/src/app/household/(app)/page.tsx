@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { getHouseholdDashboard } from '../../../lib/api';
+import { fallbackUnlessContractViolation } from '../../../lib/api-client';
 import { requireAuthSession } from '../../../lib/auth';
 import { formatDate, formatMoney, formatPercentage } from '../../../lib/format';
 import { t } from '../../../lib/translations';
@@ -16,7 +17,7 @@ export default async function HouseholdDashboardPage() {
   const session = await requireAuthSession('/household');
   const householdId = session.activeHouseholdId as string; // guaranteed by the layout guard
 
-  const dashboard = await getHouseholdDashboard(householdId).catch(() => null);
+  const dashboard = await getHouseholdDashboard(householdId).catch(fallbackUnlessContractViolation(null));
 
   if (!dashboard) {
     return (

@@ -1,4 +1,13 @@
 import type { FastifyPluginAsync } from 'fastify';
+import type {
+  CreateHouseholdTransactionBody,
+  CreateHouseholdTransferBody,
+  HouseholdTransaction as HouseholdTransactionResponse,
+  HouseholdTransactionList,
+  HouseholdTransactionListQuery,
+  RecategorizeHouseholdTransactionBody,
+  UpdateHouseholdTransactionBody,
+} from '@ksiegowy/types';
 import {
   createTransaction,
   createTransfer,
@@ -153,59 +162,9 @@ const createTransferBodySchema = {
 interface HouseholdParams { householdId: string }
 interface TransactionParams { householdId: string; transactionId: string }
 
-interface ListTransactionsQuery {
-  accountId?: string;
-  categoryId?: string;
-  dateFrom?: string;
-  dateTo?: string;
-  tag?: string;
-  excludeTransfers?: boolean;
-  search?: string;
-  direction?: 'in' | 'out';
-  importBatchId?: string;
-  uncategorized?: boolean;
-  page?: number;
-  limit?: number;
-}
-
-interface CreateTransactionBody {
-  accountId: string;
-  payee: string;
-  amount: string;
-  date: string;
-  categoryId?: string;
-  bankDescription?: string;
-  tag?: string;
-  note?: string;
-  isRecurring?: boolean;
-}
-
-interface UpdateTransactionBody {
-  payee?: string;
-  categoryId?: string | null;
-  tag?: string | null;
-  note?: string | null;
-  date?: string;
-}
-
-interface RecategorizeBody {
-  categoryId: string;
-  applyToFutureFromPayee?: boolean;
-  ruleMatchType?: 'EXACT' | 'SUBSTRING';
-}
-
-interface CreateTransferBody {
-  fromAccountId: string;
-  toAccountId: string;
-  amount: string;
-  date: string;
-  payee?: string;
-  note?: string;
-}
-
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-const serializeTransaction = (transaction: HouseholdTransaction) => ({
+const serializeTransaction = (transaction: HouseholdTransaction): HouseholdTransactionResponse => ({
   id: transaction.id,
   householdId: transaction.householdId,
   accountId: transaction.accountId,
@@ -238,10 +197,10 @@ const runTransactionOperation = async <Result>(fastify: Parameters<FastifyPlugin
 // ── Plugin ───────────────────────────────────────────────────────────────────
 
 export const transactionsRoutes: FastifyPluginAsync = async (fastify): Promise<void> => {
-  fastify.get<{ Params: HouseholdParams; Querystring: ListTransactionsQuery }>('/households/:householdId/transactions', {
+  fastify.get<{ Params: HouseholdParams; Querystring: HouseholdTransactionListQuery }>('/households/:householdId/transactions', {
     onRequest: [fastify.authenticate],
     schema: { params: householdParamsSchema, querystring: listTransactionsQuerySchema, response: { 200: transactionListResponseSchema } }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdTransactionList> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
 
@@ -249,7 +208,7 @@ export const transactionsRoutes: FastifyPluginAsync = async (fastify): Promise<v
     return { ...result, data: result.data.map(serializeTransaction) };
   });
 
-  fastify.post<{ Params: HouseholdParams; Body: CreateTransactionBody }>('/households/:householdId/transactions', {
+  fastify.post<{ Params: HouseholdParams; Body: CreateHouseholdTransactionBody }>('/households/:householdId/transactions', {
     onRequest: [fastify.authenticate],
     schema: { params: householdParamsSchema, body: createTransactionBodySchema, response: { 201: transactionSchema } }
   }, async (request, reply) => {
@@ -260,7 +219,7 @@ export const transactionsRoutes: FastifyPluginAsync = async (fastify): Promise<v
     return reply.code(201).send(serializeTransaction(transaction));
   });
 
-  fastify.post<{ Params: HouseholdParams; Body: CreateTransferBody }>('/households/:householdId/transfers', {
+  fastify.post<{ Params: HouseholdParams; Body: CreateHouseholdTransferBody }>('/households/:householdId/transfers', {
     onRequest: [fastify.authenticate],
     schema: { params: householdParamsSchema, body: createTransferBodySchema, response: { 201: { type: 'array', items: transactionSchema, minItems: 2, maxItems: 2 } } }
   }, async (request, reply) => {
@@ -274,7 +233,7 @@ export const transactionsRoutes: FastifyPluginAsync = async (fastify): Promise<v
   fastify.get<{ Params: TransactionParams }>('/households/:householdId/transactions/:transactionId', {
     onRequest: [fastify.authenticate],
     schema: { params: transactionParamsSchema, response: { 200: transactionSchema } }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdTransactionResponse> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
 
@@ -286,10 +245,10 @@ export const transactionsRoutes: FastifyPluginAsync = async (fastify): Promise<v
     return serializeTransaction(transaction);
   });
 
-  fastify.patch<{ Params: TransactionParams; Body: UpdateTransactionBody }>('/households/:householdId/transactions/:transactionId', {
+  fastify.patch<{ Params: TransactionParams; Body: UpdateHouseholdTransactionBody }>('/households/:householdId/transactions/:transactionId', {
     onRequest: [fastify.authenticate],
     schema: { params: transactionParamsSchema, body: updateTransactionBodySchema, response: { 200: transactionSchema } }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdTransactionResponse> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
 
@@ -301,10 +260,10 @@ export const transactionsRoutes: FastifyPluginAsync = async (fastify): Promise<v
    * PATCH .../recategorize — the only way a categorization rule gets created:
    * explicit opt-in via applyToFutureFromPayee, never automatic.
    */
-  fastify.patch<{ Params: TransactionParams; Body: RecategorizeBody }>('/households/:householdId/transactions/:transactionId/recategorize', {
+  fastify.patch<{ Params: TransactionParams; Body: RecategorizeHouseholdTransactionBody }>('/households/:householdId/transactions/:transactionId/recategorize', {
     onRequest: [fastify.authenticate],
     schema: { params: transactionParamsSchema, body: recategorizeBodySchema, response: { 200: transactionSchema } }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdTransactionResponse> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
 

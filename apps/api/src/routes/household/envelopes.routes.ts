@@ -1,4 +1,11 @@
 import type { FastifyPluginAsync } from 'fastify';
+import type {
+  BudgetEnvelope,
+  CreateBudgetEnvelopeBody,
+  HouseholdMonthQuery,
+  HouseholdSafeToSpend,
+  UpdateBudgetEnvelopeBody,
+} from '@ksiegowy/types';
 import { calculateSafeToSpend, createEnvelope, deleteEnvelope, listEnvelopesWithSpend, updateEnvelope, type BudgetEnvelopeWithSpend } from '@ksiegowy/household-service';
 import type { AccessTokenPayload } from '../../lib/auth-config.js';
 import { requireHouseholdMembership } from './household-membership-guard.js';
@@ -63,13 +70,10 @@ const updateEnvelopeBodySchema = {
 
 interface HouseholdParams { householdId: string }
 interface EnvelopeParams { householdId: string; envelopeId: string }
-interface MonthQuery { month?: string }
-interface CreateEnvelopeBody { categoryId: string; monthlyLimit: string }
-interface UpdateEnvelopeBody { monthlyLimit: string }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-export const serializeEnvelope = (envelope: BudgetEnvelopeWithSpend) => ({
+export const serializeEnvelope = (envelope: BudgetEnvelopeWithSpend): BudgetEnvelope => ({
   id: envelope.id,
   householdId: envelope.householdId,
   categoryId: envelope.categoryId,
@@ -84,10 +88,10 @@ export const serializeEnvelope = (envelope: BudgetEnvelopeWithSpend) => ({
 // ── Plugin ───────────────────────────────────────────────────────────────────
 
 export const envelopesRoutes: FastifyPluginAsync = async (fastify): Promise<void> => {
-  fastify.get<{ Params: HouseholdParams; Querystring: MonthQuery }>('/households/:householdId/envelopes', {
+  fastify.get<{ Params: HouseholdParams; Querystring: HouseholdMonthQuery }>('/households/:householdId/envelopes', {
     onRequest: [fastify.authenticate],
     schema: { params: householdParamsSchema, querystring: monthQuerySchema, response: { 200: { type: 'array', items: envelopeSchema } } }
-  }, async (request) => {
+  }, async (request): Promise<BudgetEnvelope[]> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
 
@@ -95,10 +99,10 @@ export const envelopesRoutes: FastifyPluginAsync = async (fastify): Promise<void
     return envelopes.map(serializeEnvelope);
   });
 
-  fastify.get<{ Params: HouseholdParams; Querystring: MonthQuery }>('/households/:householdId/envelopes/safe-to-spend', {
+  fastify.get<{ Params: HouseholdParams; Querystring: HouseholdMonthQuery }>('/households/:householdId/envelopes/safe-to-spend', {
     onRequest: [fastify.authenticate],
     schema: { params: householdParamsSchema, querystring: monthQuerySchema, response: { 200: { type: 'object', additionalProperties: false, properties: { safeToSpend: { type: 'string' } }, required: ['safeToSpend'] } } }
-  }, async (request) => {
+  }, async (request): Promise<HouseholdSafeToSpend> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
 
@@ -106,7 +110,7 @@ export const envelopesRoutes: FastifyPluginAsync = async (fastify): Promise<void
     return { safeToSpend };
   });
 
-  fastify.post<{ Params: HouseholdParams; Body: CreateEnvelopeBody }>('/households/:householdId/envelopes', {
+  fastify.post<{ Params: HouseholdParams; Body: CreateBudgetEnvelopeBody }>('/households/:householdId/envelopes', {
     onRequest: [fastify.authenticate],
     schema: { params: householdParamsSchema, body: createEnvelopeBodySchema, response: { 201: envelopeSchema } }
   }, async (request, reply) => {
@@ -121,10 +125,10 @@ export const envelopesRoutes: FastifyPluginAsync = async (fastify): Promise<void
     return reply.code(201).send(serializeEnvelope(envelope!));
   });
 
-  fastify.patch<{ Params: EnvelopeParams; Body: UpdateEnvelopeBody }>('/households/:householdId/envelopes/:envelopeId', {
+  fastify.patch<{ Params: EnvelopeParams; Body: UpdateBudgetEnvelopeBody }>('/households/:householdId/envelopes/:envelopeId', {
     onRequest: [fastify.authenticate],
     schema: { params: envelopeParamsSchema, body: updateEnvelopeBodySchema, response: { 200: envelopeSchema } }
-  }, async (request) => {
+  }, async (request): Promise<BudgetEnvelope> => {
     const user = request.user as AccessTokenPayload;
     await requireHouseholdMembership(fastify, request, request.params.householdId);
 
