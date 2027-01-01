@@ -100,6 +100,7 @@ C4Component
     Boundary(services, "Service Layer") {
       Component(svc_invoice, "InvoiceService", "TypeScript class", "Invoice business logic: create, issue, VAT totals, PDF/XML generation")
       Component(svc_invoice_email, "InvoiceEmailService", "TypeScript class", "Sends the issued invoice PDF to the buyer via Resend; e-mail copy in invoice-email.template.ts")
+      Component(svc_invoice_correction, "InvoiceCorrectionService", "TypeScript class", "Creates KOR correction drafts for invoices accepted by KSeF, idempotent per request")
       Component(svc_ksef, "KsefService", "TypeScript class", "KSeF session auth, outgoing submission, offline queue retry")
       Component(svc_ksef_incoming, "KsefIncomingService", "TypeScript class", "Sync incoming invoices from KSeF, upsert by ksefReference")
       Component(svc_ocr, "OcrProcessor", "TypeScript module", "Orchestrates Tesseract + OpenRouter OCR; validates extracted schema")
@@ -235,6 +236,29 @@ sequenceDiagram
     Service->>Storage: read PDF
     Service->>Resend: send (subject and HTML from invoice-email.template.ts)
     Service-->>Route: emailId, or InvoiceDomainError
+```
+
+### Invoice Correction Flow
+
+`POST /companies/:companyId/invoices/:id/correct` only resolves the KSeF environment and serializes the result in the route; `InvoiceCorrectionService` owns the rest. A new draft answers 201, a repeated request 200.
+
+```mermaid
+sequenceDiagram
+    participant Route as invoices/outgoing
+    participant Service as InvoiceCorrectionService
+    participant DB as PostgreSQL
+
+    Route->>Service: createCorrection(companyId, invoiceId, environment, request)
+    Service->>DB: original invoice with lines, VAT breakdown, KSeF state
+    Service->>Service: require KSeF accepted, normalize request, hash it
+    rect rgb(240, 240, 240)
+        Note over Service,DB: one transaction
+        Service->>DB: find correction by request hash
+        Service->>DB: lock original (FOR UPDATE)
+        Service->>DB: create KOR draft
+    end
+    Note over Service,DB: on a unique-hash race (P2002) the existing draft is read back
+    Service-->>Route: correction and wasAlreadyCreated, or InvoiceDomainError
 ```
 
 ### API Error Flow

@@ -8,13 +8,15 @@ const householdDatabase = {
   $disconnect: vi.fn(async () => undefined)
 } as unknown as NonNullable<BuildAppOptions['householdDatabaseClient']>;
 import {
-  buildInvoiceKsefStateInclude,
   getCorrectionAmountPrefix,
   mapCorrectionModeToDatabase,
   normalizeCorrectionRequest,
   requireAcceptedKsefReference,
+} from '../../services/invoice-correction.service.js';
+import {
+  buildInvoiceKsefStateInclude,
   resolveInvoiceKsefState,
-} from './outgoing.js';
+} from '../../services/invoice-detail-query.js';
 
 const authConfig: AuthConfig = {
   nodeEnv: 'test',
