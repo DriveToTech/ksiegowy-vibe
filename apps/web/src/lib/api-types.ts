@@ -1,10 +1,10 @@
+import type { CompanyKsefEnvironment } from '@ksiegowy/types/company';
+
 export type InvoiceStatus =
   | 'DRAFT'
   | 'ISSUING'
   | 'ISSUED'
   | 'CANCELLED';
-
-export type CompanyKsefEnvironment = 'TEST' | 'PRODUCTION';
 
 export type KsefStatus = 'not_submitted' | 'pending' | 'accepted' | 'rejected';
 
@@ -14,71 +14,23 @@ export type PaymentMethod = 'BANK_TRANSFER' | 'CASH' | 'CARD' | 'OTHER';
 
 export type VatRate = '23' | '8' | '5' | '0' | 'zw' | 'np' | 'oo';
 
-export interface Company {
-  id: string;
-  name: string;
-  nip: string;
-  addressLine1: string;
-  addressLine2: string | null;
-  email: string | null;
-  phone: string | null;
-  bankName: string | null;
-  bankAccount: string | null;
-  vatStatus: string;
-  ksefEnv: CompanyKsefEnvironment;
-  invoiceNumberPattern: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
 export type { AuthUser } from '@ksiegowy/types/auth';
-
-export interface CompanyLookupResult {
-  name: string;
-  nip: string;
-  addressLine1: string;
-  addressLine2: string | null;
-  vatStatus: 'ACTIVE' | 'EXEMPT' | 'NO_VAT';
-  checkedAt: string;
-  requestId: string | null;
-}
-
-export interface Contractor {
-  id: string;
-  companyId: string;
-  name: string;
-  nip: string | null;
-  pesel: string | null;
-  addressLine1: string | null;
-  addressLine2: string | null;
-  countryCode: string;
-  email: string | null;
-  phone: string | null;
-  bankAccount: string | null;
-  notes: string | null;
-  isActive: boolean;
-  turnover: string;
-  turnoverYear: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface ContractorSummaryDocument {
-  id: string;
-  invoiceNumber: string | null;
-  invoiceType: 'VAT' | 'KOR' | 'ZAL' | 'ROZ' | 'UPR';
-  issueDate: string;
-  totalGross: string;
-}
-
-export interface ContractorSummary {
-  contractorId: string;
-  year: number;
-  turnover: string;
-  paidThisYear: string;
-  outstanding: string;
-  recentDocuments: ContractorSummaryDocument[];
-}
+export type {
+  Company,
+  CompanyKsefCredentialStatus,
+  CompanyKsefEnvironment,
+  CompanyKsefSettings,
+  CompanyLookupResult,
+  CreateCompanyBody,
+} from '@ksiegowy/types/company';
+export type {
+  Contractor,
+  ContractorSummary,
+  ContractorSummaryDocument,
+  ContractorWithTurnover,
+} from '@ksiegowy/types/contractor';
+export type { ContractorServiceRate, ServiceTemplate } from '@ksiegowy/types/service-template';
+export type { Invite, Member, MemberRole } from '@ksiegowy/types/member';
 
 export interface InvoiceLine {
   id: string;
@@ -219,29 +171,6 @@ export interface KsefSubmitResponse {
   ksefReference?: string;
 }
 
-export interface CreateCompanyBody {
-  name: string;
-  nip: string;
-  addressLine1: string;
-  addressLine2?: string;
-  email?: string;
-  phone?: string;
-  bankName?: string;
-  bankAccount?: string;
-  vatStatus?: 'ACTIVE' | 'EXEMPT' | 'NO_VAT';
-  ksefEnv?: CompanyKsefEnvironment;
-}
-
-export interface CompanyKsefCredentialStatus {
-  environment: CompanyKsefEnvironment;
-  hasToken: boolean;
-}
-
-export interface CompanyKsefSettings {
-  defaultEnvironment: CompanyKsefEnvironment;
-  credentials: CompanyKsefCredentialStatus[];
-}
-
 export type IncomingInvoiceStatus =
   | 'UPLOADED'
   | 'OCR_PROCESSING'
@@ -301,35 +230,6 @@ export interface IncomingInvoiceDetail extends Omit<IncomingInvoiceSummary, 'tot
     sizeBytes: number;
     createdAt: string;
   }>;
-}
-
-export interface ServiceTemplate {
-  id: string;
-  companyId: string;
-  name: string;
-  unit: string;
-  vatRate: string;
-  description: string | null;
-  isActive: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface ContractorServiceRate {
-  id: string;
-  contractorId: string;
-  serviceTemplateId: string;
-  unitNetPrice: string;
-  currency: string;
-  createdAt: string;
-  updatedAt: string;
-  serviceTemplate: {
-    id: string;
-    name: string;
-    unit: string;
-    vatRate: string;
-    description: string | null;
-  };
 }
 
 export type CompanyBackupScheduleMode = 'MANUAL' | 'DAILY' | 'WEEKLY';
@@ -419,23 +319,6 @@ export interface CompanyBackupStatusReadModel {
     isPolicyAutomationEnabled: boolean;
     summary: string;
   };
-}
-
-export type MemberRole = 'ADMIN' | 'ACCOUNTANT' | 'VIEWER';
-
-export interface Member {
-  userId: string;
-  role: MemberRole;
-  createdAt: string;
-  user: { id: string; email: string; name: string | null; avatarUrl: string | null };
-}
-
-export interface Invite {
-  id: string;
-  email: string;
-  role: MemberRole;
-  expiresAt: string;
-  createdAt: string;
 }
 
 // ── Household (personal mode) ────────────────────────────────────────────────

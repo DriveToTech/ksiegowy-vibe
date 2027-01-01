@@ -1,5 +1,15 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { Prisma } from '@prisma/client';
+import type {
+  Company,
+  CompanyKsefDefaultEnvironmentBody,
+  CompanyKsefSettings,
+  CompanyKsefSettingsBody,
+  CompanyKsefTokenBody,
+  CompanyLookupQuery,
+  CreateCompanyBody,
+  UpdateCompanyBody,
+} from '@ksiegowy/types';
 import type { AccessTokenPayload } from '../lib/auth-config.js';
 import { requireExplicitKsefEnvironment } from '../lib/ksef-environment.js';
 import { isValidNip } from '@ksiegowy/shared-utils';
@@ -141,42 +151,6 @@ interface CompanyKsefCredentialParams {
   environment: 'TEST' | 'PRODUCTION';
 }
 
-interface CompanyLookupQuery {
-  nip: string;
-}
-
-interface PatchCompanyBody {
-  name?: string;
-  addressLine1?: string;
-  addressLine2?: string;
-  email?: string;
-  phone?: string;
-  bankName?: string;
-  bankAccount?: string;
-  invoiceNumberPattern?: string | null;
-}
-
-interface CreateCompanyBody {
-  name: string;
-  nip: string;
-  addressLine1: string;
-  addressLine2?: string;
-  email?: string;
-  phone?: string;
-  bankName?: string;
-  bankAccount?: string;
-  vatStatus?: 'ACTIVE' | 'EXEMPT' | 'NO_VAT';
-  ksefEnv?: 'TEST' | 'PRODUCTION';
-}
-
-interface CompanyKsefSettingsBody {
-  ksefToken: string;
-}
-
-interface CompanyKsefDefaultEnvironmentBody {
-  defaultEnvironment: 'TEST' | 'PRODUCTION';
-}
-
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 const serializeCompany = (company: {
@@ -189,12 +163,12 @@ const serializeCompany = (company: {
   phone: string | null;
   bankName: string | null;
   bankAccount: string | null;
-  vatStatus: string;
-  ksefEnv: string;
+  vatStatus: Company['vatStatus'];
+  ksefEnv: Company['ksefEnv'];
   invoiceNumberPattern: string | null;
   createdAt: Date;
   updatedAt: Date;
-}) => ({
+}): Company => ({
   id: company.id,
   name: company.name,
   nip: company.nip,
@@ -344,7 +318,7 @@ export const companiesRoutes: FastifyPluginAsync = async (fastify): Promise<void
    * Updates mutable company fields. Requires ADMIN or ACCOUNTANT role.
    * NIP and vatStatus are not patchable — those require manual DB changes.
    */
-  fastify.patch<{ Params: CompanyParams; Body: PatchCompanyBody }>('/companies/:id', {
+  fastify.patch<{ Params: CompanyParams; Body: UpdateCompanyBody }>('/companies/:id', {
     onRequest: [fastify.authenticate],
     preHandler: [fastify.requireCompanyRole('ACCOUNTANT', 'id')],
     schema: {
@@ -402,7 +376,7 @@ export const companiesRoutes: FastifyPluginAsync = async (fastify): Promise<void
         200: companyKsefSettingsSchema
       }
     }
-  }, async (request) => {
+  }, async (request): Promise<CompanyKsefSettings> => {
     const { id } = request.params;
 
     const [company, credentials] = await Promise.all([
@@ -436,7 +410,7 @@ export const companiesRoutes: FastifyPluginAsync = async (fastify): Promise<void
    * Saves the KSeF API token for one environment.
    * Requires ADMIN role.
    */
-  fastify.put<{ Params: CompanyKsefCredentialParams; Body: CompanyKsefSettingsBody }>(
+  fastify.put<{ Params: CompanyKsefCredentialParams; Body: CompanyKsefTokenBody }>(
     '/companies/:id/ksef-credentials/:environment',
     {
       onRequest: [fastify.authenticate],
@@ -549,7 +523,7 @@ export const companiesRoutes: FastifyPluginAsync = async (fastify): Promise<void
    * Saves the KSeF API token for the selected environment and makes it the company default.
    * Requires ADMIN role.
    */
-  fastify.patch<{ Params: CompanyParams; Body: { ksefToken: string; ksefEnv: 'TEST' | 'PRODUCTION' } }>(
+  fastify.patch<{ Params: CompanyParams; Body: CompanyKsefSettingsBody }>(
     '/companies/:id/ksef-settings',
     {
       onRequest: [fastify.authenticate],

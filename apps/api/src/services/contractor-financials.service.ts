@@ -1,22 +1,6 @@
 import type { KsefEnvironment, PrismaClient } from '@prisma/client';
+import type { ContractorSummary } from '@ksiegowy/types';
 import { Prisma } from '@prisma/client';
-
-// ── Types ──────────────────────────────────────────────────────────────────────
-
-export interface ContractorSummary {
-  contractorId: string;
-  year: number;
-  turnover: string;
-  paidThisYear: string;
-  outstanding: string;
-  recentDocuments: Array<{
-    id: string;
-    invoiceNumber: string | null;
-    invoiceType: 'VAT' | 'KOR' | 'ZAL' | 'ROZ' | 'UPR';
-    issueDate: string;
-    totalGross: string;
-  }>;
-}
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 

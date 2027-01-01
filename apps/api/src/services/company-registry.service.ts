@@ -1,4 +1,5 @@
 import { isValidNip, normalizeNip } from '@ksiegowy/shared-utils';
+import type { CompanyLookupResult } from '@ksiegowy/types';
 
 export interface CompanyRegistryResult {
   name: string;
@@ -8,11 +9,8 @@ export interface CompanyRegistryResult {
   vatStatus: 'ACTIVE' | 'EXEMPT' | 'NO_VAT';
 }
 
-export interface CompanyRegistryLookup extends CompanyRegistryResult {
-  /** Time of the real upstream call; unchanged on cache hits. */
-  checkedAt: string;
-  requestId: string | null;
-}
+/** checkedAt is the time of the real upstream call; it is unchanged on cache hits. */
+export type CompanyRegistryLookup = CompanyLookupResult;
 
 export class RegistryLimitError extends Error {
   constructor(

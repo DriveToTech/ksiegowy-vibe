@@ -1,5 +1,9 @@
 import { cookies } from 'next/headers';
 import type { ZodType } from 'zod';
+import { companyKsefSettingsSchema, companySchema } from '@ksiegowy/types/company';
+import { contractorSchema, contractorWithTurnoverSchema } from '@ksiegowy/types/contractor';
+import { inviteSchema, memberSchema } from '@ksiegowy/types/member';
+import { contractorServiceRateSchema, serviceTemplateSchema } from '@ksiegowy/types/service-template';
 import { parseResponseContract } from './api-client';
 import { API_BASE, forwardedSessionHeaders } from './api-base';
 import type { KsefEnvironment } from './ksef-environment';
@@ -14,6 +18,7 @@ import type {
   CompanyBackupStatusReadModel,
   CompanyBackupSettings,
   Contractor,
+  ContractorWithTurnover,
   ContractorServiceRate,
   DashboardSummary,
   HouseholdAccount,
@@ -54,6 +59,7 @@ export type {
   CompanyGoogleDriveBackupConnection,
   CompanyGoogleDriveBackupPolicy,
   Contractor,
+  ContractorWithTurnover,
   ContractorServiceRate,
   DashboardSummary,
   CreateCompanyBody,
@@ -121,15 +127,15 @@ async function apiFetch<T>(path: string, options?: RequestInit, schema?: ZodType
 // ─── API helpers (Server Components) ────────────────────────────────────────
 
 export async function getCompanies(): Promise<Company[]> {
-  return apiFetch<Company[]>('/companies');
+  return apiFetch('/companies', undefined, companySchema.array());
 }
 
 export async function getCompany(id: string): Promise<Company> {
-  return apiFetch<Company>(`/companies/${id}`);
+  return apiFetch(`/companies/${id}`, undefined, companySchema);
 }
 
 export async function getCompanyKsefSettings(companyId: string): Promise<CompanyKsefSettings> {
-  return apiFetch<CompanyKsefSettings>(`/companies/${companyId}/ksef-settings`);
+  return apiFetch(`/companies/${companyId}/ksef-settings`, undefined, companyKsefSettingsSchema);
 }
 
 export async function getActiveCompany(): Promise<{ companies: Company[]; activeCompanyId: string | null }> {
@@ -145,20 +151,20 @@ export async function getContractors(
   companyId: string,
   environment: KsefEnvironment,
   params?: { status?: 'active' | 'inactive' | 'all'; year?: number },
-): Promise<Contractor[]> {
+): Promise<ContractorWithTurnover[]> {
   const query = params
     ? '?' + new URLSearchParams({
       ...(params.status ? { status: params.status } : {}),
       ...(params.year !== undefined ? { year: String(params.year) } : {}),
     }).toString()
     : '';
-  return apiFetch<Contractor[]>(`/companies/${companyId}/contractors${query}`, {
+  return apiFetch(`/companies/${companyId}/contractors${query}`, {
     headers: { [KSEF_ENVIRONMENT_HEADER_NAME]: environment },
-  });
+  }, contractorWithTurnoverSchema.array());
 }
 
 export async function getContractor(companyId: string, contractorId: string): Promise<Contractor> {
-  return apiFetch<Contractor>(`/companies/${companyId}/contractors/${contractorId}`);
+  return apiFetch(`/companies/${companyId}/contractors/${contractorId}`, undefined, contractorSchema);
 }
 
 export async function getInvoices(
@@ -224,20 +230,20 @@ export async function getCompanyBackupStatus(companyId: string): Promise<Company
 }
 
 export async function getMembers(companyId: string): Promise<Member[]> {
-  return apiFetch(`/companies/${companyId}/members`);
+  return apiFetch(`/companies/${companyId}/members`, undefined, memberSchema.array());
 }
 
 export async function getInvites(companyId: string): Promise<Invite[]> {
-  return apiFetch(`/companies/${companyId}/invites`);
+  return apiFetch(`/companies/${companyId}/invites`, undefined, inviteSchema.array());
 }
 
 export async function getServiceTemplates(companyId: string, includeInactive = false): Promise<ServiceTemplate[]> {
   const qs = includeInactive ? '?includeInactive=true' : '';
-  return apiFetch(`/companies/${companyId}/service-templates${qs}`);
+  return apiFetch(`/companies/${companyId}/service-templates${qs}`, undefined, serviceTemplateSchema.array());
 }
 
 export async function getContractorServiceRates(companyId: string, contractorId: string): Promise<ContractorServiceRate[]> {
-  return apiFetch(`/companies/${companyId}/contractors/${contractorId}/service-rates`);
+  return apiFetch(`/companies/${companyId}/contractors/${contractorId}/service-rates`, undefined, contractorServiceRateSchema.array());
 }
 // ─── Household (personal mode) API helpers ──────────────────────────────────
 // Routes live under apps/api/src/routes/household/* — paths and response

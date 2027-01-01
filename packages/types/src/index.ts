@@ -3,3 +3,7 @@ export * from './ksef.js';
 export * from './ocr.js';
 export * from './advisor.js';
 export * from './auth.js';
+export * from './company.js';
+export * from './contractor.js';
+export * from './service-template.js';
+export * from './member.js';

@@ -1,4 +1,10 @@
 import type { FastifyPluginAsync } from 'fastify';
+import type {
+  CreateServiceTemplateBody,
+  ListServiceTemplatesQuery,
+  ServiceTemplate,
+  UpdateServiceTemplateBody,
+} from '@ksiegowy/types';
 
 // ── JSON Schema definitions ─────────────────────────────────────────────────
 
@@ -67,16 +73,13 @@ const listQuerySchema = {
 
 interface CompanyIdParams { companyId: string }
 interface TemplateParams { companyId: string; tid: string }
-interface CreateBody { name: string; unit?: string; vatRate?: string; description?: string }
-interface PatchBody { name?: string; unit?: string; vatRate?: string; description?: string; isActive?: boolean }
-interface ListQuery { includeInactive?: string }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 const serializeTemplate = (t: {
   id: string; companyId: string; name: string; unit: string; vatRate: string;
   description: string | null; isActive: boolean; createdAt: Date; updatedAt: Date;
-}) => ({
+}): ServiceTemplate => ({
   id: t.id,
   companyId: t.companyId,
   name: t.name,
@@ -95,7 +98,7 @@ export const serviceTemplatesRoutes: FastifyPluginAsync = async (fastify): Promi
    * GET /companies/:companyId/service-templates
    * Lists service templates. By default only active ones.
    */
-  fastify.get<{ Params: CompanyIdParams; Querystring: ListQuery }>(
+  fastify.get<{ Params: CompanyIdParams; Querystring: ListServiceTemplatesQuery }>(
     '/companies/:companyId/service-templates',
     {
       onRequest: [fastify.authenticate],
@@ -119,7 +122,7 @@ export const serviceTemplatesRoutes: FastifyPluginAsync = async (fastify): Promi
    * POST /companies/:companyId/service-templates
    * Creates a new service template.
    */
-  fastify.post<{ Params: CompanyIdParams; Body: CreateBody }>(
+  fastify.post<{ Params: CompanyIdParams; Body: CreateServiceTemplateBody }>(
     '/companies/:companyId/service-templates',
     {
       onRequest: [fastify.authenticate],
@@ -148,7 +151,7 @@ export const serviceTemplatesRoutes: FastifyPluginAsync = async (fastify): Promi
    * PATCH /companies/:companyId/service-templates/:tid
    * Updates a service template. Soft-delete by setting isActive: false.
    */
-  fastify.patch<{ Params: TemplateParams; Body: PatchBody }>(
+  fastify.patch<{ Params: TemplateParams; Body: UpdateServiceTemplateBody }>(
     '/companies/:companyId/service-templates/:tid',
     {
       onRequest: [fastify.authenticate],

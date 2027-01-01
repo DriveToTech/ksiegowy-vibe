@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Contractor, ContractorSummary } from '../../../lib/api-types';
+import type { ContractorSummary, ContractorWithTurnover } from '../../../lib/api-types';
 import { getContractorSummary } from '../../../lib/api-client';
 import type { KsefEnvironment } from '../../../lib/ksef-environment';
 import { Badge } from '../../../components/atoms/Badge';
@@ -27,7 +27,7 @@ export function ContractorList({
   companyId,
   activeEnvironment,
 }: {
-  contractors: Contractor[];
+  contractors: ContractorWithTurnover[];
   canEdit: boolean;
   companyId: string;
   activeEnvironment: KsefEnvironment;
@@ -285,7 +285,7 @@ function ContractorDetail({
   onPeriodChange,
   onClose,
 }: {
-  contractor: Contractor;
+  contractor: ContractorWithTurnover;
   canEdit: boolean;
   summary: ContractorSummary | null;
   period: string;

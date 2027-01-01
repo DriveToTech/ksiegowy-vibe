@@ -1,6 +1,14 @@
 import crypto from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import type { FastifyPluginAsync } from 'fastify';
+import type {
+  AcceptedInvite,
+  CreatedInvite,
+  CreateInviteBody,
+  Invite,
+  Member,
+  UpdateMemberRoleBody,
+} from '@ksiegowy/types';
 import type { AccessTokenPayload } from '../lib/auth-config.js';
 
 // ── JSON Schema ──────────────────────────────────────────────────────────────
@@ -49,8 +57,6 @@ const inviteTokenParamsSchema = {
 
 interface CompanyParams { companyId: string }
 interface MemberParams { companyId: string; userId: string }
-interface PatchMemberBody { role: 'ADMIN' | 'ACCOUNTANT' | 'VIEWER' }
-interface CreateInviteBody { email: string; role?: 'ADMIN' | 'ACCOUNTANT' | 'VIEWER' }
 interface InviteTokenParams { token: string }
 
 // ── Plugin ───────────────────────────────────────────────────────────────────
@@ -64,7 +70,7 @@ export const membersRoutes: FastifyPluginAsync = async (fastify): Promise<void> 
   const changeMembershipKeepingAdministrator = async <Result>(
     companyId: string,
     userId: string,
-    nextRole: PatchMemberBody['role'] | null,
+    nextRole: UpdateMemberRoleBody['role'] | null,
     applyChange: (transaction: Prisma.TransactionClient) => Promise<Result>
   ): Promise<Result> => {
     return fastify.prisma
@@ -110,7 +116,7 @@ export const membersRoutes: FastifyPluginAsync = async (fastify): Promise<void> 
         orderBy: { createdAt: 'asc' }
       });
 
-      return memberships.map((m: (typeof memberships)[number]) => ({
+      return memberships.map((m: (typeof memberships)[number]): Member => ({
         userId: m.userId,
         role: m.role,
         createdAt: m.createdAt.toISOString(),
@@ -123,14 +129,14 @@ export const membersRoutes: FastifyPluginAsync = async (fastify): Promise<void> 
    * PATCH /companies/:companyId/members/:userId
    * Changes a member's role. Requires ADMIN.
    */
-  fastify.patch<{ Params: MemberParams; Body: PatchMemberBody }>(
+  fastify.patch<{ Params: MemberParams; Body: UpdateMemberRoleBody }>(
     '/companies/:companyId/members/:userId',
     {
       onRequest: [fastify.authenticate],
       preHandler: [fastify.requireCompanyRole('ADMIN')],
       schema: { params: memberParamsSchema, body: patchMemberBodySchema }
     },
-    async (request) => {
+    async (request): Promise<Member> => {
       const user = request.user as AccessTokenPayload;
       const { companyId, userId } = request.params;
 
@@ -214,13 +220,15 @@ export const membersRoutes: FastifyPluginAsync = async (fastify): Promise<void> 
 
       fastify.log.info({ companyId, email, role }, 'Invite created');
 
-      return reply.code(201).send({
+      const createdInvite: CreatedInvite = {
         id: invite.id,
         email: invite.email,
         role: invite.role,
         token: invite.token,
         expiresAt: invite.expiresAt.toISOString()
-      });
+      };
+
+      return reply.code(201).send(createdInvite);
     }
   );
 
@@ -279,7 +287,9 @@ export const membersRoutes: FastifyPluginAsync = async (fastify): Promise<void> 
 
       fastify.log.info({ companyId: invite.companyId, userId: user.sub }, 'Invite accepted');
 
-      return reply.code(200).send({ companyId: invite.companyId, role: invite.role });
+      const acceptedInvite: AcceptedInvite = { companyId: invite.companyId, role: invite.role };
+
+      return reply.code(200).send(acceptedInvite);
     }
   );
 
@@ -298,7 +308,7 @@ export const membersRoutes: FastifyPluginAsync = async (fastify): Promise<void> 
         orderBy: { createdAt: 'desc' }
       });
 
-      return invites.map((inv: (typeof invites)[number]) => ({
+      return invites.map((inv: (typeof invites)[number]): Invite => ({
         id: inv.id,
         email: inv.email,
         role: inv.role,

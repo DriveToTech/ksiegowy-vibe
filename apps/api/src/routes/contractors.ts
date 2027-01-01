@@ -1,5 +1,13 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { isValidNip } from '@ksiegowy/shared-utils';
+import type {
+  Contractor,
+  ContractorSummaryQuery,
+  ContractorWithTurnover,
+  CreateContractorBody,
+  ListContractorsQuery,
+  UpdateContractorBody,
+} from '@ksiegowy/types';
 import {
   KSEF_ENVIRONMENT_HEADER_SCHEMA,
   requireExplicitKsefEnvironment,
@@ -153,42 +161,6 @@ export interface ContractorParams {
   id: string;
 }
 
-interface ListContractorsQuery {
-  status?: 'active' | 'inactive' | 'all';
-  year?: number;
-}
-
-interface ContractorSummaryQuery {
-  year?: number;
-}
-
-interface CreateContractorBody {
-  name: string;
-  nip?: string;
-  pesel?: string;
-  addressLine1?: string;
-  addressLine2?: string;
-  countryCode?: string;
-  email?: string;
-  phone?: string;
-  bankAccount?: string;
-  notes?: string;
-}
-
-interface PatchContractorBody {
-  name?: string;
-  nip?: string;
-  pesel?: string;
-  addressLine1?: string;
-  addressLine2?: string;
-  countryCode?: string;
-  email?: string;
-  phone?: string;
-  bankAccount?: string;
-  notes?: string;
-  isActive?: boolean;
-}
-
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 const serializeContractor = (contractor: {
@@ -207,7 +179,7 @@ const serializeContractor = (contractor: {
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
-}) => ({
+}): Contractor => ({
   id: contractor.id,
   companyId: contractor.companyId,
   name: contractor.name,
@@ -262,7 +234,7 @@ export const contractorsRoutes: FastifyPluginAsync = async (fastify): Promise<vo
       sumTurnoverByContractor(fastify.prisma, { companyId, environment, year })
     ]);
 
-    return contractors.map((contractor) => ({
+    return contractors.map((contractor): ContractorWithTurnover => ({
       ...serializeContractor(contractor),
       turnover: (turnoverByContractor.get(contractor.id)?.toFixed(2)) ?? '0.00',
       turnoverYear: year
@@ -341,7 +313,7 @@ export const contractorsRoutes: FastifyPluginAsync = async (fastify): Promise<vo
    * PATCH /companies/:companyId/contractors/:id
    * Updates contractor fields. Validates NIP if supplied.
    */
-  fastify.patch<{ Params: ContractorParams; Body: PatchContractorBody }>('/companies/:companyId/contractors/:id', {
+  fastify.patch<{ Params: ContractorParams; Body: UpdateContractorBody }>('/companies/:companyId/contractors/:id', {
     onRequest: [fastify.authenticate],
     preHandler: [fastify.requireCompanyRole('ACCOUNTANT')],
     schema: {

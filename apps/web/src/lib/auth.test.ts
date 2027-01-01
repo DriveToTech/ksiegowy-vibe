@@ -34,9 +34,9 @@ const violation = new ApiClientError(
   'RESPONSE_CONTRACT_VIOLATION'
 );
 
-function signIn(response: () => Response) {
+function signIn(response: () => Response, companies: unknown = []) {
   cookieValues.set('auth_token', 'token').set('refresh_token', 'token');
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.endsWith('/auth/me') ? response() : Response.json([]))));
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.endsWith('/auth/me') ? response() : Response.json(companies))));
 }
 
 afterEach(() => {
@@ -64,6 +64,13 @@ describe('getAuthSession()', () => {
 });
 
 describe('requireAuthSession()', () => {
+  it('throws a contract violation when the companies response drifts', async () => {
+    signIn(() => Response.json(authMeResponse().build()), [{ id: 'company-1' }]);
+
+    await expect(requireAuthSession('/dashboard')).rejects.toMatchObject({ code: 'RESPONSE_CONTRACT_VIOLATION' });
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
   it('throws the contract violation without redirecting', async () => {
     signIn(() => Response.json(payloadWithoutHouseholds()));
 
