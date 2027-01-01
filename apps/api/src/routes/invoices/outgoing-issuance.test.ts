@@ -10,7 +10,7 @@ const serviceCalls = vi.hoisted(() => ({
   sendInvoiceEmail: vi.fn(),
 }));
 
-vi.mock('../../services/invoice.service.js', async (importOriginal) => ({
+vi.mock('../../services/invoice-issuance-transaction.service.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   issueInvoice: serviceCalls.issueInvoice,
   finalizeInvoiceIssuance: serviceCalls.finalizeInvoiceIssuance,

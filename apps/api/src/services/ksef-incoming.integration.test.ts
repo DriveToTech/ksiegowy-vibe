@@ -7,7 +7,7 @@ vi.mock('@ksiegowy/ksef-client', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   createKsefClient: vi.fn(),
 }));
-vi.mock('./ksef.service.js', () => ({
+vi.mock('./ksef-session.service.js', () => ({
   getOrCreateKsefSession: vi.fn(async () => 'access-token'),
   initKsefSession: vi.fn(async () => 'access-token'),
 }));

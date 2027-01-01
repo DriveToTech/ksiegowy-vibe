@@ -5,14 +5,16 @@ import { InvoiceDomainError } from '../lib/invoice-domain-error.js';
 import { summarizeKsefClientError } from '../lib/ksef-client-error-summary.js';
 import { buildInvoiceKsefStateInclude, resolveInvoiceKsefState } from './invoice-detail-query.js';
 import { assertInvoiceEnvironmentAccess } from './invoice-environment-access.js';
-import { IssuedInvoiceXmlUnavailableError } from './invoice-ksef-submission.service.js';
+import {
+  IssuedInvoiceXmlUnavailableError,
+  KsefSubmissionConflictError,
+  submitInvoiceToKsef,
+} from './invoice-ksef-submission.service.js';
 import {
   attachKsefSubmissionReferences,
   KsefManualReconciliationRequiredError,
-  KsefSubmissionConflictError,
   pollKsefSubmissionStatus,
-  submitInvoiceToKsef,
-} from './ksef.service.js';
+} from './ksef-submission-status.service.js';
 
 export interface KsefInvoiceInput {
   companyId: string;

@@ -4,7 +4,7 @@ import { KsefClientError } from '@ksiegowy/ksef-client';
 import { describe, expect, it } from 'vitest';
 import { InvoiceDomainError } from '../lib/invoice-domain-error.js';
 import { RegistryLimitError } from '../services/company-registry.service.js';
-import { KsefSubmissionConflictError } from '../services/ksef.service.js';
+import { KsefSubmissionConflictError } from '../services/invoice-ksef-submission.service.js';
 import { errorHandlerPlugin } from './error-handler.js';
 
 const buildApplication = async (failure?: () => never) => {

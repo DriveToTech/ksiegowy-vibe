@@ -237,7 +237,7 @@ flowchart TD
 
 ### Invoice Issuance Flow
 
-`POST /companies/:companyId/invoices/:id/issue` only resolves the KSeF environment and serializes the result in the route; `InvoiceIssuanceService` owns the rest. The number reservation and the final status are the transactions inside `invoice.service.ts`.
+`POST /companies/:companyId/invoices/:id/issue` only resolves the KSeF environment and serializes the result in the route; `InvoiceIssuanceService` owns the rest. The number reservation and the final status are the transactions inside `invoice-issuance-transaction.service.ts`.
 
 ```mermaid
 sequenceDiagram
@@ -258,6 +258,27 @@ sequenceDiagram
     end
     Service->>DB: invoice with lines, VAT breakdown, KSeF state
     Service-->>Route: invoice, or InvoiceDomainError
+```
+
+### Invoice and KSeF service modules
+
+Draft creation, numbering, issuance and each KSeF operation live in separate modules. Arrows point from the importer to its dependency.
+
+```mermaid
+flowchart TD
+  Draft[invoice-draft.service] --> Creation[invoice-draft-creation.service]
+  Issuance[invoice-issuance.service] --> Transaction[invoice-issuance-transaction.service]
+  Transaction --> Numbering[invoice-numbering.service]
+  Transaction --> Snapshot[invoice-issuance-snapshot]
+  Lifecycle[invoice-ksef-lifecycle.service] --> Submission[invoice-ksef-submission.service]
+  Lifecycle --> Status[ksef-submission-status.service]
+  Cron[lib/cron] --> Queue[ksef-offline-queue.service]
+  Queue --> Submission
+  Queue --> Status
+  Incoming[ksef-incoming.service] --> Session[ksef-session.service]
+  Submission --> Session
+  Status --> Session
+  Status --> State[invoice-ksef-state.service]
 ```
 
 ### Invoice E-mail Flow

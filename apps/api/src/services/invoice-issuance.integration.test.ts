@@ -15,13 +15,12 @@ vi.mock('@ksiegowy/fa3-xml', async (importOriginal) => ({
 }));
 
 import { createCompanyFixture, createIntegrationDatabase, removeCompanyFixtures, type CompanyFixture } from './integration/company-fixture.js';
+import { createInvoiceDraft, type CreateInvoiceDraftInput } from './invoice-draft-creation.service.js';
 import {
-  createInvoiceDraft,
   finalizeInvoiceIssuance,
   issueInvoice,
-  type CreateInvoiceDraftInput,
   type IssuedInvoiceResult,
-} from './invoice.service.js';
+} from './invoice-issuance-transaction.service.js';
 import { saveFile } from './storage/local-fs.js';
 
 const STALE_ISSUING_AGE_MILLISECONDS = 10 * 60 * 1000;

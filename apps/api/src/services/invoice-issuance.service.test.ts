@@ -12,7 +12,7 @@ const { issueInvoice, finalizeInvoiceIssuance, saveFile, readFile } = vi.hoisted
   readFile: vi.fn(),
 }));
 
-vi.mock('./invoice.service.js', () => ({ issueInvoice, finalizeInvoiceIssuance }));
+vi.mock('./invoice-issuance-transaction.service.js', () => ({ issueInvoice, finalizeInvoiceIssuance }));
 vi.mock('./storage/local-fs.js', () => ({ saveFile, readFile }));
 vi.mock('./backup/company-backup-policy.js', () => ({ triggerCompanyBackupAfterInvoiceIssued: vi.fn() }));
 

@@ -5,7 +5,7 @@ import type { InvoiceLineInput, VatRate } from '@ksiegowy/types';
 import { InvoiceDomainError } from '../lib/invoice-domain-error.js';
 import { buildInvoiceDetailInclude, resolveInvoiceKsefState } from './invoice-detail-query.js';
 import { assertInvoiceEnvironmentAccess } from './invoice-environment-access.js';
-import { createInvoiceDraft, type CreateInvoiceDraftInput, type DraftLineInput } from './invoice.service.js';
+import { createInvoiceDraft, type CreateInvoiceDraftInput, type DraftLineInput } from './invoice-draft-creation.service.js';
 
 export interface InvoiceDraftContent {
   contractorId?: string;

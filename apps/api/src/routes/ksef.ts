@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { blockedStoredXmlErrorPrefix } from '../services/ksef.service.js';
+import { blockedStoredXmlErrorPrefix } from '../services/ksef-offline-queue.service.js';
 import { resolveEffectiveKsefEnvironment } from '../lib/ksef-environment.js';
 
 const companyParamsSchema = {

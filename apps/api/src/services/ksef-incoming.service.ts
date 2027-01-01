@@ -3,7 +3,7 @@ import type { FastifyBaseLogger } from 'fastify';
 import { createKsefClient } from '@ksiegowy/ksef-client';
 import { parseFa3Xml } from '@ksiegowy/fa3-xml';
 import { KsefClientError } from '@ksiegowy/ksef-client';
-import { getOrCreateKsefSession, initKsefSession } from './ksef.service.js';
+import { getOrCreateKsefSession, initKsefSession } from './ksef-session.service.js';
 
 const PAGE_SIZE = 100;
 

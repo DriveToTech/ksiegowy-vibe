@@ -1,138 +1,227 @@
 import type { PrismaClient } from '@prisma/client';
-import { Builder } from 'builder-pattern';
-import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { Fa3ContractError } from '@ksiegowy/fa3-xml';
+import * as Fa3Xml from '@ksiegowy/fa3-xml';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-// PDF rendering needs a Chrome binary; these tests cover the reservation and XML paths.
-vi.mock('@ksiegowy/pdf-templates', () => ({ generateInvoicePdf: vi.fn(async () => Buffer.from('pdf')) }));
-
-import { finalizeInvoiceIssuance, issueInvoice } from './invoice.service.js';
-
-const draft = (override: Record<string, unknown> = {}) => ({
-  id: 'invoice-1',
-  companyId: 'company-1',
-  environment: 'TEST',
-  status: 'DRAFT',
-  invoiceType: 'VAT',
-  invoiceNumber: null,
-  issueDate: new Date('2026-01-10'),
-  paymentMethod: 'BANK_TRANSFER',
-  lines: [{ name: 'Service', quantity: '1', unitNetPrice: '100.00', vatRate: '23', unit: 'szt' }],
-  company: { name: 'Seller', nip: '8990001122', addressLine1: 'Street 1', bankAccount: '11111111111111111111111111', invoiceNumberPattern: 'A/{SEQ}' },
-  contractor: { name: 'Buyer', nip: '5260250274', countryCode: 'PL', addressLine1: 'Street 2' },
-  ...override,
+vi.mock('@ksiegowy/fa3-xml', async (importOriginal) => {
+  const original = await importOriginal<typeof Fa3Xml>();
+  return { ...original, buildFa3Xml: vi.fn(original.buildFa3Xml) };
 });
 
-const buildIssuancePrisma = (invoice: ReturnType<typeof draft>) => {
-  let reservedInvoice: Record<string, unknown> = invoice;
-  const reserve = vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
-    reservedInvoice = { ...reservedInvoice, ...data };
-    return reservedInvoice;
-  });
-  const transactionClient = {
-    $queryRaw: vi.fn()
-      .mockResolvedValueOnce([{ id: 'invoice-1' }])
-      .mockResolvedValueOnce([{ invoice_seq: {} }]),
-    company: { update: vi.fn(async () => ({})) },
-    invoice: { findUnique: vi.fn(async () => invoice), update: reserve },
-  };
-  const totalsUpdate = vi.fn(async () => reservedInvoice);
-  const prisma = Builder<PrismaClient>()
-    .$transaction(vi.fn(async (callback: (client: unknown) => Promise<unknown>) => callback(transactionClient)) as never)
-    .invoice({ update: totalsUpdate } as never)
-    .build();
+import { finalizeInvoiceIssuance, issueInvoice } from './invoice-issuance-transaction.service.js';
 
-  return { prisma, reserve, totalsUpdate };
-};
+const createdStorageDirectories: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(
+    createdStorageDirectories.splice(0).map((directory) =>
+      fs.rm(directory, { recursive: true, force: true })
+    )
+  );
+});
 
 describe('issueInvoice()', () => {
-  it('reserves the number with the seller and buyer snapshot and builds checksummed artifacts', async () => {
-    const { prisma, reserve, totalsUpdate } = buildIssuancePrisma(draft());
-
-    const result = await issueInvoice(prisma, 'invoice-1', 'company-1', 'TEST');
-
-    expect(reserve.mock.calls[0]![0]).toMatchObject({ where: { id: 'invoice-1' } });
-    expect(reserve.mock.calls[0]![0].data).toEqual({
-      invoiceNumber: 'A/1',
+  const buildPrismaWithReservedInvoice = (lineQuantity: string) => {
+    const reservedInvoice = {
+      id: 'invoice-1',
+      companyId: 'company-1',
+      environment: 'TEST',
       status: 'ISSUING',
-      issuingStartedAt: expect.any(Date),
+      invoiceType: 'VAT',
+      invoiceNumber: 'FV 1/1/2026',
+      issueDate: new Date('2026-01-10'),
       sellerName: 'Seller',
       sellerNip: '8990001122',
       sellerAddress1: 'Street 1',
-      sellerAddress2: null,
-      sellerEmail: null,
-      sellerPhone: null,
-      sellerBank: null,
-      sellerAccount: '11111111111111111111111111',
       buyerName: 'Buyer',
-      buyerNip: '5260250274',
+      buyerNip: null,
       buyerAddress1: 'Street 2',
-      buyerAddress2: null,
-      buyerCountry: 'PL',
+      paymentMethod: 'CASH',
+      lines: [{ name: 'Service', quantity: lineQuantity, unitNetPrice: '100.00', vatRate: '23', unit: 'szt' }],
+    };
+    const prisma = {
+      $transaction: vi.fn(async (callback: (transactionClient: unknown) => Promise<unknown>) => callback({
+        $queryRaw: vi.fn(async () => [{ id: 'invoice-1' }]),
+        invoice: {
+          findUnique: vi.fn(async () => ({
+            ...reservedInvoice,
+            status: 'DRAFT',
+            invoiceNumber: 'FV 1/1/2026',
+            company: { invoiceNumberPattern: null },
+            contractor: { nip: null, countryCode: 'DE' },
+          })),
+          update: vi.fn(async () => reservedInvoice),
+        },
+      })),
+      invoice: { update: vi.fn(async () => reservedInvoice) },
+    } as unknown as PrismaClient;
+    return prisma;
+  };
+
+  it('keeps a FA(3) totals mismatch as a 500 domain error with the original message', async () => {
+    vi.mocked(Fa3Xml.buildFa3Xml).mockImplementationOnce(() => {
+      throw new Fa3ContractError('INVOICE_TOTALS_MISMATCH', 'Invoice totals do not match FA(3) rounding assumptions: totalNet');
     });
-    expect(totalsUpdate).toHaveBeenCalledWith(expect.objectContaining({
+
+    await expect(issueInvoice(buildPrismaWithReservedInvoice('1'), 'invoice-1', 'company-1', 'TEST')).rejects.toMatchObject({
+      code: 'INVOICE_TOTALS_MISMATCH',
+      statusCode: 500,
+      message: 'Invoice totals do not match FA(3) rounding assumptions: totalNet',
+    });
+  });
+
+  it('keeps other FA(3) contract failures as a 500 INVOICE_XML_INVALID with the original message', async () => {
+    await expect(issueInvoice(buildPrismaWithReservedInvoice('not-a-number'), 'invoice-1', 'company-1', 'TEST')).rejects.toMatchObject({
+      code: 'INVOICE_XML_INVALID',
+      statusCode: 500,
+      message: expect.stringContaining('Invalid decimal value'),
+    });
+  });
+
+  it('commits stale ISSUING recovery as DRAFT without allocating another number', async () => {
+    const invoiceUpdate = vi.fn(async () => ({}));
+    const staleInvoice = {
+      id: 'invoice-1',
+      status: 'ISSUING',
+      invoiceNumber: 'FV 1/9/2026',
+      issuingStartedAt: new Date(Date.now() - 10 * 60 * 1000),
+      updatedAt: new Date(Date.now() - 10 * 60 * 1000),
+    };
+    const prisma = {
+      $transaction: vi.fn(async (callback: (transactionClient: unknown) => Promise<unknown>) => callback({
+        $queryRaw: vi.fn(async () => [{ id: 'invoice-1' }]),
+        invoice: {
+          findUnique: vi.fn(async () => staleInvoice),
+          update: invoiceUpdate,
+        },
+        fileRecord: {
+          findMany: vi.fn(async () => []),
+        },
+      })),
+    } as unknown as PrismaClient;
+
+    await expect(issueInvoice(prisma, 'invoice-1', 'company-1', 'TEST')).rejects.toThrow(
+      expect.objectContaining({ code: 'INVOICE_ISSUANCE_STALE', message: 'Invoice invoice-1 issuance was stale and reset to DRAFT; retry issuance' }),
+    );
+    expect(invoiceUpdate).toHaveBeenCalledWith({
       where: { id: 'invoice-1' },
-      data: { totalNet: '100.00', totalVat: '23.00', totalGross: '123.00' },
-    }));
-    expect(result.xmlString).toContain('<P_2>A/1</P_2>');
-    expect(result.xmlChecksum).toBe(crypto.createHash('sha256').update(result.xmlString).digest('hex'));
-    expect(result.pdfChecksum).toBe(crypto.createHash('sha256').update(result.pdfBuffer).digest('hex'));
-  });
-
-  it('writes the correction reference of a KOR invoice into the XML and numbers it in the KOR sequence', async () => {
-    const { prisma, reserve } = buildIssuancePrisma(draft({
-      invoiceType: 'KOR',
-      correctedInvoiceId: 'invoice-0',
-      correctedKsefRef: '8982160168-20260411-5144C4800000-D5',
-      correctionReason: 'Price change',
-      correctedInvoice: { companyId: 'company-1', environment: 'TEST', invoiceNumber: 'FV 1/1/2026', issueDate: new Date('2026-01-02') },
-    }));
-
-    const result = await issueInvoice(prisma, 'invoice-1', 'company-1', 'TEST');
-
-    expect(reserve.mock.calls[0]![0].data.invoiceNumber).toBe('KOR 1/1/2026');
-    expect(result.xmlString).toContain('8982160168-20260411-5144C4800000-D5');
-    expect(result.xmlString).toContain('Price change');
-    expect(result.xmlString).toContain('FV 1/1/2026');
-  });
-
-  it('refuses to build artifacts from an incomplete snapshot', async () => {
-    const { prisma } = buildIssuancePrisma(draft({ company: { nip: '8990001122', addressLine1: 'Street 1' } }));
-
-    await expect(issueInvoice(prisma, 'invoice-1', 'company-1', 'TEST')).rejects.toMatchObject({
-      code: 'INVOICE_SNAPSHOT_INCOMPLETE',
-      message: 'Issued invoice snapshot is missing seller name',
+      data: { status: 'DRAFT', issuedAt: null, issuingStartedAt: null },
     });
+  });
+
+  it('rejects a concurrent fresh ISSUING request instead of becoming a second writer', async () => {
+    const invoiceUpdate = vi.fn();
+    const prisma = {
+      $transaction: vi.fn(async (callback: (transactionClient: unknown) => Promise<unknown>) => callback({
+        $queryRaw: vi.fn(async () => [{ id: 'invoice-1' }]),
+        invoice: {
+          findUnique: vi.fn(async () => ({
+            id: 'invoice-1',
+            status: 'ISSUING',
+            invoiceNumber: 'FV 1/9/2026',
+            issuingStartedAt: new Date(),
+            updatedAt: new Date(),
+          })),
+          update: invoiceUpdate,
+        },
+        fileRecord: {
+          findMany: vi.fn(),
+        },
+      })),
+    } as unknown as PrismaClient;
+
+    await expect(issueInvoice(prisma, 'invoice-1', 'company-1', 'TEST')).rejects.toThrow(
+      expect.objectContaining({ code: 'INVOICE_ISSUANCE_IN_PROGRESS', message: 'Invoice invoice-1 issuance is already in progress' }),
+    );
+    expect(invoiceUpdate).not.toHaveBeenCalled();
+  });
+
+  it('rejects a buyer whose NIP fails the checksum', async () => {
+    const prisma = {
+      $transaction: vi.fn(async (callback: (transactionClient: unknown) => Promise<unknown>) => callback({
+        $queryRaw: vi.fn(async () => [{ id: 'invoice-1' }]),
+        invoice: {
+          findUnique: vi.fn(async () => ({
+            id: 'invoice-1',
+            status: 'DRAFT',
+            lines: [{ id: 'line-1' }],
+            contractor: { nip: '1234567890', countryCode: 'PL' },
+          })),
+        },
+      })),
+    } as unknown as PrismaClient;
+
+    await expect(issueInvoice(prisma, 'invoice-1', 'company-1', 'TEST')).rejects.toThrow(expect.objectContaining({ code: 'INVOICE_BUYER_NIP_INVALID', message: 'Invalid buyer NIP' }));
+  });
+
+  it('does not apply the NIP checksum to a foreign buyer tax id', async () => {
+    const prisma = {
+      $transaction: vi.fn(async (callback: (transactionClient: unknown) => Promise<unknown>) => callback({
+        $queryRaw: vi.fn(async () => [{ id: 'invoice-1' }]),
+        invoice: {
+          findUnique: vi.fn(async () => ({
+            id: 'invoice-1',
+            status: 'DRAFT',
+            invoiceType: 'KOR',
+            correctedInvoiceId: null,
+            lines: [{ id: 'line-1' }],
+            contractor: { nip: 'DE123456789', countryCode: 'DE' },
+          })),
+        },
+      })),
+    } as unknown as PrismaClient;
+
+    await expect(issueInvoice(prisma, 'invoice-1', 'company-1', 'TEST')).rejects.toThrow('KOR invoice is missing correctedInvoiceId');
   });
 });
 
 describe('finalizeInvoiceIssuance()', () => {
-  it.each([
-    ['ISSUING', 1],
-    ['ISSUED', 0],
-  ])('returns the ISSUED invoice from %s when both files verify', async (status, updates) => {
-    const storageDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'ksiegowy-finalize-'));
-    const files = await Promise.all(['outgoing_pdf', 'outgoing_xml'].map(async (type) => {
-      const filePath = path.join(storageDirectory, type);
-      await fs.writeFile(filePath, type);
-      return { type, path: filePath, checksum: crypto.createHash('sha256').update(type).digest('hex'), sizeBytes: type.length };
-    }));
-    const update = vi.fn(async () => ({ status: 'ISSUED' }));
-    const prisma = Builder<PrismaClient>()
-      .$transaction(vi.fn(async (callback: (client: unknown) => Promise<unknown>) => callback({
-        $queryRaw: vi.fn(async () => [{ id: 'invoice-1', status }]),
-        fileRecord: { findMany: vi.fn(async () => files) },
-        invoice: { findUnique: vi.fn(async () => ({ status: 'ISSUED' })), update },
-      })) as never)
-      .build();
+  it('does not mark ISSUING as ISSUED when a file is missing or corrupt', async () => {
+    const storageDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'ksiegowy-storage-'));
+    createdStorageDirectories.push(storageDirectory);
+    const corruptPdfPath = path.join(storageDirectory, 'invoice.pdf');
+    await fs.writeFile(corruptPdfPath, 'corrupt pdf');
 
-    const result = await finalizeInvoiceIssuance(prisma, 'invoice-1', 'company-1', 'TEST', files[0]!.checksum, files[1]!.checksum);
-    await fs.rm(storageDirectory, { recursive: true, force: true });
+    const invoiceUpdate = vi.fn();
+    const prisma = {
+      $transaction: vi.fn(async (callback: (transactionClient: unknown) => Promise<unknown>) => callback({
+        $queryRaw: vi.fn(async () => [{ id: 'invoice-1', status: 'ISSUING' }]),
+        fileRecord: {
+          findMany: vi.fn(async () => [
+            {
+              type: 'outgoing_pdf',
+              path: corruptPdfPath,
+              checksum: 'expected-pdf-checksum',
+              sizeBytes: 10,
+            },
+            {
+              type: 'outgoing_xml',
+              path: path.join(storageDirectory, 'missing.xml'),
+              checksum: 'expected-xml-checksum',
+              sizeBytes: 10,
+            },
+          ]),
+        },
+        invoice: {
+          findUnique: vi.fn(),
+          update: invoiceUpdate,
+        },
+      })),
+    } as unknown as PrismaClient;
 
-    expect(result).toEqual({ status: 'ISSUED' });
-    expect(update).toHaveBeenCalledTimes(updates);
+    await expect(
+      finalizeInvoiceIssuance(
+        prisma,
+        'invoice-1',
+        'company-1',
+        'TEST',
+        'expected-pdf-checksum',
+        'expected-xml-checksum',
+      )
+    ).rejects.toThrow(expect.objectContaining({ code: 'INVOICE_ISSUANCE_ARTIFACTS_MISSING', message: 'Invoice artifacts are not both persisted; invoice remains ISSUING' }));
+    expect(invoiceUpdate).not.toHaveBeenCalled();
   });
 });
