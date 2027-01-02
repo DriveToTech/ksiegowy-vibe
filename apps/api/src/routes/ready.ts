@@ -1,4 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
+import { checkDatabaseReadiness } from '../services/database-readiness.js';
 
 const readyRouteSchema = {
   response: {
@@ -17,10 +18,9 @@ const readyRouteSchema = {
 
 export const readyRoutes: FastifyPluginAsync = async (fastify): Promise<void> => {
   fastify.get('/ready', { schema: readyRouteSchema }, async (request, reply) => {
-    const databaseError = await Promise.all([
-      fastify.prisma.$queryRaw`SELECT 1`,
-      fastify.householdDatabase.$queryRaw`SELECT 1`
-    ]).then(() => null).catch((error: unknown) => ({ error }));
+    const databaseError = await checkDatabaseReadiness(fastify.prisma, fastify.householdDatabase)
+      .then(() => null)
+      .catch((error: unknown) => ({ error }));
 
     if (databaseError) {
       request.log.error(databaseError, 'Database readiness check failed');

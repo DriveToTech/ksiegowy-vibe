@@ -4,8 +4,8 @@ import { authorizeCompanyRole } from '../../plugins/company-membership.js';
 import {
   getAuthUrl,
   exchangeCodeAndStore,
-  GDriveBackupProvider,
 } from '../../services/backup/gdrive.js';
+import { runManualGoogleDriveBackup } from '../../services/backup/manual-google-drive-backup.js';
 
 interface CompanyIdQuery { companyId: string }
 interface CallbackQuery { code: string; state: string }
@@ -172,29 +172,7 @@ export const backupRoutes: FastifyPluginAsync = async (fastify): Promise<void> =
       const encryptionKey = process.env['ENCRYPTION_KEY'];
       if (!encryptionKey) throw fastify.httpErrors.internalServerError('ENCRYPTION_KEY not configured');
 
-      const provider = new GDriveBackupProvider(encryptionKey);
-      const startedAt = new Date();
-
-      const result = await provider.run(fastify.prisma, storageBase, companyId).catch((err: unknown) => ({
-        provider: 'gdrive',
-        filesCount: 0,
-        bytesTotal: 0,
-        error: err instanceof Error ? err.message : String(err),
-      }));
-
-      await fastify.prisma.backupRun.create({
-        data: {
-          provider: 'gdrive',
-          companyId,
-          triggerSource: 'manual_admin',
-          status: result.error ? 'error' : 'success',
-          filesCount: result.filesCount,
-          bytesTotal: result.bytesTotal,
-          errorMessage: result.error ?? null,
-          startedAt,
-          finishedAt: new Date(),
-        },
-      });
+      const result = await runManualGoogleDriveBackup(fastify.prisma, { companyId, encryptionKey, storageBasePath: storageBase });
 
       if (result.error) {
         fastify.log.error({ companyId, err: result.error }, 'Google Drive backup failed');

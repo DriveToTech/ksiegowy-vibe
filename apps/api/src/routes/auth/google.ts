@@ -1,11 +1,8 @@
 import { z } from 'zod';
-import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import { listHouseholdsForUser } from '@ksiegowy/household-service';
 import type { AccessTokenPayload, RefreshTokenPayload } from '../../lib/auth-config.js';
-
-type AppPrisma = FastifyInstance['prisma'];
-type MembershipRole = 'ADMIN' | 'ACCOUNTANT' | 'VIEWER';
-interface SessionCompany { id: string; role: MembershipRole }
+import { loadUserSession, upsertUserFromGoogleProfile } from '../../services/user-session.service.js';
 
 const googleOAuthUnavailableSchema = {
   type: 'object',
@@ -147,15 +144,6 @@ const buildGoogleUnavailablePayload = (missingEnv: readonly string[]) => ({
   missingEnv: [...missingEnv]
 });
 
-const toSessionCompanies = (
-  memberships: Array<{ companyId: string; role: MembershipRole }>
-): SessionCompany[] => {
-  return memberships.map((membership) => ({
-    id: membership.companyId,
-    role: membership.role
-  }));
-};
-
 const toAccessTokenPayload = (session: {
   user: { id: string; email: string; name: string | null; avatarUrl: string | null };
 }): AccessTokenPayload => {
@@ -175,117 +163,6 @@ const toRefreshTokenPayload = (payload: AccessTokenPayload): RefreshTokenPayload
 
 const buildPostLoginRedirectUrl = (appUrl: string): string => {
   return new URL('/dashboard', appUrl).toString();
-};
-
-const loadUserSession = async (
-  prisma: AppPrisma,
-  userId: string
-): Promise<{
-  user: { id: string; email: string; name: string | null; avatarUrl: string | null };
-  companies: SessionCompany[];
-}> => {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    include: {
-      memberships: {
-        select: {
-          companyId: true,
-          role: true
-        }
-      }
-    }
-  });
-
-  if (!user) {
-    throw new Error(`User ${userId} not found`);
-  }
-
-  return {
-    user: {
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      avatarUrl: user.avatarUrl
-    },
-    companies: toSessionCompanies(user.memberships)
-  };
-};
-
-const upsertUserFromGoogleProfile = async (
-  prisma: AppPrisma,
-  profile: z.infer<typeof googleProfileSchema>
-): Promise<{
-  user: { id: string; email: string; name: string | null; avatarUrl: string | null };
-  companies: SessionCompany[];
-}> => {
-  const userData = {
-    email: profile.email,
-    googleId: profile.sub,
-    ...(profile.name !== undefined ? { name: profile.name } : {}),
-    ...(profile.picture !== undefined ? { avatarUrl: profile.picture } : {}),
-    lastLoginAt: new Date()
-  };
-
-  const existingByGoogleId = await prisma.user.findUnique({
-    where: { googleId: profile.sub },
-    include: {
-      memberships: {
-        select: {
-          companyId: true,
-          role: true
-        }
-      }
-    }
-  });
-
-  const existingByEmail = await prisma.user.findUnique({
-    where: { email: profile.email },
-    include: {
-      memberships: {
-        select: {
-          companyId: true,
-          role: true
-        }
-      }
-    }
-  });
-
-  if (
-    existingByGoogleId !== null &&
-    existingByEmail !== null &&
-    existingByGoogleId.id !== existingByEmail.id
-  ) {
-    throw new Error('Google account conflicts with an existing user record');
-  }
-
-  const targetUserId = existingByGoogleId?.id ?? existingByEmail?.id;
-
-  const user = targetUserId
-    ? await prisma.user.update({
-        where: { id: targetUserId },
-        data: userData
-      })
-    : await prisma.user.create({
-        data: userData
-      });
-
-  const memberships = await prisma.companyMembership.findMany({
-    where: { userId: user.id },
-    select: {
-      companyId: true,
-      role: true
-    }
-  });
-
-  return {
-    user: {
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      avatarUrl: user.avatarUrl
-    },
-    companies: toSessionCompanies(memberships)
-  };
 };
 
 export const authRoutes: FastifyPluginAsync = async (fastify): Promise<void> => {

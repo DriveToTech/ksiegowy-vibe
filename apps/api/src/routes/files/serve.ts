@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { authorizeCompanyRole } from '../../plugins/company-membership.js';
 import { KSEF_ENVIRONMENT_QUERY_SCHEMA, resolveEffectiveKsefEnvironment } from '../../lib/ksef-environment.js';
-import { readFile } from '../../services/storage/local-fs.js';
+import { findFileRecordWithOwner, readFile } from '../../services/storage/local-fs.js';
 
 // ── JSON Schema definitions ─────────────────────────────────────────────────
 
@@ -75,13 +75,7 @@ export const fileServeRoutes: FastifyPluginAsync = async (fastify): Promise<void
       const { fileId } = request.params;
 
       // Look up the record first to identify the owning company
-      const record = await fastify.prisma.fileRecord.findUnique({
-        where: { id: fileId },
-        include: {
-          invoice: { select: { companyId: true, environment: true } },
-          incomingInvoice: { select: { companyId: true, environment: true } },
-        },
-      });
+      const record = await findFileRecordWithOwner(fastify.prisma, fileId);
 
       if (!record) {
         throw fastify.httpErrors.notFound('File not found');

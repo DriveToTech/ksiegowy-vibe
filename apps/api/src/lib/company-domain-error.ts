@@ -4,7 +4,7 @@
  */
 export class CompanyDomainError extends Error {
   public constructor(
-    public readonly statusCode: 400 | 404 | 409,
+    public readonly statusCode: 400 | 401 | 403 | 404 | 409 | 410,
     message: string,
   ) {
     super(message);
