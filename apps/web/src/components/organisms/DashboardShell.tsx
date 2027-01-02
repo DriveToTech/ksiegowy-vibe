@@ -10,7 +10,6 @@ import { t } from '../../lib/translations';
 import { AppHeader } from './AppHeader';
 import { DashboardNavigation } from './DashboardNavigation';
 import { AdvisorWorkspace, AdvisorPanel, AdvisorTrigger } from '../advisor/AdvisorWorkspace';
-import { fallbackUnlessContractViolation } from '../../lib/api-client';
 
 const navigationItems = [
   { href: '/dashboard', label: t.nav.overview, mobileLabel: t.nav.mobileOverview, icon: 'overview' as const },
@@ -64,7 +63,9 @@ export async function DashboardShell({ children, session }: DashboardShellProps)
   const companyId = session.activeCompanyId;
 
   const summary = companyId && session.activeKsefEnvironment
-    ? await getDashboardSummary(companyId, session.activeKsefEnvironment).catch(fallbackUnlessContractViolation(null))
+    // Only feeds the sidebar badges of every /dashboard page, so even a contract violation just hides them.
+    // The overview page reads the summary itself and shows the error page.
+    ? await getDashboardSummary(companyId, session.activeKsefEnvironment).catch(() => null)
     : null;
   const outgoingTotal = summary?.totalInvoices ?? null;
   const incomingNeedsAction = summary?.attention.incoming ?? null;

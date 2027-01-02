@@ -557,7 +557,7 @@ flowchart TD
 
 The dashboard lives in `outgoing-invoice.ts` because its recent invoices are invoice list items. The incoming list has no `ksefReference` (its Fastify response schema strips it), so `IncomingInvoiceSummary` lacks it while the upload and detail schemas require it. Line and VAT breakdown rates, the correction impact type and the incoming payment method are free text columns, so responses accept any string. `apps/api/src/routes/invoice-contracts.test.ts` sends real route responses through these schemas.
 
-The invoice detail and edit pages, the incoming review page and the dashboard shell fall back on failed reads, but rethrow a contract violation:
+The invoice detail and edit pages (`rethrowContractViolation`) and the incoming review page (`fallbackUnlessContractViolation`) render their own error states, but rethrow a contract violation. The one exception is the summary read of the dashboard shell: it only feeds sidebar badges on every `/dashboard` page, so any failure hides them, while the overview page's own read still reaches the error boundary.
 
 ```mermaid
 sequenceDiagram

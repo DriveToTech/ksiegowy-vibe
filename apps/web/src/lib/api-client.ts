@@ -86,11 +86,16 @@ export class ApiClientError extends Error {
   }
 }
 
+// A contract violation is never handled locally: call this first in a `catch` that renders its own error state.
+export function rethrowContractViolation(error: unknown): void {
+  if (error instanceof ApiClientError && error.code === RESPONSE_CONTRACT_VIOLATION) throw error;
+}
+
 // The one fallback for a failed read: `.catch(fallbackUnlessContractViolation(null))`.
 // A contract violation is never replaced by a fallback; it reaches the error boundary.
 export function fallbackUnlessContractViolation<T>(fallback: T): (error: unknown) => T {
   return (error) => {
-    if (error instanceof ApiClientError && error.code === RESPONSE_CONTRACT_VIOLATION) throw error;
+    rethrowContractViolation(error);
     return fallback;
   };
 }
