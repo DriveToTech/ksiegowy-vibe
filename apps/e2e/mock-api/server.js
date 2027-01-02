@@ -3,6 +3,7 @@
 
 const http = require('http');
 const crypto = require('crypto');
+const { contractViolations, findContractViolation } = require('./response-contracts');
 
 const TEST_USER = {
   id: 'test-user-id',
@@ -1318,6 +1319,11 @@ function parseCookies(req) {
  * @param {Record<string, string>} [extraHeaders]
  */
 function respond(req, res, status, data, extraHeaders = {}) {
+  if (status >= 200 && status < 300 && status !== 204) {
+    const violation = findContractViolation(req.method ?? 'GET', (req.url ?? '/').split('?')[0], data);
+    // Error statuses are not checked, so this does not recurse.
+    if (violation) return respond(req, res, 500, { error: 'Mock response contract violation', message: violation });
+  }
   const origin = req.headers['origin'];
   res.writeHead(status, {
     'Content-Type': 'application/json',
@@ -1383,6 +1389,10 @@ const server = http.createServer((req, res) => {
 
   if (url === '/health' && method === 'GET') {
     return respond(req, res, 200, { status: 'ok' });
+  }
+
+  if (url === '/contract-violations' && method === 'GET') {
+    return respond(req, res, 200, contractViolations);
   }
 
   if (url === '/auth/refresh' && method === 'POST') {
@@ -1497,7 +1507,7 @@ const server = http.createServer((req, res) => {
           }
           const credential = TEST_KSEF_SETTINGS.credentials.find((item) => item.environment === environment);
           if (credential) credential.hasToken = true;
-          return respond(req, res, 200, {});
+          return respond(req, res, 204, {});
         })
         .catch(() => respond(req, res, 400, { error: 'Invalid JSON body' }));
     }
@@ -1509,7 +1519,7 @@ const server = http.createServer((req, res) => {
           return respond(req, res, 400, { error: 'ksefToken is required' });
         }
         access.entry.ksefCredentials[/** @type {'TEST' | 'PRODUCTION'} */ (environment)] = true;
-        return respond(req, res, 200, {});
+        return respond(req, res, 204, {});
       })
       .catch(() => respond(req, res, 400, { error: 'Invalid JSON body' }));
   }
@@ -1847,6 +1857,9 @@ const server = http.createServer((req, res) => {
     const [, companyId, incomingInvoiceId] = incomingOcrStatusMatch;
     const incomingInvoice = companyId === TEST_COMPANY.id ? incomingInvoices.get(incomingInvoiceId) : undefined;
     if (!incomingInvoice) return respond(req, res, 404, { error: 'Not found' });
+    const statusEvent = { status: incomingInvoice.status, ocrError: incomingInvoice.ocrError, ocrModel: incomingInvoice.ocrModel };
+    const violation = findContractViolation(method, url, statusEvent);
+    if (violation) return respond(req, res, 500, { error: 'Mock response contract violation', message: violation });
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache',
@@ -1854,7 +1867,7 @@ const server = http.createServer((req, res) => {
       'Access-Control-Allow-Origin': req.headers['origin'] ?? '*',
       'Access-Control-Allow-Credentials': 'true',
     });
-    res.write(`data: ${JSON.stringify({ status: incomingInvoice.status, ocrError: incomingInvoice.ocrError, ocrModel: incomingInvoice.ocrModel })}\n\n`);
+    res.write(`data: ${JSON.stringify(statusEvent)}\n\n`);
     res.end();
     return;
   }

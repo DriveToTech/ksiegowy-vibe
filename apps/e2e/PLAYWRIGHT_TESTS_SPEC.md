@@ -33,7 +33,8 @@ apps/e2e/tests/
 
 Playwright starts both servers from `apps/e2e/playwright.config.ts`:
 
-- Mock API: `http://localhost:3199`, from `mock-api/server.js`, with mutable synthetic fixture maps.
+- Mock API: `http://localhost:3199`, from `mock-api/server.js`, with mutable synthetic fixture maps. The command builds `@ksiegowy/types` first.
+- Response contracts: successful JSON mock responses are checked against the `packages/types` schemas (`mock-api/response-contracts.js`); any violation or unmapped route fails the run in the global teardown (`response-contract-teardown.ts`).
 - Next.js web: `http://localhost:3200`, a production build (`next build --webpack && next start`; webpack because Turbopack cannot resolve the app's `next/font/google` imports reliably in CI). Both `API_URL` and `NEXT_PUBLIC_API_URL` are set to `http://localhost:3199`. The 300 s `webServer.timeout` covers the build. Do not go back to `next dev`: on-demand compilation consumed the 30 s test budget on first route visits, and a hot update could force a full page reload that dropped an in-flight client navigation (seen in `household-ledger.spec.ts` and `household-phase3.spec.ts` as a URL that never changed). `next build` rewrites `apps/web/next-env.d.ts`; do not commit that change.
 - Server reuse: disabled for both servers, so a stale local process is not reused.
 - Workers: exactly `1` in local and CI runs so mutation tests share one mock process deterministically.
