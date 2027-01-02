@@ -742,13 +742,13 @@ flowchart LR
 ```
 
 ```bash
-pnpm --filter @ksiegowy/ksef-client test -- src/auth.test.ts
+pnpm --filter @ksiegowy/ksef-client test src/auth.test.ts
 ```
 
 ### Running unit tests
 
 ```bash
-pnpm --filter @ksiegowy/api test -- src/services/<filename>.test.ts
+pnpm --filter @ksiegowy/api test src/services/<filename>.test.ts
 ```
 
 ### In-process cron jobs and multi-replica locking
