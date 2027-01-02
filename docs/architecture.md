@@ -593,6 +593,22 @@ flowchart LR
   MCP --> Database
   Corpus --> MCP
 ```
+
+Advisor route files handle authentication, authorization, input validation and HTTP or SSE responses; data access lives in the services under `apps/api/src/services/advisor`.
+
+```mermaid
+flowchart LR
+  Routes[advisor route files] --> Access[advisor-access]
+  Routes --> Conversations[advisor-conversations]
+  Routes --> Settings[advisor-settings]
+  Routes --> Insights[advisor-insights]
+  Routes --> Connector[advisor-connector]
+  Access --> Database[(PostgreSQL)]
+  Conversations --> Database
+  Settings --> Database
+  Insights --> Database
+  Connector --> Database
+```
 ---
 
 ## Household Bounded Context (Personal Mode)
