@@ -9,12 +9,12 @@ import { advisorConnectorRoutes } from './advisor-connectors.js';
 import { advisorInsightRoutes } from './advisor-insights.js';
 import { AdvisorError, advisorProviderSchema, advisorScopeSchema } from '../services/advisor/advisor-contract.js';
 import { requireAdvisorEnabled, requireAdvisorMembership, requireAdvisorOrigin, requireAdvisorPolicy, readAdvisorConnection } from '../services/advisor/advisor-access.js';
-import { answerAdvisorQuestion, requireAdvisorReplyTarget } from '../services/advisor/advisor.service.js';
+import { answerAdvisorQuestion } from '../services/advisor/advisor.service.js';
+import { claimAdvisorTurn, createAdvisorConversation, deleteAdvisorConversation, finishUnansweredAdvisorTurn, isAdvisorTurnStale, listAdvisorConversations,
+  openAdvisorTurn, readAdvisorConversationHistory, requireAdvisorConversation } from '../services/advisor/advisor-conversations.js';
 
 interface ConversationParameters { companyId: string; conversationId: string }
 const messageSchema = z.object({ requestId: z.uuid(), question: z.string().trim().min(1).max(4000), scope: advisorScopeSchema, replyToTurnId: z.cuid().optional() }).strict();
-// Generation aborts at the answer timeout; a turn still PENDING a minute later has lost its worker.
-const stalePendingTurnMilliseconds = (advisorAnswerTimeoutSeconds + 60) * 1000;
 
 export const advisorRoutes: FastifyPluginAsync = async (server) => {
   const activeRequests = new Set<AbortController>();
@@ -51,8 +51,7 @@ export const advisorRoutes: FastifyPluginAsync = async (server) => {
   server.get<{ Params: { companyId: string } }>('/conversations', async (request) => {
     const membership = await requireAdvisorMembership(request, request.params.companyId);
     const environment = requireExplicitKsefEnvironment(request);
-    return server.prisma.advisorConversation.findMany({ where: { membershipId: membership.id, environment, expiresAt: { gt: new Date() } },
-      orderBy: { createdAt: 'desc' }, take: 50, select: { id: true, title: true, provider: true, model: true, createdAt: true } });
+    return listAdvisorConversations(server.prisma, { membershipId: membership.id, environment });
   });
   server.post<{ Params: { companyId: string } }>('/conversations', async (request) => {
     const membership = await requireAdvisorMembership(request, request.params.companyId);
@@ -60,63 +59,31 @@ export const advisorRoutes: FastifyPluginAsync = async (server) => {
     const body = z.object({ provider: advisorProviderSchema, title: z.string().trim().min(1).max(120) }).strict().parse(request.body);
     const policy = requireAdvisorPolicy(membership, body.provider);
     const connection = await readAdvisorConnection(request, membership.id, body.provider);
-    const count = await server.prisma.advisorConversation.count({ where: { membershipId: membership.id } });
-    if (count >= 100) throw new AdvisorError(409, 'HISTORY_LIMIT', 'Delete an older conversation before creating another');
-    return server.prisma.advisorConversation.create({ data: { membershipId: membership.id, environment, provider: body.provider,
-      model: connection.model, title: body.title, expiresAt: new Date(Date.now() + policy.retentionDays * 86_400_000) },
-      select: { id: true, title: true, provider: true, model: true, createdAt: true } });
+    return createAdvisorConversation(server.prisma, { membershipId: membership.id, environment, provider: body.provider,
+      model: connection.model, title: body.title, retentionDays: policy.retentionDays });
   });
   server.get<{ Params: ConversationParameters }>('/conversations/:conversationId', async (request) => {
     const membership = await requireAdvisorMembership(request, request.params.companyId);
     const environment = requireExplicitKsefEnvironment(request);
-    const conversation = await server.prisma.advisorConversation.findFirst({ where: { id: request.params.conversationId, membershipId: membership.id, environment, expiresAt: { gt: new Date() } },
-      select: { id: true, title: true, provider: true, model: true, createdAt: true,
-        turns: { orderBy: { createdAt: 'asc' }, take: 100, select: { id: true, question: true, status: true, answer: true, replyToTurnId: true, createdAt: true } } } });
-    if (!conversation) throw new AdvisorError(404, 'CONVERSATION_NOT_FOUND', 'Conversation not found');
-    return { ...conversation, turns: conversation.turns.map((turn) => ({ ...turn,
-      status: turn.status === 'PENDING' && turn.createdAt.getTime() < Date.now() - stalePendingTurnMilliseconds ? 'FAILED' : turn.status })) };
+    return readAdvisorConversationHistory(server.prisma, { membershipId: membership.id, environment }, request.params.conversationId);
   });
   server.delete<{ Params: ConversationParameters }>('/conversations/:conversationId', async (request) => {
     const membership = await requireAdvisorMembership(request, request.params.companyId);
     const environment = requireExplicitKsefEnvironment(request);
-    await server.prisma.advisorConversation.deleteMany({ where: { id: request.params.conversationId, membershipId: membership.id, environment } });
+    await deleteAdvisorConversation(server.prisma, { membershipId: membership.id, environment }, request.params.conversationId);
     return { deleted: true };
   });
   server.post<{ Params: ConversationParameters }>('/conversations/:conversationId/messages', { bodyLimit: 12_000 }, async (request, reply) => {
     const body = messageSchema.parse(request.body);
     const membership = await requireAdvisorMembership(request, request.params.companyId);
     const environment = requireExplicitKsefEnvironment(request);
-    const conversation = await server.prisma.advisorConversation.findFirst({ where: { id: request.params.conversationId, membershipId: membership.id, environment, expiresAt: { gt: new Date() } } });
-    if (!conversation) throw new AdvisorError(404, 'CONVERSATION_NOT_FOUND', 'Conversation not found');
+    const conversation = await requireAdvisorConversation(server.prisma, { membershipId: membership.id, environment }, request.params.conversationId);
     requireAdvisorPolicy(membership, conversation.provider);
-    const turn = await server.prisma.$transaction(async (transaction) => {
-      await transaction.$queryRaw`SELECT "id" FROM "CompanyMembership" WHERE "id" = ${membership.id} FOR UPDATE`;
-      const existing = await transaction.advisorTurn.findUnique({ where: { conversationId_requestId: { conversationId: conversation.id, requestId: body.requestId } } });
-      if (existing) {
-        const storedScope = advisorScopeSchema.parse(existing.scope);
-        if (existing.question !== body.question || Object.entries(body.scope).some(([key, value]) => storedScope[key as keyof typeof storedScope] !== value)
-          || Object.keys(storedScope).length !== Object.keys(body.scope).length
-          || (existing.replyToTurnId ?? undefined) !== body.replyToTurnId) throw new AdvisorError(409, 'REQUEST_CONFLICT', 'Request identifier was already used for different input');
-        if (existing.status === 'PENDING' && existing.createdAt.getTime() < Date.now() - stalePendingTurnMilliseconds) {
-          return transaction.advisorTurn.update({ where: { id: existing.id }, data: { status: 'FAILED', finishedAt: new Date() } });
-        }
-        return existing;
-      }
-      if (body.replyToTurnId) await requireAdvisorReplyTarget(transaction, conversation.id, body.replyToTurnId);
-      const memberScope = { conversation: { membershipId: membership.id } };
-      await transaction.advisorTurn.updateMany({ where: { ...memberScope, status: 'PENDING', createdAt: { lt: new Date(Date.now() - stalePendingTurnMilliseconds) } }, data: { status: 'FAILED', finishedAt: new Date() } });
-      const pending = await transaction.advisorTurn.count({ where: { ...memberScope, status: 'PENDING' } });
-      const recent = await transaction.advisorTurn.count({ where: { ...memberScope, createdAt: { gt: new Date(Date.now() - 60_000) } } });
-      const count = await transaction.advisorTurn.count({ where: { conversationId: conversation.id } });
-      if (pending || recent >= 6 || count >= 100) throw new AdvisorError(429, 'RATE_LIMITED', 'Conversation or request limit reached');
-      return transaction.advisorTurn.create({ data: { conversationId: conversation.id, requestId: body.requestId, question: body.question, scope: { ...body.scope }, replyToTurnId: body.replyToTurnId ?? null } });
-    });
-    if (turn.status !== 'PENDING' || turn.createdAt.getTime() < Date.now() - stalePendingTurnMilliseconds) {
+    const turn = await openAdvisorTurn(server.prisma, { membershipId: membership.id, conversationId: conversation.id, ...body });
+    if (turn.status !== 'PENDING' || isAdvisorTurnStale(turn)) {
       return reply.send({ status: turn.status, answer: turn.answer });
     }
-    // Atomically claim a pending turn so concurrent retries cannot call the provider twice.
-    const generationClaim = await server.prisma.advisorTurn.updateMany({ where: { id: turn.id, status: 'PENDING', startedAt: null }, data: { startedAt: new Date() } });
-    if (!generationClaim.count) throw new AdvisorError(409, 'REQUEST_IN_PROGRESS', 'This request is already running');
+    await claimAdvisorTurn(server.prisma, turn.id);
     const controller = new AbortController();
     activeRequests.add(controller);
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(advisorAnswerTimeoutSeconds * 1000)]);
@@ -132,8 +99,7 @@ export const advisorRoutes: FastifyPluginAsync = async (server) => {
       emit('answer', answer);
       request.log.info({ operation: 'advisor.answer', conversationId: conversation.id, requestId: request.id }, 'Advisor generation completed');
     }).catch(async (error: unknown) => {
-      await server.prisma.advisorTurn.updateMany({ where: { id: turn.id, status: 'PENDING' },
-        data: { status: controller.signal.aborted ? 'CANCELLED' : 'FAILED', finishedAt: new Date() } }).catch(() => undefined);
+      await finishUnansweredAdvisorTurn(server.prisma, turn.id, controller.signal.aborted ? 'CANCELLED' : 'FAILED').catch(() => undefined);
       // Cancel and the route deadline are interruptions; any other unclassified failure is internal (provider calls are classified at their source).
       const code = signal.aborted ? 'REQUEST_INTERRUPTED' : error instanceof AdvisorError ? error.code : 'ADVISOR_ERROR';
       const upstreamStatus = error instanceof AdvisorError ? error.upstreamStatus : undefined;

@@ -116,4 +116,42 @@ describe('advisorConnectorRoutes()', () => {
       expect((await application.inject(grant)).statusCode).toBe(200);
     } finally { await application.close(); }
   });
+
+  describe('GET /connectors', () => {
+    it('queries only grants of the membership for the configured issuer and clients', async () => {
+      stubConnectorEnvironment(true);
+      const findMany = vi.fn().mockResolvedValue([]);
+      const database = Builder<PrismaClient>()
+        .companyMembership({ findUnique: vi.fn().mockResolvedValue(membership()) } as never)
+        .advisorConnectorGrant({ findMany } as never).build();
+      const { application, token } = await startApplication(database);
+      try {
+        const listed = await application.inject({ method: 'GET', url: '/companies/company/advisor/connectors', cookies: { auth_token: token } });
+        expect(listed.json()).toEqual({ endpoint: 'https://accounting.example/advisor/mcp', clients: ['CHATGPT'], grants: [] });
+        expect(findMany).toHaveBeenCalledWith({ where: { membershipId: 'membership', issuer: 'https://identity.example/realm', AND: [
+          { OR: [{ client: 'CHATGPT', clientIdentifier: 'chatgpt-client' }] },
+          { OR: [{ revokedAt: null, expiresAt: { gt: expect.any(Date) } }, { revokedAt: { gt: expect.any(Date) } }] },
+        ] }, select: { client: true, environment: true, expiresAt: true, lastUsedAt: true, revokedAt: true } });
+      } finally { await application.close(); }
+    });
+  });
+
+  describe('PUT /connectors/:client', () => {
+    it('upserts the grant of the membership and environment and clears usage and revocation', async () => {
+      stubConnectorEnvironment(true);
+      const findUnique = vi.fn().mockResolvedValue(null);
+      const upsert = vi.fn().mockResolvedValue({});
+      const database = Builder<PrismaClient>()
+        .companyMembership({ findUnique: vi.fn().mockResolvedValue(membership()) } as never)
+        .advisorConnectorGrant({ findUnique, upsert } as never).build();
+      const { application, token } = await startApplication(database);
+      try {
+        const response = await application.inject({ method: 'PUT', url: '/companies/company/advisor/connectors/CHATGPT', cookies: { auth_token: token }, headers: mutation, payload: { days: 7 } });
+        const identifier = { membershipId_environment_client: { membershipId: 'membership', environment: 'TEST', client: 'CHATGPT' } };
+        const data = { issuer: 'https://identity.example/realm', clientIdentifier: 'chatgpt-client', expiresAt: new Date(response.json().expiresAt), lastUsedAt: null, revokedAt: null };
+        expect(findUnique).toHaveBeenCalledWith({ where: identifier, select: { id: true } });
+        expect(upsert).toHaveBeenCalledWith({ where: identifier, create: { membershipId: 'membership', environment: 'TEST', client: 'CHATGPT', ...data }, update: data });
+      } finally { await application.close(); }
+    });
+  });
 });

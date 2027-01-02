@@ -1,7 +1,7 @@
 import { jwtVerify, type JWTVerifyGetKey } from 'jose';
 import { z } from 'zod';
 import type { PrismaClient, AdvisorConnectorClient, KsefEnvironment } from '@prisma/client';
-import { AdvisorError } from './advisor-contract.js';
+import { advisorGrantRetentionDays, AdvisorError } from './advisor-contract.js';
 
 const secureAddress = z.url().refine((value) => {
   const address = new URL(value);
@@ -60,4 +60,40 @@ export function reserveAdvisorConnectorCall(grantId: string, now = Date.now()) {
   if (window.count >= advisorConnectorCallsPerMinute) return Math.ceil((window.startedAt + 60_000 - now) / 1000);
   window.count += 1;
   return 0;
+}
+
+interface GrantOwner { membershipId: string; environment: KsefEnvironment }
+
+/** Revoked and expired grants stay visible until the retention window ends; cleanup deletes them afterwards. */
+export async function listAdvisorConnectorGrants(database: PrismaClient, membershipId: string, configuration: ReturnType<typeof advisorConnectorConfiguration>) {
+  const now = new Date();
+  const retentionStart = new Date(now.getTime() - advisorGrantRetentionDays * 86_400_000);
+  const grants = await database.advisorConnectorGrant.findMany({ where: { membershipId, issuer: configuration?.issuer ?? '',
+    AND: [
+      { OR: Object.entries(configuration?.clients ?? {}).map(([client, clientIdentifier]) => ({ client: z.enum(['CHATGPT', 'CLAUDE']).parse(client), clientIdentifier })) },
+      { OR: [{ revokedAt: null, expiresAt: { gt: retentionStart } }, { revokedAt: { gt: retentionStart } }] },
+    ] },
+    select: { client: true, environment: true, expiresAt: true, lastUsedAt: true, revokedAt: true } });
+  return grants.map((grant) => ({ client: grant.client, environment: grant.environment, expiresAt: grant.expiresAt, lastUsedAt: grant.lastUsedAt, revokedAt: grant.revokedAt,
+    status: grant.revokedAt ? 'REVOKED' : grant.expiresAt <= now ? 'EXPIRED' : grant.lastUsedAt ? 'ACTIVE' : 'WAITING' }));
+}
+
+export async function saveAdvisorConnectorGrant(database: PrismaClient, owner: GrantOwner, client: AdvisorConnectorClient,
+  grant: { issuer: string; clientIdentifier: string; days: number }) {
+  const data = { issuer: grant.issuer, clientIdentifier: grant.clientIdentifier, expiresAt: new Date(Date.now() + grant.days * 86_400_000), lastUsedAt: null, revokedAt: null };
+  const identifier = { membershipId_environment_client: { membershipId: owner.membershipId, environment: owner.environment, client } };
+  const existing = await database.advisorConnectorGrant.findUnique({ where: identifier, select: { id: true } });
+  await database.advisorConnectorGrant.upsert({ where: identifier, create: { membershipId: owner.membershipId, environment: owner.environment, client, ...data }, update: data });
+  return { regranted: Boolean(existing), expiresAt: data.expiresAt };
+}
+
+export function revokeAdvisorConnectorGrant(database: PrismaClient, owner: GrantOwner, client: AdvisorConnectorClient) {
+  return database.advisorConnectorGrant.updateMany({ where: { membershipId: owner.membershipId, environment: owner.environment, client, revokedAt: null }, data: { revokedAt: new Date() } });
+}
+
+/** Records use at most once per minute and never resurrects a revoked or expired grant. */
+export function recordAdvisorConnectorUse(database: PrismaClient, grantId: string) {
+  const now = new Date();
+  return database.advisorConnectorGrant.updateMany({ where: { id: grantId, revokedAt: null, expiresAt: { gt: now },
+    OR: [{ lastUsedAt: null }, { lastUsedAt: { lt: new Date(now.getTime() - 60_000) } }] }, data: { lastUsedAt: now } });
 }

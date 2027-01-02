@@ -1,9 +1,10 @@
 import { Builder } from 'builder-pattern';
-import type { PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../app.js';
 import { loadAuthConfig } from '../lib/auth-config.js';
+import { issuedInvoiceFinancialScope } from '../services/invoice-financial-scope.js';
 
 describe('advisorInsightRoutes()', () => {
   let application: FastifyInstance;
@@ -80,5 +81,76 @@ describe('advisorInsightRoutes()', () => {
       cookies: { auth_token: token }, headers: { ...headers, origin: 'http://localhost:3000' } });
     expect(dismissed.statusCode).toBe(503);
     expect(dismissed.json().code).toBe('ADVISOR_DISABLED');
+  });
+
+  describe('GET /insights', () => {
+    const request = (query: string) => application.inject({ method: 'GET', url: `/companies/company/advisor/insights?${query}`, cookies: { auth_token: token }, headers });
+
+    it('looks for invoices never sent to KSeF when none was rejected', async () => {
+      vi.mocked(database.invoice.findFirst).mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'unsent', invoiceNumber: null } as never);
+      expect((await request('view=dashboard')).json()).toEqual({ key: 'not-submitted-invoice', version: 1, title: 'Faktura bez wysyłki do KSeF',
+        description: 'Sprawdź stan wysyłki na dokumencie; doradca nie wysyła faktur.', evidence: [{ kind: 'outgoing', id: 'unsent', title: 'unsent' }] });
+      expect(database.invoice.findFirst).toHaveBeenLastCalledWith({
+        where: { AND: [{ companyId: 'company', environment: 'TEST', status: 'ISSUED' }, { OR: [
+          { ksefStates: { none: { environment: 'TEST' } } }, { ksefStates: { some: { environment: 'TEST', status: 'NOT_SENT' } } },
+        ] }] }, orderBy: [{ issueDate: 'desc' }, { id: 'asc' }], select: { id: true, invoiceNumber: true },
+      });
+    });
+
+    it('reports an incoming document waiting for review', async () => {
+      vi.mocked(database.incomingInvoice.findFirst).mockResolvedValue({ id: 'incoming', invoiceNumber: 'IN/1' } as never);
+      expect((await request('view=incoming')).json()).toEqual({ key: 'incoming-review', version: 1, title: 'Dokument do sprawdzenia',
+        description: 'Sprawdź dane dokumentu przed potwierdzeniem. Doradca nie księguje dokumentów.', evidence: [{ kind: 'incoming', id: 'incoming', title: 'IN/1' }] });
+      expect(database.incomingInvoice.findFirst).toHaveBeenCalledWith({
+        where: { companyId: 'company', environment: 'TEST', status: { in: ['UPLOADED', 'OCR_PROCESSING', 'OCR_DONE', 'OCR_FAILED'] } },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], select: { id: true, invoiceNumber: true },
+      });
+      expect(database.invoice.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('reports an outstanding contractor balance scoped to the company', async () => {
+      const findFirst = vi.fn().mockResolvedValue({ id: 'contractor', name: 'Acme' });
+      const groupBy = vi.fn().mockResolvedValue([{ currency: 'PLN', _sum: { totalGross: new Prisma.Decimal(10), paymentReceived: null } }]);
+      Object.assign(database, { contractor: { findFirst } });
+      Object.assign(database.invoice, { groupBy });
+      expect((await request('view=contractors&contractorId=contractor')).json()).toEqual({ key: 'contractor-balance:contractor', version: 1,
+        title: 'Saldo kontrahenta do sprawdzenia',
+        description: 'Wystawione faktury dla Acme mają saldo do wyjaśnienia. Wpłaty są wartościami narastającymi, nie historią transakcji.',
+        evidence: [{ kind: 'outgoing', id: 'issued', title: 'FV/1' }] });
+      const where = { ...issuedInvoiceFinancialScope('company', 'TEST'), contractorId: 'contractor' };
+      expect(findFirst).toHaveBeenCalledWith({ where: { id: 'contractor', companyId: 'company' }, select: { id: true, name: true } });
+      expect(groupBy).toHaveBeenCalledWith({ by: ['currency'], where, _sum: { totalGross: true, paymentReceived: true } });
+      expect(database.invoice.findFirst).toHaveBeenCalledWith({ where, orderBy: [{ issueDate: 'desc' }, { id: 'asc' }], select: { id: true, invoiceNumber: true } });
+    });
+
+    it('rejects a contractor of another company', async () => {
+      Object.assign(database, { contractor: { findFirst: vi.fn().mockResolvedValue(null) } });
+      const response = await request('view=contractors&contractorId=foreign');
+      expect(response.statusCode).toBe(404);
+      expect(response.json()).toEqual({ code: 'CONTRACTOR_NOT_FOUND', message: 'Contractor is unavailable in this company' });
+    });
+  });
+
+  describe('POST /insights/:key/dismiss', () => {
+    const dismiss = (key: string) => application.inject({ method: 'POST', url: `/companies/company/advisor/insights/${key}/dismiss`,
+      cookies: { auth_token: token }, headers: { ...headers, origin: 'http://localhost:3000' } });
+
+    it('dismisses a contractor balance only for a contractor of the company', async () => {
+      const findFirst = vi.fn().mockResolvedValueOnce({ id: 'contractor' }).mockResolvedValueOnce(null);
+      Object.assign(database, { contractor: { findFirst } });
+      expect((await dismiss('contractor-balance:contractor')).json()).toEqual({ dismissed: true });
+      expect(findFirst).toHaveBeenCalledWith({ where: { id: 'contractor', companyId: 'company' }, select: { id: true } });
+      const foreign = await dismiss('contractor-balance:foreign');
+      expect(foreign.statusCode).toBe(404);
+      expect(foreign.json()).toEqual({ code: 'CONTRACTOR_NOT_FOUND', message: 'Contractor is unavailable in this company' });
+      expect(database.advisorInsightDismissal.upsert).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects an unknown insight key', async () => {
+      const response = await dismiss('unknown');
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toEqual({ code: 'INVALID_REQUEST', message: 'Invalid advisor request' });
+      expect(database.advisorInsightDismissal.upsert).not.toHaveBeenCalled();
+    });
   });
 });

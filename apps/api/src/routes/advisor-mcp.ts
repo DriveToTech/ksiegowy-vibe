@@ -4,7 +4,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { z } from 'zod';
 import { AdvisorError, advisorScopeSchema, advisorTaxDisclaimer } from '../services/advisor/advisor-contract.js';
-import { advisorConnectorConfiguration, requireAdvisorConnectorGrant, reserveAdvisorConnectorCall, verifyAdvisorConnectorToken } from '../services/advisor/advisor-connector.js';
+import { advisorConnectorConfiguration, recordAdvisorConnectorUse, requireAdvisorConnectorGrant, reserveAdvisorConnectorCall, verifyAdvisorConnectorToken } from '../services/advisor/advisor-connector.js';
 import { buildAdvisorContext } from '../services/advisor/advisor-context.js';
 import { loadAdvisorSources, selectAdvisorSources } from '../services/advisor/advisor-sources.js';
 
@@ -54,10 +54,8 @@ export const advisorMcpRoutes: FastifyPluginAsync = async (server) => {
           const finalGrantId = await requireAdvisorConnectorGrant(server.prisma, identity, input.companyId, input.environment);
           const response = { companyId: input.companyId, environment: input.environment, period: input.period, generatedAt: new Date().toISOString(), facts };
           if (JSON.stringify(response).length > 100_000) throw new AdvisorError(502, 'RESULT_TOO_LARGE', 'Connector result exceeds the size limit');
-          // Only a fully authorised, successful call counts as use; throttled to one write per minute and never resurrects a revoked or expired grant.
-          const now = new Date();
-          await server.prisma.advisorConnectorGrant.updateMany({ where: { id: finalGrantId, revokedAt: null, expiresAt: { gt: now },
-            OR: [{ lastUsedAt: null }, { lastUsedAt: { lt: new Date(now.getTime() - 60_000) } }] }, data: { lastUsedAt: now } });
+          // Only a fully authorised, successful call counts as use.
+          await recordAdvisorConnectorUse(server.prisma, finalGrantId);
           request.log.info({ operation: 'advisor.connector.read', grantId: finalGrantId, tool: name, companyId: input.companyId, environment: input.environment,
             period: input.period, ...(input.documentId ? { documentId: input.documentId } : {}), bytes: JSON.stringify(response).length }, 'Advisor connector read');
           return response;
