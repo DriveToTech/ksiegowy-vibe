@@ -5,6 +5,12 @@ import type {
   ServiceTemplate,
   UpdateServiceTemplateBody,
 } from '@ksiegowy/types';
+import {
+  createServiceTemplate,
+  deactivateServiceTemplate,
+  listServiceTemplates,
+  updateServiceTemplate,
+} from '../services/service-template.service.js';
 
 // ── JSON Schema definitions ─────────────────────────────────────────────────
 
@@ -109,10 +115,7 @@ export const serviceTemplatesRoutes: FastifyPluginAsync = async (fastify): Promi
       const { companyId } = request.params;
       const includeInactive = request.query.includeInactive === 'true';
 
-      const templates = await fastify.prisma.serviceTemplate.findMany({
-        where: { companyId, ...(includeInactive ? {} : { isActive: true }) },
-        orderBy: { name: 'asc' },
-      });
+      const templates = await listServiceTemplates(fastify.prisma, companyId, { includeInactive });
 
       return templates.map(serializeTemplate);
     },
@@ -133,15 +136,7 @@ export const serviceTemplatesRoutes: FastifyPluginAsync = async (fastify): Promi
       const { companyId } = request.params;
       const body = request.body;
 
-      const template = await fastify.prisma.serviceTemplate.create({
-        data: {
-          companyId,
-          name: body.name,
-          unit: body.unit ?? 'szt.',
-          vatRate: body.vatRate ?? '23',
-          description: body.description ?? null,
-        },
-      });
+      const template = await createServiceTemplate(fastify.prisma, companyId, body);
 
       return reply.code(201).send(serializeTemplate(template));
     },
@@ -162,19 +157,7 @@ export const serviceTemplatesRoutes: FastifyPluginAsync = async (fastify): Promi
       const { companyId, tid } = request.params;
       const body = request.body;
 
-      const existing = await fastify.prisma.serviceTemplate.findUnique({ where: { id: tid } });
-      if (!existing || existing.companyId !== companyId) throw fastify.httpErrors.notFound('Service template not found');
-
-      const data: Record<string, string | boolean | null | undefined> = {};
-      if (body.name !== undefined) data.name = body.name;
-      if (body.unit !== undefined) data.unit = body.unit;
-      if (body.vatRate !== undefined) data.vatRate = body.vatRate;
-      if ('description' in body) data.description = body.description ?? null;
-      if (body.isActive !== undefined) data.isActive = body.isActive;
-
-      if (Object.keys(data).length === 0) throw fastify.httpErrors.badRequest('No updatable fields provided');
-
-      const updated = await fastify.prisma.serviceTemplate.update({ where: { id: tid }, data });
+      const updated = await updateServiceTemplate(fastify.prisma, companyId, tid, body);
       return serializeTemplate(updated);
     },
   );
@@ -193,10 +176,7 @@ export const serviceTemplatesRoutes: FastifyPluginAsync = async (fastify): Promi
     async (request, reply) => {
       const { companyId, tid } = request.params;
 
-      const existing = await fastify.prisma.serviceTemplate.findUnique({ where: { id: tid } });
-      if (!existing || existing.companyId !== companyId) throw fastify.httpErrors.notFound('Service template not found');
-
-      await fastify.prisma.serviceTemplate.update({ where: { id: tid }, data: { isActive: false } });
+      await deactivateServiceTemplate(fastify.prisma, companyId, tid);
       return reply.code(204).send();
     },
   );

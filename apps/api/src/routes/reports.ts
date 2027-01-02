@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { resolveEffectiveKsefEnvironment } from '../lib/ksef-environment.js';
+import { listVatRegisterRows } from '../services/vat-register.service.js';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -62,52 +63,9 @@ export const reportsRoutes: FastifyPluginAsync = async (fastify): Promise<void> 
     async (request, reply) => {
       const { companyId } = request.params;
       const { from, to, format = 'json' } = request.query;
-    const selectedEnvironment = await resolveEffectiveKsefEnvironment(request, fastify.prisma, companyId);
+      const selectedEnvironment = await resolveEffectiveKsefEnvironment(request, fastify.prisma, companyId);
 
-    // Build date range filter
-      const dateFilter: { gte?: Date; lte?: Date } = {};
-      if (from) {
-        const [year, month] = from.split('-').map(Number);
-        dateFilter.gte = new Date(Date.UTC(year!, month! - 1, 1));
-      }
-      if (to) {
-        const [year, month] = to.split('-').map(Number);
-        // Last day of the to-month
-        dateFilter.lte = new Date(Date.UTC(year!, month!, 0, 23, 59, 59, 999));
-      }
-
-    const invoices = await fastify.prisma.invoice.findMany({
-      where: {
-        companyId,
-        environment: selectedEnvironment,
-        status: 'ISSUED',
-        ...(Object.keys(dateFilter).length > 0 ? { issueDate: dateFilter } : {})
-      },
-      orderBy: { issueDate: 'asc' },
-      include: {
-        vatBreakdown: true,
-        ksefStates: {
-          where: { environment: selectedEnvironment },
-          select: { ksefReference: true }
-        }
-      }
-    });
-
-      const rows = invoices.map((invoice) => ({
-        invoiceNumber: invoice.invoiceNumber ?? '',
-        issueDate: invoice.issueDate.toISOString().slice(0, 10),
-        buyerName: invoice.buyerName ?? '',
-        buyerNip: invoice.buyerNip ?? '',
-        totalNet: invoice.totalNet.toString(),
-        totalVat: invoice.totalVat.toString(),
-        totalGross: invoice.totalGross.toString(),
-        ksefReference: invoice.ksefStates[0]?.ksefReference ?? '',
-        vatBreakdown: invoice.vatBreakdown.map((b) => ({
-          vatRate: b.vatRate,
-          netAmount: b.netAmount.toString(),
-          vatAmount: b.vatAmount.toString()
-        }))
-      }));
+      const rows = await listVatRegisterRows(fastify.prisma, { companyId, environment: selectedEnvironment, from, to });
 
       if (format === 'csv') {
         const BOM = '\uFEFF'; // UTF-8 BOM for Excel

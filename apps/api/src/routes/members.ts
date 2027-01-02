@@ -1,5 +1,3 @@
-import crypto from 'node:crypto';
-import { Prisma } from '@prisma/client';
 import type { FastifyPluginAsync } from 'fastify';
 import type {
   AcceptedInvite,
@@ -10,6 +8,8 @@ import type {
   UpdateMemberRoleBody,
 } from '@ksiegowy/types';
 import type { AccessTokenPayload } from '../lib/auth-config.js';
+import { acceptCompanyInvite, createCompanyInvite, listPendingCompanyInvites } from '../services/company-invite.service.js';
+import { changeMemberRole, listCompanyMembers, removeMember } from '../services/company-membership.service.js';
 
 // ── JSON Schema ──────────────────────────────────────────────────────────────
 
@@ -63,44 +63,6 @@ interface InviteTokenParams { token: string }
 
 export const membersRoutes: FastifyPluginAsync = async (fastify): Promise<void> => {
   /**
-   * Runs a membership change while guaranteeing at least one ADMIN remains in the company.
-   * Serializable isolation: two concurrent demotions of the last two admins cannot both commit
-   * (the loser fails with a serialization error and gets 409).
-   */
-  const changeMembershipKeepingAdministrator = async <Result>(
-    companyId: string,
-    userId: string,
-    nextRole: UpdateMemberRoleBody['role'] | null,
-    applyChange: (transaction: Prisma.TransactionClient) => Promise<Result>
-  ): Promise<Result> => {
-    return fastify.prisma
-      .$transaction(
-        async (transaction) => {
-          const target = await transaction.companyMembership.findUnique({
-            where: { companyId_userId: { companyId, userId } }
-          });
-          if (!target) throw fastify.httpErrors.notFound('Member not found');
-
-          if (target.role === 'ADMIN' && nextRole !== 'ADMIN') {
-            const administratorCount = await transaction.companyMembership.count({ where: { companyId, role: 'ADMIN' } });
-            if (administratorCount <= 1) {
-              throw fastify.httpErrors.conflict('Cannot remove or demote the last ADMIN of the company');
-            }
-          }
-
-          return applyChange(transaction);
-        },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
-      )
-      .catch((error: unknown) => {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
-          throw fastify.httpErrors.conflict('Concurrent membership change, retry the request');
-        }
-        throw error;
-      });
-  };
-
-  /**
    * GET /companies/:companyId/members
    * Lists all members of the company with their user info and role.
    */
@@ -110,17 +72,13 @@ export const membersRoutes: FastifyPluginAsync = async (fastify): Promise<void> 
     async (request) => {
       const { companyId } = request.params;
 
-      const memberships = await fastify.prisma.companyMembership.findMany({
-        where: { companyId },
-        include: { user: { select: { id: true, email: true, name: true, avatarUrl: true } } },
-        orderBy: { createdAt: 'asc' }
-      });
+      const memberships = await listCompanyMembers(fastify.prisma, companyId);
 
-      return memberships.map((m: (typeof memberships)[number]): Member => ({
-        userId: m.userId,
-        role: m.role,
-        createdAt: m.createdAt.toISOString(),
-        user: { id: m.user.id, email: m.user.email, name: m.user.name, avatarUrl: m.user.avatarUrl }
+      return memberships.map((membership): Member => ({
+        userId: membership.userId,
+        role: membership.role,
+        createdAt: membership.createdAt.toISOString(),
+        user: { id: membership.user.id, email: membership.user.email, name: membership.user.name, avatarUrl: membership.user.avatarUrl }
       }));
     }
   );
@@ -142,13 +100,7 @@ export const membersRoutes: FastifyPluginAsync = async (fastify): Promise<void> 
 
       if (userId === user.sub) throw fastify.httpErrors.badRequest('Cannot change your own role');
 
-      const updated = await changeMembershipKeepingAdministrator(companyId, userId, request.body.role, (transaction) =>
-        transaction.companyMembership.update({
-          where: { companyId_userId: { companyId, userId } },
-          data: { role: request.body.role },
-          include: { user: { select: { id: true, email: true, name: true, avatarUrl: true } } }
-        })
-      );
+      const updated = await changeMemberRole(fastify.prisma, { companyId, userId }, request.body.role);
 
       return {
         userId: updated.userId,
@@ -176,9 +128,7 @@ export const membersRoutes: FastifyPluginAsync = async (fastify): Promise<void> 
 
       if (userId === user.sub) throw fastify.httpErrors.badRequest('Cannot remove yourself from the company');
 
-      await changeMembershipKeepingAdministrator(companyId, userId, null, (transaction) =>
-        transaction.companyMembership.delete({ where: { companyId_userId: { companyId, userId } } })
-      );
+      await removeMember(fastify.prisma, { companyId, userId });
 
       return reply.code(204).send();
     }
@@ -200,23 +150,7 @@ export const membersRoutes: FastifyPluginAsync = async (fastify): Promise<void> 
       const { companyId } = request.params;
       const { email, role = 'VIEWER' } = request.body;
 
-      // Prevent inviting existing members
-      const existingUser = await fastify.prisma.user.findUnique({ where: { email } });
-      if (existingUser) {
-        const alreadyMember = await fastify.prisma.companyMembership.findUnique({
-          where: { companyId_userId: { companyId, userId: existingUser.id } }
-        });
-        if (alreadyMember) {
-          throw fastify.httpErrors.conflict('User is already a member of this company');
-        }
-      }
-
-      const token = crypto.randomBytes(32).toString('hex');
-      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
-
-      const invite = await fastify.prisma.userInvite.create({
-        data: { companyId, email, role, token, expiresAt }
-      });
+      const invite = await createCompanyInvite(fastify.prisma, { companyId, email, role });
 
       fastify.log.info({ companyId, email, role }, 'Invite created');
 
@@ -246,44 +180,7 @@ export const membersRoutes: FastifyPluginAsync = async (fastify): Promise<void> 
       const user = request.user as AccessTokenPayload;
       const { token } = request.params;
 
-      const invite = await fastify.prisma.userInvite.findUnique({ where: { token } });
-
-      if (!invite) throw fastify.httpErrors.notFound('Invite not found or already used');
-      if (invite.acceptedAt) throw fastify.httpErrors.conflict('Invite already accepted');
-      if (invite.expiresAt < new Date()) throw fastify.httpErrors.gone('Invite has expired');
-
-      // Verify the logged-in user's email matches the invite
-      const dbUser = await fastify.prisma.user.findUnique({ where: { id: user.sub } });
-      if (!dbUser) throw fastify.httpErrors.unauthorized('User not found');
-      if (dbUser.email !== invite.email) {
-        throw fastify.httpErrors.forbidden('This invite was sent to a different email address');
-      }
-
-      // Check not already a member
-      const existing = await fastify.prisma.companyMembership.findUnique({
-        where: { companyId_userId: { companyId: invite.companyId, userId: user.sub } }
-      });
-      if (existing) throw fastify.httpErrors.conflict('Already a member of this company');
-
-      // Claim the invite and create the membership atomically: a concurrent second accept claims nothing and gets 409.
-      await fastify.prisma
-        .$transaction(async (transaction) => {
-          const claimed = await transaction.userInvite.updateMany({
-            where: { token, acceptedAt: null },
-            data: { acceptedAt: new Date() }
-          });
-          if (claimed.count === 0) throw fastify.httpErrors.conflict('Invite already accepted');
-
-          await transaction.companyMembership.create({
-            data: { companyId: invite.companyId, userId: user.sub, role: invite.role }
-          });
-        })
-        .catch((error: unknown) => {
-          if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-            throw fastify.httpErrors.conflict('Already a member of this company');
-          }
-          throw error;
-        });
+      const invite = await acceptCompanyInvite(fastify.prisma, { token, userId: user.sub });
 
       fastify.log.info({ companyId: invite.companyId, userId: user.sub }, 'Invite accepted');
 
@@ -303,17 +200,14 @@ export const membersRoutes: FastifyPluginAsync = async (fastify): Promise<void> 
     async (request) => {
       const { companyId } = request.params;
 
-      const invites = await fastify.prisma.userInvite.findMany({
-        where: { companyId, acceptedAt: null, expiresAt: { gt: new Date() } },
-        orderBy: { createdAt: 'desc' }
-      });
+      const invites = await listPendingCompanyInvites(fastify.prisma, companyId);
 
-      return invites.map((inv: (typeof invites)[number]): Invite => ({
-        id: inv.id,
-        email: inv.email,
-        role: inv.role,
-        expiresAt: inv.expiresAt.toISOString(),
-        createdAt: inv.createdAt.toISOString()
+      return invites.map((invite): Invite => ({
+        id: invite.id,
+        email: invite.email,
+        role: invite.role,
+        expiresAt: invite.expiresAt.toISOString(),
+        createdAt: invite.createdAt.toISOString()
       }));
     }
   );

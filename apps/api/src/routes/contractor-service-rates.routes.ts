@@ -4,6 +4,12 @@ import type {
   CreateContractorServiceRateBody,
   UpdateContractorServiceRateBody,
 } from '@ksiegowy/types';
+import {
+  deleteContractorServiceRate,
+  listContractorServiceRates,
+  saveContractorServiceRate,
+  updateContractorServiceRate,
+} from '../services/contractor-service-rate.service.js';
 import { contractorParamsSchema, type ContractorParams } from './contractors.js';
 
 // ── JSON Schema definitions ─────────────────────────────────────────────────
@@ -116,14 +122,7 @@ export const contractorServiceRatesRoutes: FastifyPluginAsync = async (fastify):
     async (request) => {
       const { companyId, id } = request.params;
 
-      const contractor = await fastify.prisma.contractor.findUnique({ where: { id } });
-      if (!contractor || contractor.companyId !== companyId) throw fastify.httpErrors.notFound('Contractor not found');
-
-      const rates = await fastify.prisma.contractorServiceRate.findMany({
-        where: { contractorId: id },
-        include: { serviceTemplate: { select: { id: true, name: true, unit: true, vatRate: true, description: true } } },
-        orderBy: { serviceTemplate: { name: 'asc' } },
-      });
+      const rates = await listContractorServiceRates(fastify.prisma, { companyId, contractorId: id });
 
       return rates.map(serializeRate);
     },
@@ -144,18 +143,7 @@ export const contractorServiceRatesRoutes: FastifyPluginAsync = async (fastify):
       const { companyId, id } = request.params;
       const body = request.body;
 
-      const contractor = await fastify.prisma.contractor.findUnique({ where: { id } });
-      if (!contractor || contractor.companyId !== companyId) throw fastify.httpErrors.notFound('Contractor not found');
-
-      const template = await fastify.prisma.serviceTemplate.findUnique({ where: { id: body.serviceTemplateId } });
-      if (!template || template.companyId !== companyId) throw fastify.httpErrors.notFound('Service template not found');
-
-      const rate = await fastify.prisma.contractorServiceRate.upsert({
-        where: { contractorId_serviceTemplateId: { contractorId: id, serviceTemplateId: body.serviceTemplateId } },
-        create: { contractorId: id, serviceTemplateId: body.serviceTemplateId, unitNetPrice: body.unitNetPrice, currency: body.currency ?? 'PLN' },
-        update: { unitNetPrice: body.unitNetPrice, currency: body.currency ?? 'PLN' },
-        include: { serviceTemplate: { select: { id: true, name: true, unit: true, vatRate: true, description: true } } },
-      });
+      const rate = await saveContractorServiceRate(fastify.prisma, { companyId, contractorId: id }, body);
 
       return reply.code(201).send(serializeRate(rate));
     },
@@ -176,23 +164,7 @@ export const contractorServiceRatesRoutes: FastifyPluginAsync = async (fastify):
       const { companyId, id, rid } = request.params;
       const body = request.body;
 
-      const contractor = await fastify.prisma.contractor.findUnique({ where: { id } });
-      if (!contractor || contractor.companyId !== companyId) throw fastify.httpErrors.notFound('Contractor not found');
-
-      const existing = await fastify.prisma.contractorServiceRate.findUnique({ where: { id: rid } });
-      if (!existing || existing.contractorId !== id) throw fastify.httpErrors.notFound('Rate not found');
-
-      const data: Record<string, string> = {};
-      if (body.unitNetPrice !== undefined) data.unitNetPrice = body.unitNetPrice;
-      if (body.currency !== undefined) data.currency = body.currency;
-
-      if (Object.keys(data).length === 0) throw fastify.httpErrors.badRequest('No updatable fields provided');
-
-      const updated = await fastify.prisma.contractorServiceRate.update({
-        where: { id: rid },
-        data,
-        include: { serviceTemplate: { select: { id: true, name: true, unit: true, vatRate: true, description: true } } },
-      });
+      const updated = await updateContractorServiceRate(fastify.prisma, { companyId, contractorId: id }, rid, body);
 
       return serializeRate(updated);
     },
@@ -212,13 +184,7 @@ export const contractorServiceRatesRoutes: FastifyPluginAsync = async (fastify):
     async (request, reply) => {
       const { companyId, id, rid } = request.params;
 
-      const contractor = await fastify.prisma.contractor.findUnique({ where: { id } });
-      if (!contractor || contractor.companyId !== companyId) throw fastify.httpErrors.notFound('Contractor not found');
-
-      const existing = await fastify.prisma.contractorServiceRate.findUnique({ where: { id: rid } });
-      if (!existing || existing.contractorId !== id) throw fastify.httpErrors.notFound('Rate not found');
-
-      await fastify.prisma.contractorServiceRate.delete({ where: { id: rid } });
+      await deleteContractorServiceRate(fastify.prisma, { companyId, contractorId: id }, rid);
       return reply.code(204).send();
     },
   );

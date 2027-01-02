@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import type { KsefQueueEntry } from '@ksiegowy/types';
-import { blockedStoredXmlErrorPrefix } from '../services/ksef-offline-queue.service.js';
+import { listOfflineQueue } from '../services/ksef-offline-queue.service.js';
 import { resolveEffectiveKsefEnvironment } from '../lib/ksef-environment.js';
 
 const companyParamsSchema = {
@@ -47,43 +47,9 @@ export const ksefRoutes: FastifyPluginAsync = async (fastify): Promise<void> => 
     },
     async (request): Promise<KsefQueueEntry[]> => {
       const { companyId } = request.params;
-    const selectedEnvironment = await resolveEffectiveKsefEnvironment(request, fastify.prisma, companyId);
+      const selectedEnvironment = await resolveEffectiveKsefEnvironment(request, fastify.prisma, companyId);
 
-    const queuedStates = await fastify.prisma.invoiceKsefState.findMany({
-      where: {
-        environment: selectedEnvironment,
-        status: 'OFFLINE_QUEUED',
-        invoice: { companyId, environment: selectedEnvironment }
-      },
-      orderBy: { updatedAt: 'asc' },
-      select: {
-        status: true,
-        lastSubmission: { select: { errorMessage: true } },
-        invoice: {
-          select: {
-            id: true,
-            invoiceNumber: true,
-            issueDate: true,
-            totalGross: true,
-            currency: true,
-            updatedAt: true,
-          }
-        }
-      }
-    });
-
-    return queuedStates.map((state) => ({
-      id: state.invoice.id,
-      invoiceNumber: state.invoice.invoiceNumber,
-      issueDate: state.invoice.issueDate.toISOString().slice(0, 10),
-      totalGross: state.invoice.totalGross.toString(),
-      currency: state.invoice.currency,
-      ksefStatus: 'OFFLINE_QUEUED',
-      blockedReason: state.lastSubmission?.errorMessage?.startsWith(blockedStoredXmlErrorPrefix)
-        ? state.lastSubmission.errorMessage.slice(blockedStoredXmlErrorPrefix.length)
-        : null,
-      updatedAt: state.invoice.updatedAt.toISOString()
-    }));
+      return listOfflineQueue(fastify.prisma, { companyId, environment: selectedEnvironment });
     }
   );
 };

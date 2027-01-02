@@ -170,6 +170,26 @@ describe('PATCH /companies/:companyId/service-templates/:tid', () => {
     expect(update).toHaveBeenCalledWith({ where: { id: 'template-1' }, data: { name: 'Renamed' } });
     await application.close();
   });
+
+  it('returns 400 for an empty payload', async () => {
+    const update = vi.fn();
+    const application = await buildTestApplication({
+      companyMembership: { findUnique: buildMembershipLookup('ACCOUNTANT') },
+      serviceTemplate: { findUnique: vi.fn(async () => buildTemplate(companyAId)), update }
+    });
+
+    const response = await application.inject({
+      method: 'PATCH',
+      url: `/companies/${companyAId}/service-templates/template-1`,
+      headers: mutationHeaders,
+      cookies: { auth_token: signAccessToken(application) },
+      payload: {}
+    });
+
+    expect(response.json()).toEqual({ statusCode: 400, error: 'Bad Request', message: 'No updatable fields provided' });
+    expect(update).not.toHaveBeenCalled();
+    await application.close();
+  });
 });
 
 describe('DELETE /companies/:companyId/service-templates/:tid', () => {

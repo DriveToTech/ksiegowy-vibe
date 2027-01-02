@@ -13,6 +13,7 @@ import {
   requireExplicitKsefEnvironment,
 } from '../lib/ksef-environment.js';
 import { buildContractorSummary, sumTurnoverByContractor } from '../services/contractor-financials.service.js';
+import { createContractor, getCompanyContractor, listContractors, updateContractor } from '../services/contractor.service.js';
 
 // ── JSON Schema definitions ─────────────────────────────────────────────────
 
@@ -224,13 +225,8 @@ export const contractorsRoutes: FastifyPluginAsync = async (fastify): Promise<vo
     const { status = 'active', year = new Date().getUTCFullYear() } = request.query;
 
     const environment = requireExplicitKsefEnvironment(request);
-    const isActiveFilter = status === 'all' ? {} : { isActive: status === 'active' };
-
     const [contractors, turnoverByContractor] = await Promise.all([
-      fastify.prisma.contractor.findMany({
-        where: { companyId, ...isActiveFilter },
-        orderBy: { name: 'asc' }
-      }),
+      listContractors(fastify.prisma, companyId, status),
       sumTurnoverByContractor(fastify.prisma, { companyId, environment, year })
     ]);
 
@@ -263,21 +259,7 @@ export const contractorsRoutes: FastifyPluginAsync = async (fastify): Promise<vo
       throw fastify.httpErrors.badRequest(`Invalid NIP: ${body.nip}`);
     }
 
-    const contractor = await fastify.prisma.contractor.create({
-      data: {
-        companyId,
-        name: body.name,
-        nip: body.nip ?? null,
-        pesel: body.pesel ?? null,
-        addressLine1: body.addressLine1 ?? null,
-        addressLine2: body.addressLine2 ?? null,
-        countryCode: body.countryCode ?? 'PL',
-        email: body.email ?? null,
-        phone: body.phone ?? null,
-        bankAccount: body.bankAccount ?? null,
-        notes: body.notes ?? null
-      }
-    });
+    const contractor = await createContractor(fastify.prisma, companyId, body);
 
     return reply.code(201).send(serializeContractor(contractor));
   });
@@ -298,15 +280,7 @@ export const contractorsRoutes: FastifyPluginAsync = async (fastify): Promise<vo
   }, async (request) => {
     const { companyId, id } = request.params;
 
-    const contractor = await fastify.prisma.contractor.findUnique({
-      where: { id }
-    });
-
-    if (!contractor || contractor.companyId !== companyId) {
-      throw fastify.httpErrors.notFound('Contractor not found');
-    }
-
-    return serializeContractor(contractor);
+    return serializeContractor(await getCompanyContractor(fastify.prisma, companyId, id));
   });
 
   /**
@@ -331,37 +305,7 @@ export const contractorsRoutes: FastifyPluginAsync = async (fastify): Promise<vo
       throw fastify.httpErrors.badRequest(`Invalid NIP: ${body.nip}`);
     }
 
-    const existing = await fastify.prisma.contractor.findUnique({
-      where: { id }
-    });
-
-    if (!existing || existing.companyId !== companyId) {
-      throw fastify.httpErrors.notFound('Contractor not found');
-    }
-
-    // Build only-defined update payload
-    const data: Record<string, string | boolean | null | undefined> = {};
-
-    if (body.name !== undefined) data.name = body.name;
-    if ('nip' in body) data.nip = body.nip ?? null;
-    if ('pesel' in body) data.pesel = body.pesel ?? null;
-    if ('addressLine1' in body) data.addressLine1 = body.addressLine1 ?? null;
-    if ('addressLine2' in body) data.addressLine2 = body.addressLine2 ?? null;
-    if (body.countryCode !== undefined) data.countryCode = body.countryCode;
-    if ('email' in body) data.email = body.email ?? null;
-    if ('phone' in body) data.phone = body.phone ?? null;
-    if ('bankAccount' in body) data.bankAccount = body.bankAccount ?? null;
-    if ('notes' in body) data.notes = body.notes ?? null;
-    if (body.isActive !== undefined) data.isActive = body.isActive;
-
-    if (Object.keys(data).length === 0) {
-      throw fastify.httpErrors.badRequest('No updatable fields provided');
-    }
-
-    const updated = await fastify.prisma.contractor.update({
-      where: { id },
-      data
-    });
+    const updated = await updateContractor(fastify.prisma, companyId, id, body);
 
     return serializeContractor(updated);
   });
@@ -387,10 +331,7 @@ export const contractorsRoutes: FastifyPluginAsync = async (fastify): Promise<vo
       const { companyId, id } = request.params;
       const { year = new Date().getUTCFullYear() } = request.query;
 
-      const contractor = await fastify.prisma.contractor.findUnique({ where: { id } });
-      if (!contractor || contractor.companyId !== companyId) {
-        throw fastify.httpErrors.notFound('Contractor not found');
-      }
+      await getCompanyContractor(fastify.prisma, companyId, id);
 
       const environment = requireExplicitKsefEnvironment(request);
 

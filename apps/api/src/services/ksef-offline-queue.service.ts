@@ -1,4 +1,5 @@
-import type { PrismaClient } from '@prisma/client';
+import type { KsefEnvironment, PrismaClient } from '@prisma/client';
+import type { KsefQueueEntry } from '@ksiegowy/types';
 import { IssuedInvoiceXmlUnavailableError, submitInvoiceToKsef } from './invoice-ksef-submission.service.js';
 import { pollKsefSubmissionStatus } from './ksef-submission-status.service.js';
 
@@ -114,4 +115,46 @@ export const retryOfflineQueue = async (
         );
       });
   }
+};
+
+/** Invoices waiting for KSeF in one environment, with the reason of a blocked one. */
+export const listOfflineQueue = async (
+  prisma: PrismaClient,
+  { companyId, environment }: { companyId: string; environment: KsefEnvironment }
+): Promise<KsefQueueEntry[]> => {
+  const queuedStates = await prisma.invoiceKsefState.findMany({
+    where: {
+      environment,
+      status: 'OFFLINE_QUEUED',
+      invoice: { companyId, environment }
+    },
+    orderBy: { updatedAt: 'asc' },
+    select: {
+      status: true,
+      lastSubmission: { select: { errorMessage: true } },
+      invoice: {
+        select: {
+          id: true,
+          invoiceNumber: true,
+          issueDate: true,
+          totalGross: true,
+          currency: true,
+          updatedAt: true
+        }
+      }
+    }
+  });
+
+  return queuedStates.map((state) => ({
+    id: state.invoice.id,
+    invoiceNumber: state.invoice.invoiceNumber,
+    issueDate: state.invoice.issueDate.toISOString().slice(0, 10),
+    totalGross: state.invoice.totalGross.toString(),
+    currency: state.invoice.currency,
+    ksefStatus: 'OFFLINE_QUEUED',
+    blockedReason: state.lastSubmission?.errorMessage?.startsWith(blockedStoredXmlErrorPrefix)
+      ? state.lastSubmission.errorMessage.slice(blockedStoredXmlErrorPrefix.length)
+      : null,
+    updatedAt: state.invoice.updatedAt.toISOString()
+  }));
 };

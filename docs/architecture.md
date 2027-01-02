@@ -177,6 +177,33 @@ C4Component
 
 ---
 
+## Route data access
+
+Route files validate input, authorize and map HTTP responses. They pass `fastify.prisma` to a
+domain service and do not query it themselves. Services throw `CompanyDomainError` for 4xx
+business failures; the global error handler turns it into the `{ statusCode, error, message }`
+body. Advisor routes are not covered by this section.
+
+```mermaid
+flowchart LR
+    googleRoute["auth/google"] --> userSession["user-session.service"]
+    membersRoute["members"] --> membership["company-membership.service"]
+    membersRoute --> invite["company-invite.service"]
+    contractorsRoute["contractors"] --> contractor["contractor.service"]
+    contractorsRoute --> financials["contractor-financials.service"]
+    ratesRoute["contractor-service-rates"] --> rate["contractor-service-rate.service"]
+    rate --> contractor
+    rate --> template["service-template.service"]
+    templatesRoute["service-templates"] --> template
+    ksefRoute["ksef"] --> queue["ksef-offline-queue.service"]
+    reportsRoute["reports"] --> vatRegister["vat-register.service"]
+    filesRoute["files/serve"] --> storage["storage/local-fs"]
+    backupRoute["backup"] --> manualBackup["backup/manual-google-drive-backup"]
+    readyRoute["ready"] --> readiness["database-readiness"]
+```
+
+---
+
 ## Contractor Financials
 
 `GET /companies/:companyId/contractors` accepts `status` (`active` | `inactive` | `all`,

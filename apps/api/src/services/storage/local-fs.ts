@@ -272,3 +272,13 @@ export const readFile = async (
 
   return { record, data };
 };
+
+/** The record with the owning invoice's scope. It is not company-scoped: the caller authorizes `companyId` before use. */
+export const findFileRecordWithOwner = (prisma: PrismaClient, fileId: string) =>
+  prisma.fileRecord.findUnique({
+    where: { id: fileId },
+    include: {
+      invoice: { select: { companyId: true, environment: true } },
+      incomingInvoice: { select: { companyId: true, environment: true } }
+    }
+  });
