@@ -23,6 +23,8 @@ const projects = [
 
 export default defineConfig({
   testDir: './tests',
+  // The real API of the statement import run has no violation list.
+  globalTeardown: useStatementImportApi ? undefined : './response-contract-teardown.ts',
   snapshotPathTemplate: '{testDir}/{testFileDir}/{testFileName}-snapshots/{arg}-{projectName}{ext}',
   // The mock API keeps mutable fixture maps in one process. A single worker keeps
   // mutation tests isolated without multiplying the browser project matrix.
@@ -42,7 +44,8 @@ export default defineConfig({
     {
       command: useStatementImportApi
         ? 'pnpm --filter @ksiegowy/api exec tsx tests/statement-import-server.ts'
-        : 'node mock-api/server.js',
+        // The mock loads the schemas from the built package, so build it first to never check against stale ones.
+        : 'pnpm --filter @ksiegowy/types build && node mock-api/server.js',
       url: `http://localhost:${e2eApiPort}/health`,
       reuseExistingServer: false,
       env: useStatementImportApi ? {

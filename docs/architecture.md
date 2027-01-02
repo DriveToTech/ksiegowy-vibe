@@ -537,13 +537,13 @@ flowchart LR
     API["apps/api\nroute handlers"]
     WEBSERVER["apps/web apiFetch\n(Server Components)"]
     WEBCLIENT["apps/web clientFetch\n(browser, critical calls)"]
-    MOCK["mock API\n(contract test, #34)"]
+    MOCK["e2e mock API"]
     ERROR["ApiClientError\nRESPONSE_CONTRACT_VIOLATION"]
 
     DTO -- "handler types from z.infer\n(auth/me: contract test only)" --> API
     DTO -- "schema.parse(json)" --> WEBSERVER
     DTO -- "schema.parse(json)" --> WEBCLIENT
-    DTO -. "contract test (planned)" .-> MOCK
+    MOCK -- "schema.safeParse(response)" --> DTO
     API -. "response contract tests" .-> DTO
     WEBSERVER -- "required field missing" --> ERROR
     WEBCLIENT -- "required field missing" --> ERROR
@@ -603,7 +603,7 @@ sequenceDiagram
     end
 ```
 
-The web app imports DTOs directly from `@ksiegowy/types/<domain>`. Backup DTOs (`company-backup.ts`) are plain TypeScript types without runtime schemas. Roadmap: add the mock-API contract test (#34).
+The web app imports DTOs directly from `@ksiegowy/types/<domain>`. Backup DTOs (`company-backup.ts`) are plain TypeScript types without runtime schemas. The e2e mock API checks its successful JSON responses against the same schemas (`apps/e2e/mock-api/response-contracts.js`) and a violation fails the Playwright run; see "Mock response contracts" in the README.
 
 ## Contextual advisor
 

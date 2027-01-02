@@ -878,12 +878,26 @@ End-to-end tests live in `apps/e2e/` and cover authentication, navigation, contr
 
 Playwright starts two servers automatically before running tests:
 
-1. **Mock API** (`apps/e2e/mock-api/server.js`) on port `3199` — a lightweight Node.js HTTP server that simulates the real API without a database. It handles the routes needed by the dashboard and returns deterministic synthetic data.
+1. **Mock API** (`apps/e2e/mock-api/server.js`) on port `3199` — a lightweight Node.js HTTP server that simulates the real API without a database. It handles the routes needed by the dashboard and returns deterministic synthetic data. It checks its successful JSON responses against the schemas in `packages/types` (see below).
 2. **Next.js web** (`apps/web`) on port `3200` — a production build (`next build --webpack`, then `next start`) with both `API_URL=http://localhost:3199` and `NEXT_PUBLIC_API_URL=http://localhost:3199` so server-side and browser-side calls use the mock without the CI-only Turbopack `next/font/google` resolver failure. Every run builds first, so startup takes longer than with `next dev`. `next dev` is not used because on-demand compilation made tests flaky: first-visit compiles consumed the 30 s test budget, and a hot update could force a full page reload that dropped an in-flight client navigation (the URL then never changed). `next build` rewrites `apps/web/next-env.d.ts`; do not commit that change.
 
 Authentication is simulated by injecting an `auth_token` cookie before each test via a shared fixture (`tests/fixtures/auth.ts`). No Google OAuth or real JWT is needed.
 
 The Playwright config starts both servers fresh (`reuseExistingServer: false`) and uses exactly one worker locally and in CI because the mock API keeps mutable fixture maps in one process. Local retries are `0`; CI retries are `2`.
+
+### Mock response contracts
+
+`mock-api/response-contracts.js` maps every successful JSON route of the mock to its schema in `packages/types`, or to `null` when there is none. A response that does not match, or a route missing from the map, is answered with `500`, printed as `[mock-api] ...` with the route and field, and fails the whole run in `response-contract-teardown.ts`, even when every test passed. Add a map entry with each new mock route.
+
+Like the web app, the schemas strip unknown fields, so extra mock fields are not reported. Responses faked in a spec with `page.route` never reach the mock and are not checked; use that for deliberately invalid responses.
+
+```mermaid
+flowchart LR
+    MOCK["mock API respond()"] --> CHECK{"matches packages/types schema?"}
+    CHECK -->|yes| WEB["200 to web"]
+    CHECK -->|no| FAILED["500 + logged violation"]
+    FAILED --> TEARDOWN["global teardown fails the run"]
+```
 
 ### Running
 
@@ -949,7 +963,9 @@ pnpm --filter @ksiegowy/e2e exec playwright install chromium
 ```
 apps/e2e/
 ├── mock-api/
-│   └── server.js          # Standalone mock HTTP server (no dependencies)
+│   ├── server.js          # Standalone mock HTTP server
+│   └── response-contracts.js # Route to response schema map
+├── response-contract-teardown.ts # Fails the run on a mock contract violation
 ├── tests/
 │   ├── fixtures/
 │   │   └── auth.ts        # authenticatedPage / authenticatedPageNoCompany fixtures
