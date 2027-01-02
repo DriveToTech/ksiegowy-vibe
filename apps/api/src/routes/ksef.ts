@@ -1,4 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
+import type { KsefQueueEntry } from '@ksiegowy/types';
 import { blockedStoredXmlErrorPrefix } from '../services/ksef-offline-queue.service.js';
 import { resolveEffectiveKsefEnvironment } from '../lib/ksef-environment.js';
 
@@ -44,7 +45,7 @@ export const ksefRoutes: FastifyPluginAsync = async (fastify): Promise<void> => 
         }
       }
     },
-    async (request) => {
+    async (request): Promise<KsefQueueEntry[]> => {
       const { companyId } = request.params;
     const selectedEnvironment = await resolveEffectiveKsefEnvironment(request, fastify.prisma, companyId);
 
@@ -77,7 +78,7 @@ export const ksefRoutes: FastifyPluginAsync = async (fastify): Promise<void> => 
       issueDate: state.invoice.issueDate.toISOString().slice(0, 10),
       totalGross: state.invoice.totalGross.toString(),
       currency: state.invoice.currency,
-      ksefStatus: state.status,
+      ksefStatus: 'OFFLINE_QUEUED',
       blockedReason: state.lastSubmission?.errorMessage?.startsWith(blockedStoredXmlErrorPrefix)
         ? state.lastSubmission.errorMessage.slice(blockedStoredXmlErrorPrefix.length)
         : null,

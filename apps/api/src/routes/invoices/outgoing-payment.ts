@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { requireExplicitKsefEnvironment } from '../../lib/ksef-environment.js';
+import type { InvoiceDetail, RecordPaymentBody } from '@ksiegowy/types';
 import { InvoicePaymentService } from '../../services/invoice-payment.service.js';
 import { serializeInvoice } from './outgoing-response.js';
 import { invoiceParamsSchema, invoiceResponseSchema, type InvoiceParams } from './outgoing-schemas.js';
@@ -13,11 +14,6 @@ const recordPaymentBodySchema = {
     receivedAt: { type: 'string', format: 'date' }
   }
 } as const;
-
-interface RecordPaymentBody {
-  amount: string;
-  receivedAt?: string;
-}
 
 export const outgoingInvoicePaymentRoutes: FastifyPluginAsync = async (fastify): Promise<void> => {
   const paymentService = new InvoicePaymentService(fastify.prisma, fastify.log);
@@ -39,7 +35,7 @@ export const outgoingInvoicePaymentRoutes: FastifyPluginAsync = async (fastify):
         }
       }
     },
-    async (request) => {
+    async (request): Promise<InvoiceDetail> => {
       const { companyId, id } = request.params;
       const environment = requireExplicitKsefEnvironment(request);
 

@@ -63,6 +63,8 @@ export async function DashboardShell({ children, session }: DashboardShellProps)
   const companyId = session.activeCompanyId;
 
   const summary = companyId && session.activeKsefEnvironment
+    // Only feeds the sidebar badges of every /dashboard page, so even a contract violation just hides them.
+    // The overview page reads the summary itself and shows the error page.
     ? await getDashboardSummary(companyId, session.activeKsefEnvironment).catch(() => null)
     : null;
   const outgoingTotal = summary?.totalInvoices ?? null;

@@ -4,6 +4,7 @@ import {
   requireExplicitKsefEnvironment,
   resolveEffectiveKsefEnvironment,
 } from '../../lib/ksef-environment.js';
+import type { SendInvoiceEmailResponse } from '@ksiegowy/types';
 import { InvoiceDocumentService } from '../../services/invoice-document.service.js';
 import { InvoiceEmailService } from '../../services/invoice-email.service.js';
 import { invoiceParamsSchema, type InvoiceParams } from './outgoing-schemas.js';
@@ -90,7 +91,7 @@ export const outgoingInvoiceDeliveryRoutes: FastifyPluginAsync = async (fastify)
         }
       }
     },
-    async (request) => {
+    async (request): Promise<SendInvoiceEmailResponse> => {
       const { companyId, id } = request.params;
       const environment = requireExplicitKsefEnvironment(request);
 

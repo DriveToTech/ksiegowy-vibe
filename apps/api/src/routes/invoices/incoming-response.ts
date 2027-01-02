@@ -1,15 +1,16 @@
-import type { KsefEnvironment, Prisma } from '@prisma/client';
+import type { IncomingInvoiceStatus, KsefEnvironment, Prisma } from '@prisma/client';
+import type { IncomingInvoiceDetail, UploadedIncomingInvoice } from '@ksiegowy/types';
 import type { incomingInvoiceDetailInclude } from '../../services/incoming-invoice-access.js';
 
 export const serializeListItem = (invoice: {
   id: string; companyId: string; environment: KsefEnvironment; contractorId: string | null;
-  status: string; sellerName: string | null; sellerNip: string | null;
+  status: IncomingInvoiceStatus; sellerName: string | null; sellerNip: string | null;
   invoiceNumber: string | null; issueDate: Date | null; totalGross: { toString(): string } | null;
   currency: string | null; ocrError: string | null; ksefReference: string | null;
-  ksefEnvironment: string | null;
+  ksefEnvironment: KsefEnvironment | null;
   createdAt: Date; updatedAt: Date;
   contractor: { id: string; name: string; nip: string | null } | null;
-}) => ({
+}): UploadedIncomingInvoice => ({
   id: invoice.id, companyId: invoice.companyId, environment: invoice.environment, contractorId: invoice.contractorId,
   status: invoice.status, sellerName: invoice.sellerName, sellerNip: invoice.sellerNip,
   invoiceNumber: invoice.invoiceNumber,
@@ -21,7 +22,7 @@ export const serializeListItem = (invoice: {
   contractor: invoice.contractor,
 });
 
-export const serializeDetail = (invoice: Prisma.IncomingInvoiceGetPayload<{ include: typeof incomingInvoiceDetailInclude }>) => ({
+export const serializeDetail = (invoice: Prisma.IncomingInvoiceGetPayload<{ include: typeof incomingInvoiceDetailInclude }>): IncomingInvoiceDetail => ({
   id: invoice.id, companyId: invoice.companyId, environment: invoice.environment, contractorId: invoice.contractorId, status: invoice.status,
   sellerName: invoice.sellerName, sellerNip: invoice.sellerNip, sellerAddress: invoice.sellerAddress,
   buyerName: invoice.buyerName, buyerNip: invoice.buyerNip, invoiceNumber: invoice.invoiceNumber,

@@ -1,4 +1,7 @@
 import type { ZodType } from 'zod';
+import type { KsefIncomingSyncBody } from '@ksiegowy/types/incoming-invoice';
+import type { KsefStatusResponse } from '@ksiegowy/types/ksef-submission';
+import type { CreateCorrectionBody, RecordPaymentBody, SendInvoiceEmailResponse } from '@ksiegowy/types/outgoing-invoice';
 import type { UpdateCompanyBody } from '@ksiegowy/types/company';
 import type { CreateContractorBody, UpdateContractorBody } from '@ksiegowy/types/contractor';
 import type { CreateHouseholdBody, Household } from '@ksiegowy/types/household';
@@ -83,11 +86,16 @@ export class ApiClientError extends Error {
   }
 }
 
+// A contract violation is never handled locally: call this first in a `catch` that renders its own error state.
+export function rethrowContractViolation(error: unknown): void {
+  if (error instanceof ApiClientError && error.code === RESPONSE_CONTRACT_VIOLATION) throw error;
+}
+
 // The one fallback for a failed read: `.catch(fallbackUnlessContractViolation(null))`.
 // A contract violation is never replaced by a fallback; it reaches the error boundary.
 export function fallbackUnlessContractViolation<T>(fallback: T): (error: unknown) => T {
   return (error) => {
-    if (error instanceof ApiClientError && error.code === RESPONSE_CONTRACT_VIOLATION) throw error;
+    rethrowContractViolation(error);
     return fallback;
   };
 }
@@ -338,8 +346,8 @@ export async function sendInvoiceEmail(
   companyId: string,
   invoiceId: string,
   environment: KsefEnvironment,
-): Promise<{ emailId: string }> {
-  return clientFetch<{ emailId: string }>(
+): Promise<SendInvoiceEmailResponse> {
+  return clientFetch<SendInvoiceEmailResponse>(
     `/companies/${companyId}/invoices/${invoiceId}/send-email`,
     { method: 'POST', headers: getKsefEnvironmentHeaders(environment) },
   );
@@ -349,7 +357,7 @@ export async function createCorrection(
   companyId: string,
   invoiceId: string,
   environment: KsefEnvironment,
-  body?: { reason?: string; impactType?: string; correctionMode?: 'cancellation' | 'formal'; correctedInvoiceNumber?: string },
+  body?: CreateCorrectionBody,
 ): Promise<InvoiceDetail> {
   return clientFetch<InvoiceDetail>(
     `/companies/${companyId}/invoices/${invoiceId}/correct`,
@@ -384,7 +392,7 @@ export async function recordPayment(
     {
       method: 'POST',
       headers: getKsefEnvironmentHeaders(environment),
-      body: JSON.stringify({ amount, ...(receivedAt ? { receivedAt } : {}) })
+      body: JSON.stringify({ amount, ...(receivedAt ? { receivedAt } : {}) } satisfies RecordPaymentBody)
     },
   );
 }
@@ -515,8 +523,8 @@ export async function checkKsefStatus(
   companyId: string,
   invoiceId: string,
   environment: KsefEnvironment,
-): Promise<{ status: string; ksefReferenceNumber?: string }> {
-  return clientFetch<{ status: string; ksefReferenceNumber?: string }>(
+): Promise<KsefStatusResponse> {
+  return clientFetch<KsefStatusResponse>(
     `/companies/${companyId}/invoices/${invoiceId}/ksef-status`,
     { headers: getKsefEnvironmentHeaders(environment) },
   );
@@ -533,7 +541,7 @@ export async function syncIncomingFromKsef(
     {
       method: 'POST',
       headers: getKsefEnvironmentHeaders(environment),
-      body: JSON.stringify({ dateFrom, dateTo }),
+      body: JSON.stringify({ dateFrom, dateTo } satisfies KsefIncomingSyncBody),
     },
   );
 }

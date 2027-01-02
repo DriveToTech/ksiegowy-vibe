@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { requireExplicitKsefEnvironment, resolveEffectiveKsefEnvironment } from '../../lib/ksef-environment.js';
+import type { KsefReconciliationBody, KsefStatusResponse, KsefSubmitResponse } from '@ksiegowy/types';
 import { InvoiceKsefLifecycleService } from '../../services/invoice-ksef-lifecycle.service.js';
 import { invoiceParamsSchema, type InvoiceParams } from './outgoing-schemas.js';
 
@@ -34,11 +35,6 @@ const ksefReconciliationBodySchema = {
   },
 } as const;
 
-interface KsefReconciliationBody {
-  sessionReferenceNumber: string;
-  referenceNumber: string;
-}
-
 export const outgoingInvoiceKsefRoutes: FastifyPluginAsync = async (fastify): Promise<void> => {
   const ksefService = new InvoiceKsefLifecycleService(fastify.prisma, fastify.log);
 
@@ -64,7 +60,7 @@ export const outgoingInvoiceKsefRoutes: FastifyPluginAsync = async (fastify): Pr
         }
       }
     },
-    async (request) => {
+    async (request): Promise<KsefSubmitResponse> => {
       const { companyId, id } = request.params;
       const environment = requireExplicitKsefEnvironment(request);
       const encryptionKey = requireEncryptionKey();
@@ -89,7 +85,7 @@ export const outgoingInvoiceKsefRoutes: FastifyPluginAsync = async (fastify): Pr
         response: { 200: ksefStatusResponseSchema },
       }
     },
-    async (request) => {
+    async (request): Promise<KsefStatusResponse> => {
       const { companyId, id } = request.params;
       const environment = requireExplicitKsefEnvironment(request);
       const encryptionKey = requireEncryptionKey();
@@ -118,7 +114,7 @@ export const outgoingInvoiceKsefRoutes: FastifyPluginAsync = async (fastify): Pr
         }
       }
     },
-    async (request) => {
+    async (request): Promise<KsefStatusResponse> => {
       const { companyId, id } = request.params;
       const environment = await resolveEffectiveKsefEnvironment(request, fastify.prisma, companyId);
       const encryptionKey = requireEncryptionKey();

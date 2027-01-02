@@ -12,7 +12,7 @@ import { requireAuthSession } from '../../../../lib/auth';
 import type { KsefEnvironment } from '../../../../lib/ksef-environment';
 import { t } from '../../../../lib/translations';
 import InvoiceActions from './InvoiceActions';
-import { fallbackUnlessContractViolation } from '../../../../lib/api-client';
+import { fallbackUnlessContractViolation, rethrowContractViolation } from '../../../../lib/api-client';
 
 function buildClearanceSteps(invoice: {
   createdAt: string;
@@ -65,6 +65,7 @@ export default async function InvoiceDetailPage({
   try {
     invoice = await getInvoice(companyId, id, activeEnvironment);
   } catch (e) {
+    rethrowContractViolation(e);
     const errorMsg = e instanceof Error ? e.message : t.invoiceDetail.errors.invoiceLoadFailed;
     return (
       <div className="space-y-4">

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { authUserSchema } from '@ksiegowy/types/auth';
-import { ApiClientError, clientFetch, confirmHouseholdStatement, fallbackUnlessContractViolation, previewHouseholdStatement } from './api-client';
+import { ApiClientError, clientFetch, confirmHouseholdStatement, fallbackUnlessContractViolation, previewHouseholdStatement, rethrowContractViolation } from './api-client';
 
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
@@ -92,5 +92,14 @@ describe('fallbackUnlessContractViolation()', () => {
     const violation = new ApiClientError('Response violates its contract', 200, 'RESPONSE_CONTRACT_VIOLATION');
 
     expect(() => fallbackUnlessContractViolation(null)(violation)).toThrow(violation);
+  });
+});
+
+describe('rethrowContractViolation()', () => {
+  it('propagates a contract violation and leaves other failures to the caller', () => {
+    const violation = new ApiClientError('Response violates its contract', 200, 'RESPONSE_CONTRACT_VIOLATION');
+
+    expect(() => rethrowContractViolation(violation)).toThrow(violation);
+    expect(() => rethrowContractViolation(new ApiClientError('Request failed', 500))).not.toThrow();
   });
 });

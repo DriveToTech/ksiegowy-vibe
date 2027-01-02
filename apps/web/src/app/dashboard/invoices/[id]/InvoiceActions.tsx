@@ -1,5 +1,6 @@
 'use client';
 
+import type { CreateCorrectionBody } from '@ksiegowy/types/outgoing-invoice';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -137,7 +138,7 @@ export default function InvoiceActions({ companyId, invoiceId, invoiceNumber, in
   const [paymentAmount, setPaymentAmount] = useState(totalGross);
   const [showCorrectionModal, setShowCorrectionModal] = useState(false);
   const [correctionReason, setCorrectionReason] = useState('');
-  const [correctionImpactType, setCorrectionImpactType] = useState('');
+  const [correctionImpactType, setCorrectionImpactType] = useState<NonNullable<CreateCorrectionBody['impactType']> | ''>('');
   const [correctionMode, setCorrectionMode] = useState<'cancellation' | 'formal'>('cancellation');
   const [correctedInvoiceNumber, setCorrectedInvoiceNumber] = useState('');
   const [pendingProductionAction, setPendingProductionAction] = useState<'ksef' | 'correct' | null>(null);
@@ -521,7 +522,7 @@ export default function InvoiceActions({ companyId, invoiceId, invoiceNumber, in
               <Select
                 id="correction-impact-type"
                 value={correctionImpactType}
-                onChange={(e) => setCorrectionImpactType(e.target.value)}
+                onChange={(e) => setCorrectionImpactType(e.target.value as typeof correctionImpactType)}
               >
                 <option value="">{t.invoiceActions.correctionImpactTypePlaceholder}</option>
                 <option value="1">{t.invoiceActions.correctionImpactType1}</option>

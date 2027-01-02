@@ -1,62 +1,13 @@
 import type { KsefEnvironment, PrismaClient } from '@prisma/client';
 import { Prisma } from '@prisma/client';
+import type { DashboardSummary, KsefStatus } from '@ksiegowy/types';
 import { issuedInvoiceFinancialScope } from './invoice-financial-scope.js';
-
-export interface DashboardInvoiceSummary {
-  id: string;
-  companyId: string;
-  environment: KsefEnvironment;
-  contractorId: string | null;
-  invoiceNumber: string | null;
-  status: string;
-  invoiceType: string;
-  issueDate: string;
-  totalNet: string;
-  totalVat: string;
-  totalGross: string;
-  currency: string;
-  ksefStatus: 'not_submitted' | 'pending' | 'accepted' | 'rejected';
-  issuedAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-  contractor: { id: string; name: string; nip: string | null } | null;
-}
-
-export interface DashboardSummary {
-  environment: KsefEnvironment;
-  totalInvoices: number;
-  contractorCount: number;
-  ksefCounts: {
-    accepted: number;
-    pending: number;
-    rejected: number;
-    notSubmitted: number;
-  };
-  salesByMonth: Array<{
-    year: number;
-    month: number;
-    gross: string;
-    vat: string;
-    invoiceCount: number;
-  }>;
-  currentMonth: {
-    gross: string;
-    vat: string;
-    invoiceCount: number;
-  };
-  attention: {
-    rejected: number;
-    notSubmitted: number;
-    incoming: number;
-  };
-  recentInvoices: DashboardInvoiceSummary[];
-}
 
 const zero = new Prisma.Decimal(0);
 const recentInvoiceLimit = 6;
 const incomingNeedsActionStatuses = ['UPLOADED', 'OCR_PROCESSING', 'OCR_DONE', 'OCR_FAILED'] as const;
 
-const toKsefStatus = (status: string): DashboardInvoiceSummary['ksefStatus'] => {
+const toKsefStatus = (status: string): KsefStatus => {
   if (status === 'ACCEPTED') return 'accepted';
   if (status === 'REJECTED') return 'rejected';
   if (status === 'SUBMITTED' || status === 'QUEUED' || status === 'OFFLINE_QUEUED') return 'pending';

@@ -1,5 +1,6 @@
 'use client';
 
+import type { UploadedIncomingInvoice } from '@ksiegowy/types/incoming-invoice';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { API_BASE } from '../../../lib/api-base';
@@ -42,7 +43,7 @@ export function UploadButton({ companyId, activeEnvironment }: { companyId: stri
       return;
     }
 
-    const data = await response.json() as { id: string };
+    const data = await response.json() as UploadedIncomingInvoice;
     setUploading(false);
     router.push(`/dashboard/incoming/${data.id}`);
   };

@@ -9,6 +9,7 @@ import { PageHeader } from '../../../../components/molecules/PageHeader';
 import { IncomingStatusChip } from '../../../../components/molecules/StatusChip';
 import { t } from '../../../../lib/translations';
 import { cn } from '../../../../lib/cn';
+import { fallbackUnlessContractViolation } from '../../../../lib/api-client';
 import { requireAuthSession } from '../../../../lib/auth';
 import { ReviewPanel } from './ReviewPanel';
 
@@ -27,13 +28,13 @@ export default async function IncomingReviewPage({ params }: Props) {
   const [invoiceResult, queueResult] = await Promise.all([
     getIncomingInvoice(companyId, id, activeKsefEnvironment)
       .then((invoice) => ({ invoice, error: null }))
-      .catch((error: unknown) => ({ invoice: null, error })),
+      .catch((error: unknown) => fallbackUnlessContractViolation({ invoice: null, error })(error)),
     getIncomingInvoices(companyId, activeKsefEnvironment, { limit: '20' })
       .then((data) => ({ data, error: null }))
-      .catch((error: unknown) => ({
+      .catch((error: unknown) => fallbackUnlessContractViolation({
         data: { data: [], total: 0, page: 1, limit: 20 },
         error,
-      })),
+      })(error)),
   ]);
 
   if (invoiceResult.error) {

@@ -1,10 +1,9 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { resolveEffectiveKsefEnvironment } from '../../lib/ksef-environment.js';
+import type { IncomingInvoiceDetail, IncomingInvoiceListResponse, ListIncomingInvoicesQuery } from '@ksiegowy/types';
 import { IncomingInvoiceQueryService } from '../../services/incoming-invoice-query.service.js';
 import { serializeDetail, serializeListItem } from './incoming-response.js';
 import { incomingDetailSchema, incomingListItemSchema, type CompanyIdParams, type InvoiceParams } from './incoming-schemas.js';
-
-interface ListQuerystring { status?: string; page?: number; limit?: number }
 
 export const incomingInvoiceCatalogRoutes: FastifyPluginAsync = async (fastify): Promise<void> => {
   const queryService = new IncomingInvoiceQueryService(fastify.prisma);
@@ -13,7 +12,7 @@ export const incomingInvoiceCatalogRoutes: FastifyPluginAsync = async (fastify):
    * GET /companies/:companyId/incoming
    * Lists incoming invoices with optional status filter and pagination.
    */
-  fastify.get<{ Params: CompanyIdParams; Querystring: ListQuerystring }>(
+  fastify.get<{ Params: CompanyIdParams; Querystring: ListIncomingInvoicesQuery }>(
     '/companies/:companyId/incoming',
     {
       onRequest: [fastify.authenticate],
@@ -43,7 +42,7 @@ export const incomingInvoiceCatalogRoutes: FastifyPluginAsync = async (fastify):
         },
       },
     },
-    async (request) => {
+    async (request): Promise<IncomingInvoiceListResponse> => {
       const { companyId } = request.params;
       const { status, page = 1, limit = 20 } = request.query;
       const selectedEnvironment = await resolveEffectiveKsefEnvironment(request, fastify.prisma, companyId);
@@ -65,7 +64,7 @@ export const incomingInvoiceCatalogRoutes: FastifyPluginAsync = async (fastify):
       preHandler: [fastify.requireCompanyRole('VIEWER')],
       schema: { response: { 200: incomingDetailSchema } },
     },
-    async (request) => {
+    async (request): Promise<IncomingInvoiceDetail> => {
       const { companyId, id } = request.params;
       const selectedEnvironment = await resolveEffectiveKsefEnvironment(request, fastify.prisma, companyId);
 

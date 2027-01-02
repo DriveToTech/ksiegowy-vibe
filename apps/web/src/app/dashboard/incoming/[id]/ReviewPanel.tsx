@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { API_BASE } from '../../../../lib/api-base';
-import type { IncomingInvoiceDetail, IncomingInvoiceStatus } from '../../../../lib/api-types';
+import type { ConfirmIncomingInvoiceBody, IncomingOcrStatusEvent } from '@ksiegowy/types/incoming-invoice';
+import type { IncomingInvoiceDetail } from '../../../../lib/api-types';
 import { KSEF_ENVIRONMENT_HEADER_NAME, type KsefEnvironment } from '../../../../lib/ksef-environment';
 import { Button } from '../../../../components/atoms/Button';
 import { NativeDialog } from '../../../../components/atoms/NativeDialog';
@@ -50,7 +51,8 @@ export function ReviewPanel({ invoice: initial, companyId, activeEnvironment }: 
     );
 
     es.onmessage = (evt) => {
-      const data = JSON.parse(evt.data as string) as { status: IncomingInvoiceStatus; ocrError?: string | null };
+      const data = JSON.parse(evt.data as string) as IncomingOcrStatusEvent;
+      if ('error' in data) return;
       setInvoice((prev) => ({ ...prev, status: data.status, ocrError: data.ocrError ?? prev.ocrError }));
 
       if (TERMINAL_STATUSES.has(data.status)) {
@@ -105,7 +107,7 @@ export function ReviewPanel({ invoice: initial, companyId, activeEnvironment }: 
         ...(normalizedTotals.totalGross && { totalGross: normalizedTotals.totalGross }),
         ...(form.currency && { currency: form.currency }),
         ...(form.notes && { notes: form.notes }),
-      }),
+      } satisfies ConfirmIncomingInvoiceBody),
     }).catch((err: unknown) => {
       setError(err instanceof Error ? err.message : t.review.confirmFailed);
       setSubmitting(false);

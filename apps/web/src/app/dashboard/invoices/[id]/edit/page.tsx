@@ -9,7 +9,7 @@ import { t } from '../../../../../lib/translations';
 import InvoiceDraftForm from '../../InvoiceDraftForm';
 import { emptyLine } from '../../../../../lib/invoice-line-calculation';
 import type { VatRate } from '../../../../../lib/api-types';
-import { fallbackUnlessContractViolation } from '../../../../../lib/api-client';
+import { fallbackUnlessContractViolation, rethrowContractViolation } from '../../../../../lib/api-client';
 
 export default async function EditInvoicePage({
   params,
@@ -30,6 +30,7 @@ export default async function EditInvoicePage({
   try {
     invoice = await getInvoice(companyId, id, activeEnvironment);
   } catch (e) {
+    rethrowContractViolation(e);
     return (
       <div className="space-y-4">
         <ErrorState message={e instanceof Error ? e.message : t.invoiceDetail.errors.invoiceLoadFailed} />
