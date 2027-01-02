@@ -1,4 +1,4 @@
-import type { VatRate } from '../../lib/api-types';
+import type { VatRate } from '@ksiegowy/types/invoice';
 import { formatMoney, parseDecimalValue } from '../../lib/format';
 
 const VAT_RATES: VatRate[] = ['23', '8', '5', '0', 'zw', 'np', 'oo'];

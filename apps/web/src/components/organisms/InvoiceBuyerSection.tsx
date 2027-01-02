@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState } from 'react';
 import { ApiClientError, lookupCompanyByNip } from '../../lib/api-client';
-import type { Contractor } from '../../lib/api-types';
+import type { Contractor } from '@ksiegowy/types/contractor';
 import { cn } from '../../lib/cn';
 import { formatDateTime } from '../../lib/format';
 import { t } from '../../lib/translations';

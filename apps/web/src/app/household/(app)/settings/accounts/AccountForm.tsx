@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import type { HouseholdAccountType, HouseholdAccountVisibility } from '../../../../../lib/api-types';
+import type { HouseholdAccountType, HouseholdAccountVisibility } from '@ksiegowy/types/household-ledger';
 import { createHouseholdAccount } from '../../../../../lib/api-client';
 import { parseDecimalValue } from '../../../../../lib/format';
 import { t } from '../../../../../lib/translations';

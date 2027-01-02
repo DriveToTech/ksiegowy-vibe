@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { createPortal } from 'react-dom';
 import { useId, useState, type AriaAttributes, type KeyboardEvent } from 'react';
-import type { ContractorServiceRate, ServiceTemplate } from '../../lib/api-types';
+import type { ContractorServiceRate, ServiceTemplate } from '@ksiegowy/types/service-template';
 import { cn } from '../../lib/cn';
 import { formatMoney } from '../../lib/format';
 import { t } from '../../lib/translations';

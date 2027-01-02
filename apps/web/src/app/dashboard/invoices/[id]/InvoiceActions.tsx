@@ -1,11 +1,11 @@
 'use client';
 
-import type { CreateCorrectionBody } from '@ksiegowy/types/outgoing-invoice';
+import type { CreateCorrectionBody, InvoiceStatus, KsefStatus } from '@ksiegowy/types/outgoing-invoice';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { issueInvoice, submitKsef, recordPayment, createCorrection, revertToDraft, sendInvoiceEmail, pdfUrl, checkKsefStatus } from '../../../../lib/api-client';
-import type { CompanyKsefCredentialStatus, InvoiceStatus, KsefStatus } from '../../../../lib/api-types';
+import type { CompanyKsefCredentialStatus } from '@ksiegowy/types/company';
 import type { KsefEnvironment } from '../../../../lib/ksef-environment';
 import { cn } from '../../../../lib/cn';
 import { Button } from '../../../../components/atoms/Button';

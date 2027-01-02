@@ -118,6 +118,7 @@ export const householdGoalMovementResultSchema = <TransactionSchema extends z.Zo
   goalTransaction: transactionSchema,
   replayed: z.boolean(),
 });
+export type HouseholdGoalMovementResult<Transaction> = z.infer<ReturnType<typeof householdGoalMovementResultSchema<z.ZodType<Transaction>>>>;
 
 export const householdGoalOverviewQuerySchema = z.object({ asOfDate: z.exactOptional(z.string()) });
 export type HouseholdGoalOverviewQuery = z.infer<typeof householdGoalOverviewQuerySchema>;

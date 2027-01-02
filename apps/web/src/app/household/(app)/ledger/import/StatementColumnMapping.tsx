@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { Banner } from '../../../../../components/molecules/Banner';
 import { Select } from '../../../../../components/atoms/Select';
 import { AppIcon } from '../../../../../components/icons/AppIcon';
-import type { StatementColumnField } from '../../../../../lib/api-types';
+import type { StatementColumnField } from '@ksiegowy/types/household-statement-import';
 import { t } from '../../../../../lib/translations';
 import type { StatementColumns } from './statement-import-state';
 

@@ -1,4 +1,4 @@
-import type { HouseholdInvestmentTransactionType } from './api-types';
+import type { HouseholdInvestmentTransactionType } from '@ksiegowy/types/household-investment';
 
 export function normalizeInvestmentDecimal(value: string, maximumFractionDigits: number): string | null {
   const normalizedValue = value.trim().replace(/[\s\u00a0\u202f]/g, '').replace(',', '.');

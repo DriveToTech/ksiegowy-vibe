@@ -1,7 +1,7 @@
 'use client';
 
 import { StatementRowStatusChip } from '../../../../../components/molecules/StatusChip';
-import type { StatementPreviewRow } from '../../../../../lib/api-types';
+import type { StatementPreviewRow } from '@ksiegowy/types/household-statement-import';
 import { formatDate, formatMoney } from '../../../../../lib/format';
 import { t } from '../../../../../lib/translations';
 import { StatementRowCategory } from './StatementRowCategory';

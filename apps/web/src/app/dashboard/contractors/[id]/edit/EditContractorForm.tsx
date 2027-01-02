@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import type { Contractor } from '../../../../../lib/api-types';
+import type { Contractor } from '@ksiegowy/types/contractor';
 import { updateContractor } from '../../../../../lib/api-client';
 import { Button } from '../../../../../components/atoms/Button';
 import { Input } from '../../../../../components/atoms/Input';

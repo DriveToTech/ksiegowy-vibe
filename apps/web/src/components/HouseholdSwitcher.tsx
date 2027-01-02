@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import type { HouseholdSummary } from '../lib/api-types';
+import type { HouseholdSummary } from '@ksiegowy/types/auth';
 import { t } from '../lib/translations';
 import { Select } from './atoms/Select';
 

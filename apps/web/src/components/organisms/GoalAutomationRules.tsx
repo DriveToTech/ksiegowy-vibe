@@ -2,12 +2,12 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import type { HouseholdAccount } from '@ksiegowy/types/household-ledger';
 import type {
-  HouseholdAccount,
   HouseholdGoal,
   HouseholdGoalAutomationRule,
   HouseholdGoalAutomationRuleType,
-} from '../../lib/api-types';
+} from '@ksiegowy/types/household-goal';
 import {
   createHouseholdGoalAutomationRule,
   deleteHouseholdGoalAutomationRule,

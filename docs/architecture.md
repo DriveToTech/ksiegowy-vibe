@@ -576,7 +576,7 @@ sequenceDiagram
     end
 ```
 
-Roadmap: move the remaining `apps/web/src/lib/api-types.ts` interfaces (backup) into a domain DTO file, and add the mock-API contract test (#34).
+The web app imports DTOs directly from `@ksiegowy/types/<domain>`. Backup DTOs (`company-backup.ts`) are plain TypeScript types without runtime schemas. Roadmap: add the mock-API contract test (#34).
 
 ## Contextual advisor
 

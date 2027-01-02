@@ -75,3 +75,35 @@ export const confirmStatementImportBodySchema = z.object({
   assignments: z.exactOptional(z.array(z.object({ index: z.number(), categoryId: z.string().nullable() }))),
 });
 export type ConfirmStatementImportBody = z.infer<typeof confirmStatementImportBodySchema>;
+
+/** Every error code the statement import endpoints can return (spec section 3.5), plus the rate limit. */
+export const statementImportErrorCodes = [
+  'INVALID_STATEMENT_REQUEST',
+  'UNSUPPORTED_STATEMENT_TYPE',
+  'INVALID_CSV',
+  'INVALID_COLUMN_MAPPING',
+  'CURRENCY_MISMATCH',
+  'STATEMENT_ROW_COUNT',
+  'INVALID_PDF',
+  'PDF_ENCRYPTED',
+  'PDF_PAGE_LIMIT',
+  'PDF_NO_TEXT',
+  'PDF_UNSUPPORTED_LAYOUT',
+  'PDF_BALANCE_MISMATCH',
+  'PDF_PROCESSING_LIMIT',
+  'PDF_BUSY',
+  'PDF_UNAVAILABLE',
+  'FST_REQ_FILE_TOO_LARGE',
+  'ACCOUNT_NOT_FOUND',
+  'IMPORT_EXPIRED',
+  'IMPORT_CONFLICT',
+  'IMPORT_TIMEOUT',
+  'NEW_DUPLICATES',
+  'INVALID_SELECTION',
+  'COMMITMENT_MATCH_STALE',
+  'CATEGORY_NOT_FOUND',
+  'STATEMENT_SESSION_LIMIT',
+  'RATE_LIMITED',
+] as const;
+
+export type StatementImportErrorCode = (typeof statementImportErrorCodes)[number];

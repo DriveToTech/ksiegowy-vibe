@@ -9,7 +9,12 @@ import {
   statementReviewTotals,
   type StatementImportState,
 } from './statement-import-state';
-import { statementImportErrorCodes, type StatementImportStatus, type StatementPreview, type StatementPreviewRow } from '../../../../../lib/api-types';
+import {
+  statementImportErrorCodes,
+  type StatementImportStatus,
+  type StatementPreview,
+  type StatementPreviewRow,
+} from '@ksiegowy/types/household-statement-import';
 
 const statementRowBuilder = (index: number, status: StatementImportStatus, overrides: Partial<StatementPreviewRow> = {}) =>
   Builder<StatementPreviewRow>({

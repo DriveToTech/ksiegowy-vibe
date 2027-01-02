@@ -1,4 +1,4 @@
-import { statementImportErrorCodes, type StatementImportErrorCode } from '../../../../../lib/api-types';
+import { statementImportErrorCodes, type StatementImportErrorCode } from '@ksiegowy/types/household-statement-import';
 import { t } from '../../../../../lib/translations';
 
 export type StatementProblemAction =

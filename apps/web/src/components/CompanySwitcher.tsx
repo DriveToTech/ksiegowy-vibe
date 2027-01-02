@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import type { Company } from '../lib/api-types';
+import type { Company } from '@ksiegowy/types/company';
 import { t } from '../lib/translations';
 import { Select } from './atoms/Select';
 

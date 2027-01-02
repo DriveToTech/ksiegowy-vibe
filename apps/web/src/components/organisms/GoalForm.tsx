@@ -2,7 +2,8 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import type { HouseholdAccount, HouseholdGoal, HouseholdGoalKind } from '../../lib/api-types';
+import type { HouseholdAccount } from '@ksiegowy/types/household-ledger';
+import type { HouseholdGoal, HouseholdGoalKind } from '@ksiegowy/types/household-goal';
 import { createHouseholdGoal, updateHouseholdGoal } from '../../lib/api-client';
 import { parseDecimalValue } from '../../lib/format';
 import { validateGoalForm } from '../../lib/household-validation';

@@ -1,4 +1,5 @@
-import type { CommitmentType, HouseholdGoalAutomationRuleType, HouseholdGoalKind } from './api-types';
+import type { CommitmentType } from '@ksiegowy/types/household-commitment';
+import type { HouseholdGoalAutomationRuleType, HouseholdGoalKind } from '@ksiegowy/types/household-goal';
 import { parseDecimalValue } from './format';
 import { t } from './translations';
 

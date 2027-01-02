@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import type { HouseholdAccount, HouseholdGoalDetail, HouseholdGoalOverviewItem } from '../../lib/api-types';
+import type { HouseholdAccount } from '@ksiegowy/types/household-ledger';
+import type { HouseholdGoalDetail, HouseholdGoalOverviewItem } from '@ksiegowy/types/household-goal';
 import { formatDate, formatMoney, formatPercentage, todayAsCalendarDate } from '../../lib/format';
 import { getHouseholdGoalActionAvailability } from '../../lib/household-goal-availability';
 import { getHouseholdGoalForecast } from '../../lib/household-goal-forecast';

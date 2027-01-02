@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import type { Member, Invite, MemberRole } from '../../../lib/api-types';
+import type { Member, Invite, MemberRole } from '@ksiegowy/types/member';
 import { createInvite, updateMemberRole, removeMember } from '../../../lib/api-client';
 import { Button } from '../../../components/atoms/Button';
 import { Input } from '../../../components/atoms/Input';

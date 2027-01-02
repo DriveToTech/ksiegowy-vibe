@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import { Builder } from 'builder-pattern';
 
-import { statementImportReceiptSchema, statementPreviewHeadersSchema, type StatementImportReceipt } from './household-statement-import.js';
+import { statementImportReceiptSchema, statementPreviewHeadersSchema, type StatementImportReceipt, type StatementImportStatus, type StatementPreviewRow } from './household-statement-import.js';
 
 const legacyReceipt = () => Builder<StatementImportReceipt>().importBatchId('import-1').createdCount(2).accountBalance('10.00').build();
 
@@ -16,5 +16,18 @@ describe('statementPreviewHeadersSchema.safeParse()', () => {
     const payload = { headers: ['Date', 'Note'], suggestedMapping: { date: 0 } };
 
     expect(statementPreviewHeadersSchema.safeParse(payload)).toEqual({ success: true, data: payload });
+  });
+});
+
+describe('StatementImportStatus', () => {
+  it('equals the six statuses of the statement import contract', () => {
+    expectTypeOf<StatementImportStatus>().toEqualTypeOf<
+      'INVALID' | 'ALREADY_IN_LEDGER' | 'MATCHES_COMMITMENT' | 'RULE' | 'NEW' | 'NEEDS_CATEGORY'
+    >();
+  });
+
+  it('exposes the matched category and no deprecated issue on a preview row', () => {
+    expectTypeOf<StatementPreviewRow['matchedCategoryId']>().toEqualTypeOf<string | null>();
+    expectTypeOf<StatementPreviewRow>().not.toHaveProperty('issue');
   });
 });

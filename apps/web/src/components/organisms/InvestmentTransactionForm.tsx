@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import type { HouseholdInvestmentPosition, HouseholdInvestmentTransactionType } from '../../lib/api-types';
+import type { HouseholdInvestmentPosition, HouseholdInvestmentTransactionType } from '@ksiegowy/types/household-investment';
 import { createHouseholdInvestmentTransaction } from '../../lib/api-client';
 import { normalizeInvestmentDecimal, validateInvestmentTransactionForm } from '../../lib/household-investment-validation';
 import { todayAsCalendarDate } from '../../lib/format';

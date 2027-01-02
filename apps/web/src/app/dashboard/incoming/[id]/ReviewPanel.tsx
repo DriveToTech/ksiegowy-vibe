@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { API_BASE } from '../../../../lib/api-base';
-import type { ConfirmIncomingInvoiceBody, IncomingOcrStatusEvent } from '@ksiegowy/types/incoming-invoice';
-import type { IncomingInvoiceDetail } from '../../../../lib/api-types';
+import type { ConfirmIncomingInvoiceBody, IncomingInvoiceDetail, IncomingOcrStatusEvent } from '@ksiegowy/types/incoming-invoice';
 import { KSEF_ENVIRONMENT_HEADER_NAME, type KsefEnvironment } from '../../../../lib/ksef-environment';
 import { Button } from '../../../../components/atoms/Button';
 import { NativeDialog } from '../../../../components/atoms/NativeDialog';

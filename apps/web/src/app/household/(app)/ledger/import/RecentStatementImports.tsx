@@ -1,5 +1,6 @@
 import { Surface } from '../../../../../components/atoms/Surface';
-import type { HouseholdAccount, RecentStatementImport } from '../../../../../lib/api-types';
+import type { HouseholdAccount } from '@ksiegowy/types/household-ledger';
+import type { RecentStatementImport } from '@ksiegowy/types/household-statement-import';
 import { formatAccountNumberMask, formatDate } from '../../../../../lib/format';
 import { t } from '../../../../../lib/translations';
 

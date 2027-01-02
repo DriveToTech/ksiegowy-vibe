@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import type { CommitmentBillingFrequency, CommitmentType, HouseholdAccount } from '../../../../../lib/api-types';
+import type { CommitmentBillingFrequency, CommitmentType } from '@ksiegowy/types/household-commitment';
+import type { HouseholdAccount } from '@ksiegowy/types/household-ledger';
 import { createCommitment } from '../../../../../lib/api-client';
 import { parseDecimalValue, todayAsCalendarDate } from '../../../../../lib/format';
 import { validateCommitmentForm } from '../../../../../lib/household-validation';

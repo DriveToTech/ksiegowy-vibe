@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ContractorSummary, ContractorWithTurnover } from '../../../lib/api-types';
+import type { ContractorSummary, ContractorWithTurnover } from '@ksiegowy/types/contractor';
 import { getContractorSummary } from '../../../lib/api-client';
 import type { KsefEnvironment } from '../../../lib/ksef-environment';
 import { Badge } from '../../../components/atoms/Badge';

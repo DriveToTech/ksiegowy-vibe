@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { Button } from '../../../../../components/atoms/Button';
 import { Input } from '../../../../../components/atoms/Input';
 import { NativeDialog } from '../../../../../components/atoms/NativeDialog';
-import type { HouseholdCategory, StatementPreviewRow } from '../../../../../lib/api-types';
+import type { HouseholdCategory } from '@ksiegowy/types/household-ledger';
+import type { StatementPreviewRow } from '@ksiegowy/types/household-statement-import';
 import { formatDate, formatMoney } from '../../../../../lib/format';
 import { t } from '../../../../../lib/translations';
 

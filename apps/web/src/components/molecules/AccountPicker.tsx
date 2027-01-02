@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type AriaAttributes, type KeyboardEvent } from 'react';
-import type { HouseholdAccount } from '../../lib/api-types';
+import type { HouseholdAccount } from '@ksiegowy/types/household-ledger';
 import { accountBadge, formatMoney } from '../../lib/format';
 import { t } from '../../lib/translations';
 import { cn } from '../../lib/cn';

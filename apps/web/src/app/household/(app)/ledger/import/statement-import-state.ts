@@ -1,12 +1,12 @@
-import {
-  type ConfirmStatementImportBody,
-  type StatementColumnField,
-  type StatementImportErrorCode,
-  type StatementImportReceipt,
-  type StatementPreview,
-  type StatementPreviewHeaders,
-  type StatementPreviewRow,
-} from '../../../../../lib/api-types';
+import type {
+  ConfirmStatementImportBody,
+  StatementColumnField,
+  StatementImportErrorCode,
+  StatementImportReceipt,
+  StatementPreview,
+  StatementPreviewHeaders,
+  StatementPreviewRow,
+} from '@ksiegowy/types/household-statement-import';
 import { statementImportProblem } from './statement-import-problems';
 
 export { statementImportProblem, type StatementProblemAction } from './statement-import-problems';

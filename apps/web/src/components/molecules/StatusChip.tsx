@@ -1,5 +1,9 @@
 import { Badge } from '../atoms/Badge';
-import type { CompanyKsefEnvironment, HouseholdGoalStatus, InvoiceStatus, IncomingInvoiceStatus, KsefStatus, StatementImportStatus } from '../../lib/api-types';
+import type { CompanyKsefEnvironment } from '@ksiegowy/types/company';
+import type { HouseholdGoalStatus } from '@ksiegowy/types/household-goal';
+import type { InvoiceStatus, KsefStatus } from '@ksiegowy/types/outgoing-invoice';
+import type { IncomingInvoiceStatus } from '@ksiegowy/types/incoming-invoice';
+import type { StatementImportStatus } from '@ksiegowy/types/household-statement-import';
 import { t } from '../../lib/translations';
 
 const invoiceStatusMap: Record<InvoiceStatus, { label: string; tone: 'draft' | 'primary' | 'success' | 'warning' | 'danger' }> = {

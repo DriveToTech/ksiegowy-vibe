@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import type { CompanyKsefEnvironment, CompanyKsefSettings } from '../../../lib/api-types';
+import type { CompanyKsefEnvironment, CompanyKsefSettings } from '@ksiegowy/types/company';
 import { updateCompanyKsefCredential, updateCompanyKsefDefaultEnvironment } from '../../../lib/api-client';
 import { Button } from '../../../components/atoms/Button';
 import { Input } from '../../../components/atoms/Input';

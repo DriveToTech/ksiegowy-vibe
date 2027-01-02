@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
-import type { Contractor, ContractorServiceRate, ServiceTemplate } from '../../../lib/api-types';
+import type { Contractor } from '@ksiegowy/types/contractor';
+import type { ContractorServiceRate, ServiceTemplate } from '@ksiegowy/types/service-template';
 import { createDraft, updateDraft } from '../../../lib/api-client';
 import { Button } from '../../../components/atoms/Button';
 import { Input } from '../../../components/atoms/Input';

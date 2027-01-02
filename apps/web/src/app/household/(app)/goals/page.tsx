@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { HouseholdAccount } from '../../../../lib/api-types';
+import type { HouseholdAccount } from '@ksiegowy/types/household-ledger';
 import { getHouseholdAccounts, getHouseholdGoalsOverview } from '../../../../lib/api';
 import { fallbackUnlessContractViolation } from '../../../../lib/api-client';
 import { requireAuthSession } from '../../../../lib/auth';
