@@ -68,4 +68,21 @@ describe('ready route', () => {
 
     expect(disconnect).not.toHaveBeenCalled();
   });
+
+  it('returns 503 when a database query fails', async () => {
+    const app = await buildApp({
+      logger: false,
+      prismaClient: { $queryRaw: vi.fn(async () => [{ ready: 1 }]) } as unknown as PrismaClient,
+      householdDatabaseClient: {
+        $queryRaw: vi.fn(async () => { throw new Error('connection refused'); })
+      } as unknown as NonNullable<BuildAppOptions['householdDatabaseClient']>,
+      authConfig
+    });
+
+    const response = await app.inject({ method: 'GET', url: '/ready' });
+
+    expect(response.statusCode).toBe(503);
+    expect(response.json().message).toBe('Database unavailable');
+    await app.close();
+  });
 });
