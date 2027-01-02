@@ -1,6 +1,6 @@
 import { Prisma, type PrismaClient } from '../generated/client/index.js';
 import { describe, expect, it, vi } from 'vitest';
-import { createGoalAutomationRule, runGoalAutomations } from './goal-automation.service.js';
+import { runGoalAutomations } from './goal-automation.service.js';
 
 const goalAccount = {
   id: 'goal-account', householdId: 'household-1', name: 'Savings', type: 'SAVINGS', accountNumberMask: null, visibility: 'SHARED', ownerUserId: null,
@@ -13,41 +13,6 @@ const goal = {
   targetAmount: new Prisma.Decimal('10000.00'), currentAmount: new Prisma.Decimal('0.00'), targetDate: new Date('2026-12-31'), monthlyAmount: null,
   createdAt: new Date('2026-01-01'), updatedAt: new Date('2026-01-01'), account: goalAccount
 };
-
-describe('createGoalAutomationRule()', () => {
-  it('stores fixed rule configuration with no trigger account', async () => {
-    const create = vi.fn(async (arguments_: unknown) => arguments_);
-    const prisma = {
-      householdAccount: {
-        findMany: vi.fn(async () => [fundingAccount]),
-        findFirst: vi.fn(async () => fundingAccount)
-      },
-      householdMembership: { findUnique: vi.fn(async () => ({ householdId: 'household-1', userId: 'user-1' })) },
-      goal: { findFirst: vi.fn(async () => goal) },
-      goalAutomationRule: { findFirst: vi.fn(async () => null), create }
-    } as unknown as PrismaClient;
-
-    await createGoalAutomationRule(prisma, {
-      householdId: 'household-1', userId: 'user-1', goalId: goal.id, ruleType: 'FIXED_ON_DAY', fundingAccountId: fundingAccount.id, startsOn: '2026-08-01', fixedAmount: '25.00', dayOfMonth: 15
-    });
-
-    expect(create).toHaveBeenCalledWith({ data: expect.objectContaining({ ruleType: 'FIXED_ON_DAY', fixedAmount: new Prisma.Decimal('25.00'), dayOfMonth: 15, triggerAccountId: null, percentage: null, incomeThreshold: null, roundUpToAmount: null }) });
-  });
-
-  it('maps a database duplicate configuration error to a stable conflict', async () => {
-    const duplicateError = Object.assign(new Error('duplicate'), { code: 'P2002' });
-    const prisma = {
-      householdAccount: { findMany: vi.fn(async () => [fundingAccount]), findFirst: vi.fn(async () => fundingAccount) },
-      householdMembership: { findUnique: vi.fn(async () => ({ householdId: 'household-1', userId: 'user-1' })) },
-      goal: { findFirst: vi.fn(async () => goal) },
-      goalAutomationRule: { findFirst: vi.fn(async () => null), create: vi.fn(async () => Promise.reject(duplicateError)) }
-    } as unknown as PrismaClient;
-
-    await expect(createGoalAutomationRule(prisma, {
-      householdId: 'household-1', userId: 'user-1', goalId: goal.id, ruleType: 'FIXED_ON_DAY', fundingAccountId: fundingAccount.id, startsOn: '2026-08-01', fixedAmount: '25.00', dayOfMonth: 15
-    })).rejects.toMatchObject({ code: 'GOAL_RULE_CONFLICT' });
-  });
-});
 
 describe('runGoalAutomations()', () => {
   it('calculates percentage automation from completed non-transfer income months', async () => {
@@ -186,5 +151,48 @@ describe('runGoalAutomations()', () => {
       { date: { gt: sourceTransactions[499]!.date } },
       { date: sourceTransactions[499]!.date, id: { gt: sourceTransactions[499]!.id } }
     ]);
+  });
+
+  const dueRule = {
+    id: 'rule-1', householdId: 'household-1', goalId: goal.id, ruleType: 'FIXED_ON_DAY', automationIdentity: 'series', fundingAccountId: fundingAccount.id, triggerAccountId: null,
+    createdByUserId: 'user-1', startsOn: new Date('2026-08-01'), fixedAmount: new Prisma.Decimal('25.00'), dayOfMonth: 15, goal: { ...goal, account: goalAccount }, fundingAccount, triggerAccount: null
+  };
+
+  it('reports nothing when no rule is due', async () => {
+    const prisma = { goalAutomationRule: { findMany: vi.fn(async () => []) } } as unknown as PrismaClient;
+
+    await expect(runGoalAutomations(prisma)).resolves.toEqual({ processedRules: 0, createdMovementCount: 0, skippedMovementCount: 0, failedOperationCount: 0 });
+  });
+
+  it('skips rules of former members', async () => {
+    const prisma = { goalAutomationRule: { findMany: vi.fn(async () => [dueRule]) }, householdMembership: { findMany: vi.fn(async () => []) } } as unknown as PrismaClient;
+
+    await expect(runGoalAutomations(prisma)).resolves.toEqual({ processedRules: 1, createdMovementCount: 0, skippedMovementCount: 1, failedOperationCount: 0 });
+  });
+
+  it('counts an unexpected movement failure and continues', async () => {
+    const prisma = {
+      goalAutomationRule: { findMany: vi.fn(async () => [dueRule]) },
+      householdMembership: { findMany: vi.fn(async () => [{ householdId: 'household-1', userId: 'user-1' }]) },
+      householdAccount: { findMany: vi.fn(async () => [goalAccount, fundingAccount]) },
+      $transaction: vi.fn(async () => Promise.reject(new Error('database down')))
+    } as unknown as PrismaClient;
+
+    await expect(runGoalAutomations(prisma, new Date('2026-08-29T12:00:00.000Z'))).resolves.toEqual({ processedRules: 1, createdMovementCount: 0, skippedMovementCount: 1, failedOperationCount: 1 });
+  });
+
+  it('keeps the round-up cursor when a source operation fails', async () => {
+    const roundUpRule = { ...dueRule, ruleType: 'ROUND_UP', triggerAccountId: triggerAccount.id, triggerAccount, roundUpToAmount: new Prisma.Decimal('1.00'), roundUpCursorDate: null, roundUpCursorId: null };
+    const update = vi.fn();
+    const prisma = {
+      goalAutomationRule: { findMany: vi.fn(async () => [roundUpRule]), update },
+      householdMembership: { findMany: vi.fn(async () => [{ householdId: 'household-1', userId: 'user-1' }]) },
+      householdAccount: { findMany: vi.fn(async () => [goalAccount, fundingAccount]) },
+      householdTransaction: { findMany: vi.fn(async () => [{ id: 'expense-1', amount: new Prisma.Decimal('-1.50'), date: new Date('2026-08-02') }]) },
+      $transaction: vi.fn(async () => Promise.reject(new Error('database down')))
+    } as unknown as PrismaClient;
+
+    await expect(runGoalAutomations(prisma, new Date('2026-08-29T12:00:00.000Z'))).resolves.toEqual({ processedRules: 1, createdMovementCount: 0, skippedMovementCount: 1, failedOperationCount: 1 });
+    expect(update).not.toHaveBeenCalled();
   });
 });

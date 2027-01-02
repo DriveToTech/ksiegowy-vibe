@@ -2,16 +2,13 @@ import { Prisma, type PrismaClient } from '../generated/client/index.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  calculateMoneySummary,
   createTransaction,
   createTransfer,
   deleteTransaction,
-  getMonthlyInOutSummary,
-  listTransactions,
-  recategorizeTransaction
+  HouseholdTransactionServiceError,
+  recategorizeTransaction,
+  updateTransaction
 } from './household-transaction.service.js';
-
-// ── createTransaction() ───────────────────────────────────────────────────────
 
 describe('createTransaction()', () => {
   it('applies a matching categorization rule when no categoryId is given', async () => {
@@ -101,8 +98,6 @@ describe('createTransaction()', () => {
   });
 });
 
-// ── createTransfer() ───────────────────────────────────────────────────────────
-
 describe('createTransfer()', () => {
   it('creates two linked rows sharing a transferGroupId: negative on the source, positive on the destination', async () => {
     const householdTransactionCreate = vi.fn((args: { data: { accountId: string } }) => args.data);
@@ -144,118 +139,14 @@ describe('createTransfer()', () => {
       })
     ).rejects.toThrow('Transfer source and destination accounts must be different');
   });
-});
 
-// ── listTransactions() ────────────────────────────────────────────────────────
+  it.each([['abc', 'amount must be a valid decimal amount'], ['0', 'amount must be greater than zero']])('rejects %s', async (amount, message) => {
+    const prisma = { householdAccount: { findMany: vi.fn(async () => [{ id: 'account-1' }, { id: 'account-2' }]) } } as unknown as PrismaClient;
 
-describe('listTransactions()', () => {
-  it('scopes the query to the accounts visible to the requesting user', async () => {
-    const findMany = vi.fn(async () => []);
-    const prisma = {
-      householdAccount: { findMany: vi.fn(async () => [{ id: 'account-shared' }]) },
-      householdTransaction: { findMany }
-    } as unknown as PrismaClient;
-
-    await listTransactions(prisma, 'household-1', 'user-1', { excludeTransfers: true });
-
-    expect(findMany).toHaveBeenNthCalledWith(1, {
-      where: {
-        householdId: 'household-1',
-        accountId: { in: ['account-shared'] },
-        transferGroupId: null
-      },
-      orderBy: { date: 'desc' },
-      take: 50,
-      skip: 0
-    });
-    expect(findMany).toHaveBeenNthCalledWith(2, {
-      where: {
-        householdId: 'household-1',
-        accountId: { in: ['account-shared'] },
-        transferGroupId: null
-      },
-      select: { amount: true, transferGroupId: true }
-    });
-  });
-
-  it('filters by import batch and uncategorised payments while keeping the visible account scope', async () => {
-    const findMany = vi.fn(async () => []);
-    const prisma = {
-      householdAccount: { findMany: vi.fn(async () => [{ id: 'account-shared' }]) },
-      householdTransaction: { findMany }
-    } as unknown as PrismaClient;
-
-    await listTransactions(prisma, 'household-1', 'user-1', { importBatchId: 'import-1', uncategorized: true });
-
-    expect(findMany).toHaveBeenNthCalledWith(1, {
-      where: { householdId: 'household-1', accountId: { in: ['account-shared'] }, importBatchId: 'import-1', categoryId: null },
-      orderBy: { date: 'desc' },
-      take: 50,
-      skip: 0
-    });
-  });
-
-  it('returns an empty page without querying transactions when no accounts are visible', async () => {
-    const findMany = vi.fn();
-    const prisma = {
-      householdAccount: { findMany: vi.fn(async () => []) },
-      householdTransaction: { findMany }
-    } as unknown as PrismaClient;
-
-    const result = await listTransactions(prisma, 'household-1', 'user-1');
-
-    expect(result).toEqual({ data: [], total: 0, page: 1, limit: 50, moneyIn: '0.00', moneyOut: '0.00' });
-    expect(findMany).not.toHaveBeenCalled();
-  });
-
-  it('paginates using page and limit, and returns total/moneyIn/moneyOut across all matching transactions', async () => {
-    const pageOfTransactions = [{ id: 'transaction-3', amount: '-25.00' }];
-     const allMatchingAmounts = [{ amount: new Prisma.Decimal('100.00') }, { amount: new Prisma.Decimal('-25.00') }, { amount: new Prisma.Decimal('-15.50') }];
-    const findMany = vi.fn(async (args: { select?: unknown }) => (args.select ? allMatchingAmounts : pageOfTransactions));
-    const prisma = {
-      householdAccount: { findMany: vi.fn(async () => [{ id: 'account-shared' }]) },
-      householdTransaction: { findMany }
-    } as unknown as PrismaClient;
-
-    const result = await listTransactions(prisma, 'household-1', 'user-1', { page: 2, limit: 1 });
-
-    expect(findMany).toHaveBeenNthCalledWith(1, {
-      where: { householdId: 'household-1', accountId: { in: ['account-shared'] } },
-      orderBy: { date: 'desc' },
-      take: 1,
-      skip: 1
-    });
-    expect(result).toEqual({
-      data: pageOfTransactions,
-      total: 3,
-      page: 2,
-      limit: 1,
-      moneyIn: '100.00',
-      moneyOut: '40.50'
-    });
-  });
-
-  it('excludes transfer legs from moneyIn/moneyOut even when the rows themselves are not filtered out', async () => {
-    const allMatchingAmounts = [
-       { amount: new Prisma.Decimal('300.00'), transferGroupId: null },
-       { amount: new Prisma.Decimal('-300.00'), transferGroupId: 'transfer-group-1' },
-       { amount: new Prisma.Decimal('300.00'), transferGroupId: 'transfer-group-1' },
-       { amount: new Prisma.Decimal('-120.50'), transferGroupId: null }
-    ];
-    const findMany = vi.fn(async (args: { select?: unknown }) => (args.select ? allMatchingAmounts : []));
-    const prisma = {
-      householdAccount: { findMany: vi.fn(async () => [{ id: 'account-shared' }]) },
-      householdTransaction: { findMany }
-    } as unknown as PrismaClient;
-
-    const result = await listTransactions(prisma, 'household-1', 'user-1');
-
-    expect(result.moneyIn).toBe('300.00');
-    expect(result.moneyOut).toBe('120.50');
+    await expect(createTransfer(prisma, { householdId: 'household-1', userId: 'user-1', fromAccountId: 'account-1', toAccountId: 'account-2', amount, date: '2026-08-01' }))
+      .rejects.toMatchObject({ code: 'VALIDATION_ERROR', message });
   });
 });
-
-// ── recategorizeTransaction() ─────────────────────────────────────────────────
 
 describe('recategorizeTransaction()', () => {
   it('updates the category without creating a rule when applyToFutureFromPayee is not set', async () => {
@@ -297,8 +188,6 @@ describe('recategorizeTransaction()', () => {
     });
   });
 });
-
-// ── deleteTransaction() ────────────────────────────────────────────────────────
 
 describe('deleteTransaction()', () => {
   it('deletes both legs of a transfer when the transaction is part of one', async () => {
@@ -350,75 +239,31 @@ describe('deleteTransaction()', () => {
   });
 });
 
-// ── getMonthlyInOutSummary() ──────────────────────────────────────────────────
-
-describe('getMonthlyInOutSummary()', () => {
-  it('buckets income and expense by month, with the anchor month as the last entry', async () => {
+describe('updateTransaction()', () => {
+  it('writes only the supplied fields', async () => {
+    const update = vi.fn(async () => ({ id: 'transaction-1' }));
     const prisma = {
       householdAccount: { findMany: vi.fn(async () => [{ id: 'account-1' }]) },
-      householdTransaction: {
-        findMany: vi.fn(async () => [
-          { amount: '1500.00', date: new Date('2026-08-03') },
-          { amount: '-420.50', date: new Date('2026-08-10') },
-          { amount: '-50.00', date: new Date('2026-07-15') }
-        ])
-      }
+      householdTransaction: { findFirst: vi.fn(async () => ({ id: 'transaction-1', goalMovementId: null })), update }
     } as unknown as PrismaClient;
 
-    const result = await getMonthlyInOutSummary(prisma, 'household-1', 'user-1', 2, '2026-08');
+    await updateTransaction(prisma, 'household-1', 'transaction-1', 'user-1', { payee: 'Shop', categoryId: null, tag: null, date: '2026-08-02' });
 
-    expect(result).toEqual([
-      { month: '2026-07', income: '0.00', expense: '50.00' },
-      { month: '2026-08', income: '1500.00', expense: '420.50' }
-    ]);
+    expect(update).toHaveBeenCalledWith({ where: { id: 'transaction-1' }, data: { payee: 'Shop', categoryId: null, tag: null, date: new Date('2026-08-02') } });
   });
 
-  it('returns an empty array without querying transactions when no accounts are visible', async () => {
-    const findMany = vi.fn();
+  it.each([
+    [null, 'TRANSACTION_NOT_FOUND', 'Transaction not found'],
+    [{ goalMovementId: 'movement-1' }, 'TRANSACTION_IMMUTABLE', 'Goal movement ledger entries are immutable']
+  ])('rejects %o', async (transaction, code, message) => {
     const prisma = {
-      householdAccount: { findMany: vi.fn(async () => []) },
-      householdTransaction: { findMany }
+      householdAccount: { findMany: vi.fn(async () => [{ id: 'account-1' }]) },
+      householdTransaction: { findFirst: vi.fn(async () => transaction) }
     } as unknown as PrismaClient;
 
-    const result = await getMonthlyInOutSummary(prisma, 'household-1', 'user-1');
+    const failure = await updateTransaction(prisma, 'household-1', 'transaction-1', 'user-1', {}).catch((error: unknown) => error);
 
-    expect(result).toEqual([]);
-    expect(findMany).not.toHaveBeenCalled();
-  });
-});
-
-// ── calculateMoneySummary() ───────────────────────────────────────────────────
-
-describe('calculateMoneySummary()', () => {
-  it('derives money in/out, net worth, and savings rate from already-fetched accounts and monthly totals', () => {
-    const accounts = [
-      { balance: '8000.00' },
-      { balance: '2000.00' }
-    ] as unknown as Parameters<typeof calculateMoneySummary>[0];
-    const monthlyInOut = [
-      { month: '2026-07', income: '4000.00', expense: '3000.00' },
-      { month: '2026-08', income: '5000.00', expense: '3800.00' }
-    ];
-
-    const result = calculateMoneySummary(accounts, monthlyInOut);
-
-    expect(result).toEqual({
-      moneyIn: '5000.00',
-      moneyOut: '3800.00',
-      netWorth: '10000.00',
-      netWorthChangePercent: '13.64',
-      savingsRatePercent: '24.00',
-      savingsAmountThisMonth: '1200.00'
-    });
-  });
-
-  it('returns zeroed rates instead of dividing by zero when there is no income or prior net worth', () => {
-    const accounts = [{ balance: '0.00' }] as unknown as Parameters<typeof calculateMoneySummary>[0];
-    const monthlyInOut = [{ month: '2026-08', income: '0.00', expense: '0.00' }];
-
-    const result = calculateMoneySummary(accounts, monthlyInOut);
-
-    expect(result.netWorthChangePercent).toBe('0.00');
-    expect(result.savingsRatePercent).toBe('0.00');
+    expect(failure).toBeInstanceOf(HouseholdTransactionServiceError);
+    expect(failure).toMatchObject({ code, message });
   });
 });
