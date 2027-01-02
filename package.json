@@ -14,6 +14,7 @@
     "typecheck": "pnpm --filter @ksiegowy/web typecheck && pnpm exec tsc --build tsconfig.json --pretty false && pnpm --filter @ksiegowy/api typecheck:integration && pnpm --filter @ksiegowy/types --filter @ksiegowy/shared-utils --filter @ksiegowy/fa3-xml --filter @ksiegowy/pdf-templates --filter @ksiegowy/ksef-client typecheck",
     "lint": "pnpm -r --if-present lint",
     "test": "pnpm -r --if-present --filter '!@ksiegowy/e2e' test",
+    "test:ksef-live": "bash scripts/ksef-live.sh",
     "test:e2e": "pnpm --filter @ksiegowy/e2e test",
     "clean": "pnpm -r --if-present clean",
     "db:seed": "sh -c 'set -a && . ./.env && set +a && pnpm tsx scripts/seed.ts'",
