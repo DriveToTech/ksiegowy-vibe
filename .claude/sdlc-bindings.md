@@ -14,15 +14,15 @@ The slots `SKILL.md` leaves open, filled for this repo. Read before stage 1.
 | Artifact paths         | the defaults: `docs/intents`, `docs/specs`, `docs/plans` (older work lives in `docs/superpowers/{specs,plans}`; leave in place) |
 | Integration branch     | `main`; feature branches `feature/*`, `feat/*`, `fix/*`; worktrees in `.worktree/` |
 | Verification gate      | `pnpm typecheck && pnpm lint && pnpm test` (E2E: `pnpm test:e2e`, run for UI-flow changes) |
-| Review checklist       | none (no REVIEW.md, CONTRIBUTING.md or PR template); skill `superpowers:requesting-code-review`; standard is `CLAUDE.md` |
-| Policy skills          | none; `CLAUDE.md` code-style, testing and logging rules apply to every spec |
-| Release artifact       | none (no CHANGELOG.md); docs updated per `CLAUDE.md`: README.md, `docs/`, `docs/specs` |
+| Review checklist       | none (no REVIEW.md, CONTRIBUTING.md or PR template); skill `superpowers:requesting-code-review`; standard is `AGENTS.md` |
+| Policy skills          | none; `AGENTS.md` code-style, testing and logging rules apply to every spec |
+| Release artifact       | none (no CHANGELOG.md); docs updated per `AGENTS.md`: README.md, `docs/`, `docs/specs` |
 | Deterministic controls | none |
 | Eval command           | none |
 | Stage 6                | not built |
 
 ## Notes that only apply here
 
-- `CLAUDE.md` demands Conventional Commits and no abbreviations; put the `TRY-123` ID in the branch name and PR title, not enforced in commit subjects.
+- `AGENTS.md` demands Conventional Commits and no abbreviations; put the `TRY-123` ID in the branch name and PR title, not enforced in commit subjects.
 - Two Prisma schemas (company `@ksiegowy/api`, household `@ksiegowy/household-service`); typecheck needs shared packages built and both Prisma clients generated first (see CI).
 - `.claude/` is gitignored except this file.
