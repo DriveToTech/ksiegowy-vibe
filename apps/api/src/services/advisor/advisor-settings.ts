@@ -4,8 +4,11 @@ import type { AdvisorProvider } from '@ksiegowy/types';
 import { AdvisorError } from './advisor-contract.js';
 import { requireOllamaEndpoint } from './advisor-provider.js';
 
-export function listAdvisorConnections(database: PrismaClient, membershipId: string) {
-  return database.advisorConnection.findMany({ where: { membershipId } });
+/** The encrypted credential is read only to report its presence and never leaves this function. */
+export async function listAdvisorConnections(database: PrismaClient, membershipId: string) {
+  const connections = await database.advisorConnection.findMany({ where: { membershipId }, select: { provider: true, model: true, credentialEncrypted: true, testedAt: true } });
+  return connections.map((connection) => ({ provider: connection.provider, model: connection.model,
+    hasCredential: Boolean(connection.credentialEncrypted), testedAt: connection.testedAt?.toISOString() ?? null }));
 }
 
 export async function saveAdvisorPolicy(database: PrismaClient, companyId: string, policy: {

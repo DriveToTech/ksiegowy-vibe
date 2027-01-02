@@ -31,6 +31,23 @@ async function startApplication(models: object) {
 const connectionIdentifier = { membershipId_provider: { membershipId: 'membership', provider: 'OPENAI' } };
 
 describe('advisorSettingsRoutes()', () => {
+  describe('GET /settings', () => {
+    it('reads the connections of the membership and exposes only whether a credential is stored', async () => {
+      const findMany = vi.fn().mockResolvedValue([
+        { provider: 'OPENAI', model: 'model', credentialEncrypted: 'ciphertext', testedAt: new Date('2026-10-01T10:00:00.000Z') },
+        { provider: 'OLLAMA', model: 'local', credentialEncrypted: null, testedAt: null },
+      ]);
+      const send = await startApplication({ advisorConnection: { findMany } });
+      const response = await send('GET', '/settings');
+      expect(response.json().connections).toEqual([
+        { provider: 'OPENAI', model: 'model', hasCredential: true, testedAt: '2026-10-01T10:00:00.000Z' },
+        { provider: 'OLLAMA', model: 'local', hasCredential: false, testedAt: null },
+      ]);
+      expect(response.body).not.toContain('ciphertext');
+      expect(findMany).toHaveBeenCalledWith({ where: { membershipId: 'membership' }, select: { provider: true, model: true, credentialEncrypted: true, testedAt: true } });
+    });
+  });
+
   describe('PATCH /policy', () => {
     it('saves the company policy and shortens existing history in one transaction', async () => {
       const upsert = vi.fn().mockReturnValue('upsert');

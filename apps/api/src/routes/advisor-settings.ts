@@ -23,8 +23,7 @@ export const advisorSettingsRoutes: FastifyPluginAsync = async (server) => {
       allowedConnectors: policy?.allowedConnectors ?? [],
       ollamaAvailable: Boolean(process.env['ADVISOR_OLLAMA_URL']), reviewedSourceCount: corpus.sources.length,
       ...(period ? { taxSourceCoverage: { period, covered: selectAdvisorSources(corpus.sources, period).length > 0, sourceVersion: corpus.version } } : {}),
-      connections: connections.map((connection) => ({ provider: connection.provider, model: connection.model,
-        hasCredential: Boolean(connection.credentialEncrypted), testedAt: connection.testedAt?.toISOString() ?? null })) };
+      connections };
   });
 
   server.patch<{ Params: { companyId: string } }>('/policy', { bodyLimit: 8_000 }, async (request) => {
