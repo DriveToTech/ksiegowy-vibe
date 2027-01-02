@@ -889,7 +889,7 @@ The Playwright config starts both servers fresh (`reuseExistingServer: false`) a
 
 `mock-api/response-contracts.js` maps every successful JSON route of the mock to its schema in `packages/types`, or to `null` when there is none. A response that does not match, or a route missing from the map, is answered with `500`, printed as `[mock-api] ...` with the route and field, and fails the whole run in `response-contract-teardown.ts`, even when every test passed. Add a map entry with each new mock route.
 
-Like the web app, the schemas strip unknown fields, so extra mock fields are not reported. Responses faked in a spec with `page.route` never reach the mock and are not checked; use that for deliberately invalid responses.
+The check covers 2xx JSON bodies only, not status codes. Like the web app, the schemas strip unknown fields, so extra mock fields are not reported. Responses faked in a spec with `page.route` never reach the mock and are not checked; use that for deliberately invalid responses.
 
 ```mermaid
 flowchart LR

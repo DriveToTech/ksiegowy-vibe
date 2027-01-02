@@ -20,7 +20,6 @@ const RESPONSE_SCHEMAS = {
   'GET /companies/:companyId': types.companySchema,
   'PATCH /companies/:companyId': types.companySchema,
   'GET /companies/:companyId/ksef-settings': types.companyKsefSettingsSchema,
-  'PUT /companies/:companyId/ksef-credentials/:environment': null,
   'GET /companies/:companyId/dashboard-summary': types.dashboardSummarySchema,
   'GET /companies/:companyId/members': types.memberSchema.array(),
   'GET /companies/:companyId/invites': types.inviteSchema.array(),
@@ -93,6 +92,11 @@ const RESPONSE_SCHEMAS = {
   'GET /households/:householdId/reports/summary': types.householdReportSummarySchema,
   'GET /households/:householdId/reports/tax-return': types.householdTaxReturnReportSchema,
 };
+
+// A renamed or removed export reads as `undefined`; only an explicit `null` may skip the check.
+for (const [route, schema] of Object.entries(RESPONSE_SCHEMAS)) {
+  if (schema === undefined) throw new Error(`${route} refers to a schema that packages/types does not export`);
+}
 
 const RESPONSE_ROUTES = Object.entries(RESPONSE_SCHEMAS).map(([route, schema]) => ({
   route,

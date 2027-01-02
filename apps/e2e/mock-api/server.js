@@ -1507,7 +1507,7 @@ const server = http.createServer((req, res) => {
           }
           const credential = TEST_KSEF_SETTINGS.credentials.find((item) => item.environment === environment);
           if (credential) credential.hasToken = true;
-          return respond(req, res, 200, {});
+          return respond(req, res, 204, {});
         })
         .catch(() => respond(req, res, 400, { error: 'Invalid JSON body' }));
     }
@@ -1519,7 +1519,7 @@ const server = http.createServer((req, res) => {
           return respond(req, res, 400, { error: 'ksefToken is required' });
         }
         access.entry.ksefCredentials[/** @type {'TEST' | 'PRODUCTION'} */ (environment)] = true;
-        return respond(req, res, 200, {});
+        return respond(req, res, 204, {});
       })
       .catch(() => respond(req, res, 400, { error: 'Invalid JSON body' }));
   }
