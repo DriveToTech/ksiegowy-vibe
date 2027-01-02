@@ -27,3 +27,6 @@ export const authMeResponseSchema = z.object({
 });
 
 export type AuthMeResponse = z.infer<typeof authMeResponseSchema>;
+
+/** A household of the signed-in user, as GET /auth/me lists it. */
+export type HouseholdSummary = AuthMeResponse['households'][number];

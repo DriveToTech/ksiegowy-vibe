@@ -22,22 +22,31 @@ import {
   KSEF_ENVIRONMENT_HEADER_NAME,
   type KsefEnvironment,
 } from './ksef-environment';
+import type { Commitment, CreateCommitmentBody, UpdateCommitmentBody } from '@ksiegowy/types/household-commitment';
 import type {
-  Commitment,
   CompanyBackupRunResult,
   CompanyBackupScheduleMode,
   CompanyBackupSettings,
-  Company,
-  CompanyLookupResult,
+} from '@ksiegowy/types/company-backup';
+import type { Company, CompanyLookupResult, CreateCompanyBody } from '@ksiegowy/types/company';
+import type {
   ConfirmStatementImportBody,
-  Contractor,
-  ContractorServiceRate,
-  ContractorSummary,
-  CreateCommitmentBody,
-  CreateCompanyBody,
-  CreateDraftBody,
+  StatementImportReceipt,
+  StatementPreview,
+  StatementPreviewHeaders,
+} from '@ksiegowy/types/household-statement-import';
+import type { Contractor, ContractorSummary } from '@ksiegowy/types/contractor';
+import type { ContractorServiceRate, ServiceTemplate } from '@ksiegowy/types/service-template';
+import type { CreateDraftBody, InvoiceDetail } from '@ksiegowy/types/outgoing-invoice';
+import type {
   CreateHouseholdTransactionBody,
   CreateHouseholdTransferBody,
+  HouseholdAccount,
+  HouseholdTransaction,
+  HouseholdTransfer,
+  UpdateHouseholdTransactionBody,
+} from '@ksiegowy/types/household-ledger';
+import type {
   CreateHouseholdGoalAutomationRuleBody,
   CreateHouseholdGoalBody,
   CreateHouseholdGoalMovementBody,
@@ -45,28 +54,19 @@ import type {
   HouseholdGoalAutomationRule,
   HouseholdGoalDetail,
   HouseholdGoalMovementResult,
+  UpdateHouseholdGoalAutomationRuleBody,
+  UpdateHouseholdGoalBody,
+} from '@ksiegowy/types/household-goal';
+import type {
   HouseholdInvestmentPosition,
   HouseholdInvestmentTransactionResult,
   CreateHouseholdInvestmentPositionBody,
   CreateHouseholdInvestmentTransactionBody,
   UpdateHouseholdInvestmentPositionBody,
-  HouseholdAccount,
-  HouseholdTransaction,
-  HouseholdTransfer,
-  InvoiceDetail,
-  KsefIncomingSyncResult,
-  KsefSubmitResponse,
-  Member,
-  MemberRole,
-  ServiceTemplate,
-  StatementImportReceipt,
-  StatementPreview,
-  StatementPreviewHeaders,
-  UpdateCommitmentBody,
-  UpdateHouseholdTransactionBody,
-  UpdateHouseholdGoalAutomationRuleBody,
-  UpdateHouseholdGoalBody,
-} from './api-types';
+} from '@ksiegowy/types/household-investment';
+import type { KsefIncomingSyncResult } from '@ksiegowy/types/incoming-invoice';
+import type { KsefSubmitResponse } from '@ksiegowy/types/ksef-submission';
+import type { Member, MemberRole } from '@ksiegowy/types/member';
 
 export const RESPONSE_CONTRACT_VIOLATION = 'RESPONSE_CONTRACT_VIOLATION';
 
@@ -120,24 +120,12 @@ interface ApiClientErrorResponseBody {
 
 export type {
   BackupErrorCode,
-  BudgetEnvelope,
-  Commitment,
-  CommitmentBillingFrequency,
-  CommitmentCoverBreakdownEntry,
-  CommitmentStatus,
-  CommitmentType,
   CompanyBackupRunResult,
   CompanyBackupScheduleMode,
   CompanyBackupSettings,
-  Company,
-  CompanyKsefEnvironment,
-  CompanyKsefSettings,
-  Contractor,
-  ContractorServiceRate,
-  ContractorSummary,
-  CreateCommitmentBody,
-  CreateCompanyBody,
-  CreateDraftBody,
+} from '@ksiegowy/types/company-backup';
+export type {
+  BudgetEnvelope,
   CreateHouseholdTransactionBody,
   CreateHouseholdTransferBody,
   HouseholdAccount,
@@ -145,30 +133,44 @@ export type {
   HouseholdAccountVisibility,
   HouseholdCategory,
   HouseholdDashboard,
-  HouseholdMember,
-  HouseholdRole,
-  HouseholdSummary,
   HouseholdTransaction,
   HouseholdTransactionCategorizationSource,
+  UpdateHouseholdTransactionBody,
+} from '@ksiegowy/types/household-ledger';
+export type {
+  Commitment,
+  CommitmentBillingFrequency,
+  CommitmentCoverBreakdownEntry,
+  CommitmentStatus,
+  CommitmentType,
+  CreateCommitmentBody,
+  UpdateCommitmentBody,
+} from '@ksiegowy/types/household-commitment';
+export type { Company, CompanyKsefEnvironment, CompanyKsefSettings, CreateCompanyBody } from '@ksiegowy/types/company';
+export type { Contractor, ContractorSummary } from '@ksiegowy/types/contractor';
+export type { ContractorServiceRate, ServiceTemplate } from '@ksiegowy/types/service-template';
+export type {
+  CreateDraftBody,
+  InvoiceDetail,
+  InvoiceStatus,
+  KsefStatus,
+  PaymentMethod,
+} from '@ksiegowy/types/outgoing-invoice';
+export type { HouseholdMember, HouseholdRole } from '@ksiegowy/types/household';
+export type { HouseholdSummary } from '@ksiegowy/types/auth';
+export type {
   IncomingInvoiceDetail,
   IncomingInvoiceStatus,
   IncomingInvoiceSummary,
-  Invite,
-  InvoiceDetail,
-  InvoiceStatus,
   KsefIncomingSyncResult,
-  KsefStatus,
-  Member,
-  MemberRole,
-  PaymentMethod,
-  ServiceTemplate,
+} from '@ksiegowy/types/incoming-invoice';
+export type { Invite, Member, MemberRole } from '@ksiegowy/types/member';
+export type {
   StatementImportReceipt,
   StatementPreview,
   StatementPreviewHeaders,
-  UpdateCommitmentBody,
-  UpdateHouseholdTransactionBody,
-  VatRate,
-} from './api-types';
+} from '@ksiegowy/types/household-statement-import';
+export type { VatRate } from '@ksiegowy/types/invoice';
 
 export async function clientFetch<T>(path: string, options?: RequestInit, schema?: ZodType<T>): Promise<T> {
   // A FormData body needs the browser to add its own multipart Content-Type with the boundary.
@@ -681,8 +683,8 @@ export async function createHouseholdGoalMovement(
   householdId: string,
   goalId: string,
   body: CreateHouseholdGoalMovementBody,
-): Promise<HouseholdGoalMovementResult> {
-  return clientFetch<HouseholdGoalMovementResult>(`/households/${householdId}/goals/${goalId}/transfers`, {
+): Promise<HouseholdGoalMovementResult<HouseholdTransaction>> {
+  return clientFetch<HouseholdGoalMovementResult<HouseholdTransaction>>(`/households/${householdId}/goals/${goalId}/transfers`, {
     method: 'POST',
     body: JSON.stringify(body),
   });

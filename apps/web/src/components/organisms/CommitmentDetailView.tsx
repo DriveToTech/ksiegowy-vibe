@@ -2,7 +2,8 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import type { Commitment, HouseholdAccount } from '../../lib/api-types';
+import type { Commitment } from '@ksiegowy/types/household-commitment';
+import type { HouseholdAccount } from '@ksiegowy/types/household-ledger';
 import { updateCommitment } from '../../lib/api-client';
 import type { CommitmentAmortizationScheduleEntry } from '../../lib/api';
 import { formatDate, formatMoney, formatPercentage, isDueSoonOrOverdue } from '../../lib/format';

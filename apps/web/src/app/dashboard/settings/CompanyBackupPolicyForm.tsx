@@ -13,7 +13,7 @@ import type {
   GoogleDriveConnectionStatus,
   PlatformPostgresqlBackupReasonCode,
   PlatformPostgresqlBackupStatus,
-} from '../../../lib/api-types';
+} from '@ksiegowy/types/company-backup';
 import { ApiClientError, runCompanyBackupPolicy, updateCompanyBackupPolicy } from '../../../lib/api-client';
 import { Badge } from '../../../components/atoms/Badge';
 import { Button } from '../../../components/atoms/Button';

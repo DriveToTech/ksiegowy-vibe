@@ -1,7 +1,8 @@
 'use client';
 
 import { Fragment, useEffect, useId, useRef, type Dispatch, type SetStateAction } from 'react';
-import type { ContractorServiceRate, ServiceTemplate, VatRate } from '../../lib/api-types';
+import type { ContractorServiceRate, ServiceTemplate } from '@ksiegowy/types/service-template';
+import type { VatRate } from '@ksiegowy/types/invoice';
 import { formatMoney } from '../../lib/format';
 import {
   calcLine,

@@ -1,10 +1,9 @@
 import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { authMeResponseSchema, type AuthUser as AuthenticatedUser } from '@ksiegowy/types/auth';
-import { companySchema } from '@ksiegowy/types/company';
+import { authMeResponseSchema, type AuthUser as AuthenticatedUser, type HouseholdSummary } from '@ksiegowy/types/auth';
+import { companySchema, type Company } from '@ksiegowy/types/company';
 import { fallbackUnlessContractViolation, parseResponseContract } from './api-client';
-import type { Company, HouseholdSummary } from './api-types';
 import { API_BASE, forwardedSessionHeaders } from './api-base';
 import {
   getActiveKsefEnvironmentCookieName,

@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import type { InvoiceStatus, KsefStatus } from '../lib/api-types';
+import type { InvoiceStatus, KsefStatus } from '@ksiegowy/types/outgoing-invoice';
 
 // ─── Invoice status ───────────────────────────────────────────────────────────
 

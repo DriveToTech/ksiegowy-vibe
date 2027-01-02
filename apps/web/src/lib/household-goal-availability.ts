@@ -1,4 +1,4 @@
-import type { HouseholdGoal } from './api-types';
+import type { HouseholdGoal } from '@ksiegowy/types/household-goal';
 
 export interface HouseholdGoalActionAvailability {
   canAdd: boolean;

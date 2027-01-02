@@ -1,6 +1,6 @@
 'use client';
 
-import type { HouseholdAccount } from '../../../../../lib/api-types';
+import type { HouseholdAccount } from '@ksiegowy/types/household-ledger';
 import { formatAccountNumberMask, formatMoney } from '../../../../../lib/format';
 import { t } from '../../../../../lib/translations';
 

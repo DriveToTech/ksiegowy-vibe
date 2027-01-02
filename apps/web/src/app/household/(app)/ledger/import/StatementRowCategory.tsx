@@ -1,7 +1,7 @@
 'use client';
 
 import { Badge } from '../../../../../components/atoms/Badge';
-import type { StatementPreviewRow } from '../../../../../lib/api-types';
+import type { StatementPreviewRow } from '@ksiegowy/types/household-statement-import';
 import { t } from '../../../../../lib/translations';
 
 const labels = t.household.ledger.statementImport;

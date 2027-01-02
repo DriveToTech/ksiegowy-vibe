@@ -2,7 +2,13 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import type { BudgetEnvelope, HouseholdAccount, HouseholdCategory, HouseholdMember, HouseholdTransaction } from '../../lib/api-types';
+import type {
+  BudgetEnvelope,
+  HouseholdAccount,
+  HouseholdCategory,
+  HouseholdTransaction,
+} from '@ksiegowy/types/household-ledger';
+import type { HouseholdMember } from '@ksiegowy/types/household';
 import { deleteHouseholdTransaction } from '../../lib/api-client';
 import { formatDate, formatMoney } from '../../lib/format';
 import { t } from '../../lib/translations';

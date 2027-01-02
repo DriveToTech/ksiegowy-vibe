@@ -1,4 +1,4 @@
-import type { HouseholdGoal, HouseholdGoalAutomationRule } from './api-types';
+import type { HouseholdGoal, HouseholdGoalAutomationRule } from '@ksiegowy/types/household-goal';
 
 export type HouseholdGoalForecastState = 'AVAILABLE' | 'PAUSED' | 'COMPLETED' | 'ARCHIVED' | 'FUTURE_FIXED_RULE' | 'UNAVAILABLE';
 

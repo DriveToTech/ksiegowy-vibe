@@ -40,78 +40,69 @@ import { householdGoalErrorMessage } from './household-goal-errors';
 import { householdInvestmentErrorMessage, householdReportErrorMessage } from './household-financial-errors';
 import type {
   BudgetEnvelope,
-  Commitment,
-  CommitmentAmortizationScheduleEntry,
-  Company,
-  CompanyKsefSettings,
-  CompanyBackupStatusReadModel,
-  CompanyBackupSettings,
-  Contractor,
-  ContractorWithTurnover,
-  ContractorServiceRate,
-  DashboardSummary,
   HouseholdAccount,
   HouseholdCategory,
   HouseholdDashboard,
-  HouseholdMember,
+  HouseholdTransaction,
+  HouseholdTransactionList,
+} from '@ksiegowy/types/household-ledger';
+import type { Commitment, CommitmentAmortizationScheduleEntry } from '@ksiegowy/types/household-commitment';
+import type { Company, CompanyKsefSettings } from '@ksiegowy/types/company';
+import type { CompanyBackupStatusReadModel, CompanyBackupSettings } from '@ksiegowy/types/company-backup';
+import type { Contractor, ContractorWithTurnover } from '@ksiegowy/types/contractor';
+import type { ContractorServiceRate, ServiceTemplate } from '@ksiegowy/types/service-template';
+import type { DashboardSummary, InvoiceDetail, InvoiceListResponse } from '@ksiegowy/types/outgoing-invoice';
+import type { HouseholdMember } from '@ksiegowy/types/household';
+import type {
   HouseholdGoal,
   HouseholdGoalAutomationRule,
   HouseholdGoalDetail,
   HouseholdGoalMovementPage,
   HouseholdGoalsOverview,
+} from '@ksiegowy/types/household-goal';
+import type {
   HouseholdInvestmentContributions,
   HouseholdInvestmentPortfolio,
   HouseholdInvestmentTransaction,
   HouseholdInvestmentValueHistory,
-  HouseholdReportSummary,
-  HouseholdTaxReturnReport,
-  HouseholdTransaction,
-  HouseholdTransactionList,
-  IncomingInvoiceDetail,
-  IncomingInvoiceListResponse,
-  Invite,
-  InvoiceDetail,
-  InvoiceListResponse,
-  KsefStatusResponse,
-  RecentStatementImport,
-  Member,
-  ServiceTemplate,
-} from './api-types';
+} from '@ksiegowy/types/household-investment';
+import type { HouseholdReportSummary, HouseholdTaxReturnReport } from '@ksiegowy/types/household-report';
+import type { IncomingInvoiceDetail, IncomingInvoiceListResponse } from '@ksiegowy/types/incoming-invoice';
+import type { Invite, Member } from '@ksiegowy/types/member';
+import type { KsefStatusResponse } from '@ksiegowy/types/ksef-submission';
+import type { RecentStatementImport } from '@ksiegowy/types/household-statement-import';
 
+export type { AuthUser } from '@ksiegowy/types/auth';
+export type { CommitmentAmortizationScheduleEntry } from '@ksiegowy/types/household-commitment';
+export type { Company, CompanyKsefEnvironment, CompanyKsefSettings, CreateCompanyBody } from '@ksiegowy/types/company';
 export type {
-  AuthUser,
-  CommitmentAmortizationScheduleEntry,
-  Company,
-  CompanyKsefEnvironment,
-  CompanyKsefSettings,
   CompanyBackupStatusReadModel,
   CompanyBackupRunResult,
   CompanyBackupScheduleMode,
   CompanyBackupSettings,
   CompanyGoogleDriveBackupConnection,
   CompanyGoogleDriveBackupPolicy,
-  Contractor,
-  ContractorWithTurnover,
-  ContractorServiceRate,
+  PlatformPostgresqlBackupFreshness,
+  PlatformPostgresqlBackupFreshnessStatus,
+} from '@ksiegowy/types/company-backup';
+export type { Contractor, ContractorWithTurnover } from '@ksiegowy/types/contractor';
+export type { ContractorServiceRate, ServiceTemplate } from '@ksiegowy/types/service-template';
+export type {
   DashboardSummary,
-  CreateCompanyBody,
   CreateDraftBody,
-  IncomingInvoiceDetail,
-  IncomingInvoiceStatus,
-  IncomingInvoiceSummary,
-  Invite,
   InvoiceDetail,
   InvoiceStatus,
   KsefStatus,
-  KsefSubmitResponse,
-  Member,
-  MemberRole,
   PaymentMethod,
-  PlatformPostgresqlBackupFreshness,
-  PlatformPostgresqlBackupFreshnessStatus,
-  ServiceTemplate,
-  VatRate,
-} from './api-types';
+} from '@ksiegowy/types/outgoing-invoice';
+export type {
+  IncomingInvoiceDetail,
+  IncomingInvoiceStatus,
+  IncomingInvoiceSummary,
+} from '@ksiegowy/types/incoming-invoice';
+export type { Invite, Member, MemberRole } from '@ksiegowy/types/member';
+export type { KsefSubmitResponse } from '@ksiegowy/types/ksef-submission';
+export type { VatRate } from '@ksiegowy/types/invoice';
 
 // ─── Core fetch helper ───────────────────────────────────────────────────────
 

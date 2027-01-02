@@ -3,7 +3,13 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import type { BudgetEnvelope, HouseholdAccount, HouseholdCategory, HouseholdMember, HouseholdTransaction } from '../../lib/api-types';
+import type {
+  BudgetEnvelope,
+  HouseholdAccount,
+  HouseholdCategory,
+  HouseholdTransaction,
+} from '@ksiegowy/types/household-ledger';
+import type { HouseholdMember } from '@ksiegowy/types/household';
 import { createHouseholdTransaction, createHouseholdTransfer, updateHouseholdTransaction } from '../../lib/api-client';
 import { formatMoney, parseDecimalValue, todayAsCalendarDate } from '../../lib/format';
 import { t } from '../../lib/translations';

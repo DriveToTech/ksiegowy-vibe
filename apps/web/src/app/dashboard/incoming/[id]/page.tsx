@@ -1,7 +1,7 @@
 import { AdvisorExplainButton } from '../../../../components/advisor/AdvisorExplainButton';
 import Link from 'next/link';
 import { getIncomingInvoice, getIncomingInvoices } from '../../../../lib/api';
-import type { IncomingInvoiceSummary } from '../../../../lib/api-types';
+import type { IncomingInvoiceSummary } from '@ksiegowy/types/incoming-invoice';
 import { EmptyState } from '../../../../components/molecules/EmptyState';
 import { ErrorState } from '../../../../components/molecules/ErrorState';
 import { Button } from '../../../../components/atoms/Button';

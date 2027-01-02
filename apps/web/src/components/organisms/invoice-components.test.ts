@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Builder } from 'builder-pattern';
 import { describe, expect, it } from 'vitest';
-import type { Contractor } from '../../lib/api-types';
+import type { Contractor } from '@ksiegowy/types/contractor';
 import { InvoiceBuyerSection } from './InvoiceBuyerSection';
 import { InvoiceLineItemsEditor } from './InvoiceLineItemsEditor';
 import type { LineItem } from '../../lib/invoice-line-calculation';

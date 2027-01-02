@@ -1,4 +1,4 @@
-import type { VatRate } from './api-types';
+import type { VatRate } from '@ksiegowy/types/invoice';
 import { parseDecimalValue } from './format';
 
 export interface LineItem {

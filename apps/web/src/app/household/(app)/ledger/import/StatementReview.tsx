@@ -7,7 +7,7 @@ import { Banner } from '../../../../../components/molecules/Banner';
 import { EmptyState } from '../../../../../components/molecules/EmptyState';
 import { MetricCard } from '../../../../../components/molecules/MetricCard';
 import { SegmentedControl } from '../../../../../components/molecules/SegmentedControl';
-import type { HouseholdCategory } from '../../../../../lib/api-types';
+import type { HouseholdCategory } from '@ksiegowy/types/household-ledger';
 import { formatCount, formatDate, formatFileSize, formatMoney } from '../../../../../lib/format';
 import { t } from '../../../../../lib/translations';
 import { StatementCategoryPicker } from './StatementCategoryPicker';

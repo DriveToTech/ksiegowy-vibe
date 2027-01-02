@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
-import type { HouseholdAccount, HouseholdCategory } from '../../lib/api-types';
+import type { HouseholdAccount, HouseholdCategory } from '@ksiegowy/types/household-ledger';
 import { t } from '../../lib/translations';
 import { Button } from '../atoms/Button';
 import { Select } from '../atoms/Select';

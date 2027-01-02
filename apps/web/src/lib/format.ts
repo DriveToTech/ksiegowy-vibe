@@ -1,4 +1,4 @@
-import type { HouseholdAccount } from './api-types';
+import type { HouseholdAccount } from '@ksiegowy/types/household-ledger';
 import { t } from './translations';
 
 /**

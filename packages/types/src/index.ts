@@ -17,3 +17,4 @@ export * from './household-report.js';
 export * from './outgoing-invoice.js';
 export * from './incoming-invoice.js';
 export * from './ksef-submission.js';
+export * from './company-backup.js';

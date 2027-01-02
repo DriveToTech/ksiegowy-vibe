@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { syncIncomingFromKsef } from '../../../lib/api-client';
-import type { CompanyKsefCredentialStatus } from '../../../lib/api-types';
+import type { CompanyKsefCredentialStatus } from '@ksiegowy/types/company';
 import type { KsefEnvironment } from '../../../lib/ksef-environment';
 import { cn } from '../../../lib/cn';
 import { Button } from '../../../components/atoms/Button';

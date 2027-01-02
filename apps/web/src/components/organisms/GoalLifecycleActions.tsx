@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import type { HouseholdGoalStatus } from '../../lib/api-types';
+import type { HouseholdGoalStatus } from '@ksiegowy/types/household-goal';
 import { updateHouseholdGoal } from '../../lib/api-client';
 import { t } from '../../lib/translations';
 import { Button } from '../atoms/Button';

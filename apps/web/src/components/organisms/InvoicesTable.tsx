@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import type { InvoiceSummary } from '../../lib/api-types';
+import type { InvoiceSummary } from '@ksiegowy/types/outgoing-invoice';
 import { formatDate, formatMoney } from '../../lib/format';
 import { t } from '../../lib/translations';
 import { Badge } from '../atoms/Badge';

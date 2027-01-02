@@ -1,4 +1,4 @@
-import type { StatementImportErrorCode, StatementImportStatus } from './api-types';
+import type { StatementImportErrorCode, StatementImportStatus } from '@ksiegowy/types/household-statement-import';
 
 export const t = {
   appError: {

@@ -380,14 +380,15 @@ return result;
 
 **Files to modify**:
 
-- `apps/web/src/lib/api-types.ts` — add:
+- `packages/types/src/incoming-invoice.ts` — add:
   ```typescript
-  export interface KsefIncomingSyncResult {
-    syncId: string;
-    created: number;
-    linked: number;
-    skipped: number;
-  }
+  export const ksefIncomingSyncResultSchema = z.object({
+    syncId: z.string(),
+    created: z.number(),
+    linked: z.number(),
+    skipped: z.number(),
+  });
+  export type KsefIncomingSyncResult = z.infer<typeof ksefIncomingSyncResultSchema>;
   ```
 
 - `apps/web/src/lib/api-client.ts` — add:

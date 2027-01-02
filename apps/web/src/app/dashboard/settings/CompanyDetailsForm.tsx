@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import type { Company } from '../../../lib/api-types';
+import type { Company } from '@ksiegowy/types/company';
 import { createCompany, lookupCompanyByNip, refreshBrowserSession, updateCompany } from '../../../lib/api-client';
 import { Button } from '../../../components/atoms/Button';
 import { Input } from '../../../components/atoms/Input';

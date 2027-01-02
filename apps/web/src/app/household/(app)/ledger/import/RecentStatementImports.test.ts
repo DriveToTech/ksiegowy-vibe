@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Builder } from 'builder-pattern';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { RecentStatementImport } from '../../../../../lib/api-types';
+import type { RecentStatementImport } from '@ksiegowy/types/household-statement-import';
 import { RecentStatementImports } from './RecentStatementImports';
 
 describe('RecentStatementImports()', () => {

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { Commitment } from '../../lib/api-types';
+import type { Commitment } from '@ksiegowy/types/household-commitment';
 import { formatDate, formatMoney, isDueSoonOrOverdue } from '../../lib/format';
 import { t } from '../../lib/translations';
 import { Badge } from '../atoms/Badge';

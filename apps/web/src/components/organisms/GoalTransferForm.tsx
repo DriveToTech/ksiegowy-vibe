@@ -2,7 +2,8 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import type { HouseholdAccount, HouseholdGoal } from '../../lib/api-types';
+import type { HouseholdAccount } from '@ksiegowy/types/household-ledger';
+import type { HouseholdGoal } from '@ksiegowy/types/household-goal';
 import { createHouseholdGoalMovement } from '../../lib/api-client';
 import { formatDate, formatMoney, parseDecimalValue, todayAsCalendarDate } from '../../lib/format';
 import { getHouseholdGoalActionAvailability } from '../../lib/household-goal-availability';

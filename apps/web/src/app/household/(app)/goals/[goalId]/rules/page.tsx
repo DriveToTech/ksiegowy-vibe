@@ -1,6 +1,6 @@
 import { getHouseholdAccounts, getHouseholdGoal, getHouseholdGoalAutomationRules } from '../../../../../../lib/api';
 import { fallbackUnlessContractViolation } from '../../../../../../lib/api-client';
-import type { HouseholdAccount } from '../../../../../../lib/api-types';
+import type { HouseholdAccount } from '@ksiegowy/types/household-ledger';
 import { requireAuthSession } from '../../../../../../lib/auth';
 import { t } from '../../../../../../lib/translations';
 import { Banner } from '../../../../../../components/molecules/Banner';

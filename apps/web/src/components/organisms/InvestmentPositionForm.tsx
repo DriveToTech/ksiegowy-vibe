@@ -2,7 +2,11 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import type { HouseholdInvestmentPosition, HouseholdInvestmentVisibility, HouseholdInvestmentWrapper } from '../../lib/api-types';
+import type {
+  HouseholdInvestmentPosition,
+  HouseholdInvestmentVisibility,
+  HouseholdInvestmentWrapper,
+} from '@ksiegowy/types/household-investment';
 import { createHouseholdInvestmentPosition, updateHouseholdInvestmentPosition } from '../../lib/api-client';
 import { normalizeInvestmentDecimal, validateInvestmentPositionForm } from '../../lib/household-investment-validation';
 import { t } from '../../lib/phase3-translations';

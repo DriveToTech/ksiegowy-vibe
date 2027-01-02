@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Builder } from 'builder-pattern';
 import { describe, expect, it } from 'vitest';
-import type { InvoiceSummary } from '../../../lib/api-types';
+import type { InvoiceSummary } from '@ksiegowy/types/outgoing-invoice';
 import { InvoicesTable } from '../../../components/organisms/InvoicesTable';
 import { InvoiceListPagination } from './InvoiceListPagination';
 import { InvoicesFilterBar } from './InvoicesFilterBar';

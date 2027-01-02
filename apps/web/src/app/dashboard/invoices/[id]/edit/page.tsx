@@ -8,7 +8,7 @@ import { requireAuthSession } from '../../../../../lib/auth';
 import { t } from '../../../../../lib/translations';
 import InvoiceDraftForm from '../../InvoiceDraftForm';
 import { emptyLine } from '../../../../../lib/invoice-line-calculation';
-import type { VatRate } from '../../../../../lib/api-types';
+import type { VatRate } from '@ksiegowy/types/invoice';
 import { fallbackUnlessContractViolation, rethrowContractViolation } from '../../../../../lib/api-client';
 
 export default async function EditInvoicePage({

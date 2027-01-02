@@ -1,4 +1,4 @@
-import type { HouseholdReportExportFormat } from './api-types';
+import type { HouseholdReportExportFormat } from '@ksiegowy/types/household-report';
 
 export type HouseholdReportPeriodPreset = 'year-to-date' | 'previous-year' | 'last-12-months' | 'custom';
 

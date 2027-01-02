@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { IncomingInvoiceSummary } from '../../lib/api-types';
+import type { IncomingInvoiceSummary } from '@ksiegowy/types/incoming-invoice';
 import { formatDate, formatMoney } from '../../lib/format';
 import { t } from '../../lib/translations';
 import { IncomingStatusChip, InvoiceEnvironmentChip } from '../molecules/StatusChip';

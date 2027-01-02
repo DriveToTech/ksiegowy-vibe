@@ -1,4 +1,4 @@
-import type { BudgetEnvelope } from '../../lib/api-types';
+import type { BudgetEnvelope } from '@ksiegowy/types/household-ledger';
 import { formatMoney } from '../../lib/format';
 import { t } from '../../lib/translations';
 import { EmptyState } from './EmptyState';

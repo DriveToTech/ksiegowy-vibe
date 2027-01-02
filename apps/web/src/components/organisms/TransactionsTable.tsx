@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { HouseholdAccount, HouseholdCategory, HouseholdTransaction } from '../../lib/api-types';
+import type { HouseholdAccount, HouseholdCategory, HouseholdTransaction } from '@ksiegowy/types/household-ledger';
 import { formatDate, formatMoney } from '../../lib/format';
 import { t } from '../../lib/translations';
 import { Badge } from '../atoms/Badge';

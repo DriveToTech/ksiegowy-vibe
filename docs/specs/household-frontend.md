@@ -159,7 +159,7 @@ The Goals route tree is real routed UI, not modal state:
   round-up automation rule management.
 - `/household/more` — the household secondary navigation destination.
 
-`api-client.ts`, `api.ts`, and `api-types.ts` expose the goal overview, CRUD,
+`api-client.ts`, `api.ts`, and `packages/types/src/household-goal.ts` expose the goal overview, CRUD,
 movement, and automation-rule contracts. Goal errors are mapped to stable,
 non-sensitive user messages. Projection copy explicitly says that percentage
 and round-up rules are variable and are not forecast; the UI does not imply a
